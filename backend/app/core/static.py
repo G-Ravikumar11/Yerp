@@ -98,8 +98,8 @@ def home_head(base, seo, prefix=""):
         '<meta property="og:title" content="%s">'
         '<meta property="og:description" content="%s">'
         '<meta property="og:image" content="%s">'
-        '<meta name="theme-color" content="#f7f9fb" media="(prefers-color-scheme: light)">'
-        '<meta name="theme-color" content="#0a2442" media="(prefers-color-scheme: dark)">%s'
+        '<meta name="theme-color" content="#f8f7f7" media="(prefers-color-scheme: light)">'
+        '<meta name="theme-color" content="#10161d" media="(prefers-color-scheme: dark)">%s'
     ) % (_attr(description), _attr(title), _attr(description), _attr(image), THEME_SCRIPT)
 
 

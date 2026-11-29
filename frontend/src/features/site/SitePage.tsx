@@ -102,7 +102,7 @@ function ProjectsPage({ live }: { live: Parameters<typeof sheetsFrom>[1] }) {
   const content = contentFrom(live?.content)
   const sheets = sheetsFrom(content.SITE.sitePhotos, live)
   return (
-    <section className="sec ppage" id="projects" aria-labelledby="pp-h"><div className="wrap">
+    <section className="sec sec--band ppage" id="projects" aria-labelledby="pp-h"><div className="wrap">
       <a className="back" href={sitePath()}>← Back to the drawing</a>
       <div className="dtitle">
         <div className="no" aria-hidden="true"><span>P</span><i>Sheets</i></div>

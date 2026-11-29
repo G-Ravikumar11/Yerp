@@ -137,7 +137,7 @@ export function Process({ no }: { no: number }) {
   const { SITE } = useContent()
   const steps = SITE.steps.filter((s) => s.t.trim())
   return (
-    <section className="sec sec--tint" id="process" aria-labelledby="process-h"><div className="wrap">
+    <section className="sec sec--band" id="process" aria-labelledby="process-h"><div className="wrap">
       <DTitle no={no} h={SITE.headings.process} id="process-h" />
       <ol className="chain" style={{ ['--n' as string]: steps.length }}>
         {steps.map((s, i) => <li key={s.t} className="stage"><span className="ch">Stage {i + 1}</span><h3>{s.t}</h3>{s.d && <p>{s.d}</p>}</li>)}
@@ -212,7 +212,7 @@ export function Footer() {
   const lastRowFrom = Math.floor((cells.length - 1) / 3) * 3
   const words = COMPANY.name.split(' ')
   return (
-    <footer><div className="wrap">
+    <footer className="band"><div className="wrap">
       <div className="titleblock">
         <div className="co" style={{ gridRow: `span ${Math.ceil(cells.length / 3)}` }}><img src={asset('site/img/mark.png')} alt="" width="44" height="44" /><b translate="no">{words[0]}<br />{words.slice(1).join(' ')}</b>{SITE.footer.tagline && <small>{SITE.footer.tagline}</small>}</div>
         {cells.map((c, i) => <div key={c.key} className={i >= lastRowFrom ? 'bot' : undefined}><small>{c.label}</small>{c.body}</div>)}

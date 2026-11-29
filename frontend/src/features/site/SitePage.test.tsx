@@ -117,13 +117,13 @@ describe('Company front page (Look B)', () => {
     expect(JSON.parse(String(init.body))).toMatchObject({ name: 'Ravi', city: 'Shadnagar', project_type: 'Township or layout' })
   })
 
-  it('switches between paper and blueprint, and remembers it', async () => {
+  it('switches between the light and dark looks, and remembers it', async () => {
     stubFetch()
     render(<SitePage />)
-    await userEvent.click(screen.getByRole('button', { name: /blueprint \(dark\)/i }))
+    await userEvent.click(screen.getByRole('button', { name: /dark look/i }))
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
     expect(localStorage.getItem('yip-theme')).toBe('dark')
-    expect(screen.getByRole('button', { name: /paper \(light\)/i })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /light look/i })).toBeTruthy()
   })
 
   it('shows the WhatsApp button only once a number is set, and the edit bar only to an editor', async () => {

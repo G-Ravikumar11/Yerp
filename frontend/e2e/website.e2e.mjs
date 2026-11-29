@@ -155,8 +155,8 @@ for (const dark of [false, true]) {
   const mode = dark ? 'dark' : 'light'
   check(`on a phone (${mode}) nothing scrolls sideways`, await site.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   const bg = await site.evaluate(() => getComputedStyle(document.body).backgroundColor)
-  // Look B: paper (#f7f9fb) by day, blueprint (#0a2442) by night.
-  check(`the page is ${mode}`, bg === (dark ? 'rgb(10, 36, 66)' : 'rgb(247, 249, 251)'), bg)
+  // Look B: paper (#f8f7f7, as yalavarti.com) by day, dark (#10161d) by night.
+  check(`the page is ${mode}`, bg === (dark ? 'rgb(16, 22, 29)' : 'rgb(248, 247, 247)'), bg)
   await shot(site, `5-phone-${mode}-full`)
 }
 await visit({ width: 1440, height: 900, dark: true })

@@ -66,7 +66,7 @@ export function Projects({ no, live }: { no: number; live: Live | null }) {
   const sheets = sheetsFrom(SITE.sitePhotos, live)
   const [first, ...rest] = sheets
   return (
-    <section className="sec sec--tint" id="projects" aria-labelledby="projects-h"><div className="wrap">
+    <section className="sec sec--band" id="projects" aria-labelledby="projects-h"><div className="wrap">
       <DTitle no={no} h={SITE.headings.projects} id="projects-h" />
       {rows.length > 0 && (
         <>

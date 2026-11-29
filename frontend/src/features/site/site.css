@@ -5,24 +5,37 @@
    blue sheet with pale lines), following the device, or the strip's switch. One accent, the red pen: the kicker, the live
    dot, list marks and the focus ring - never a block or a run of text. No rounded corners but the WhatsApp button. */
 :root{
-  /* --muted is a shade darker than the brief's #64788d, which reads at only 4.0-4.3:1 on paper and tint; this reads 4.8-5.4. */
-  --paper:#f7f9fb; --sheet:#ffffff; --ink:#13263b; --text:#3a4a5c; --muted:#586c80;
-  --line:#1d4e89; --hair:#c9d5e2; --grid:rgba(29,78,137,.065); --tint:#eaf1f8;
-  --red:#c63b20; --on-line:#ffffff; --shade:rgba(19,38,59,.08);
+  /* Colours follow yalavarti.com (the group site): off-white page #f8f7f7, white cards, charcoal #343434 type, the group
+     blue #1a8ae1 and its steel blue #336cac for the solid bands. #1a8ae1 itself reads only 3.4-3.6:1 with white or on the
+     page, so lines, links and buttons use the same hue a step deeper (#1670bd, 4.6-5.1:1). Every pair here is >= 4.5:1. */
+  --paper:#f8f7f7; --sheet:#ffffff; --ink:#343434; --text:#55585f; --muted:#5d6873;
+  --line:#1670bd; --hair:#d7e2e8; --grid:rgba(22,112,189,.05); --tint:#ecf5fd;
+  --red:#c8393a; --on-line:#ffffff; --shade:rgba(52,52,52,.08);
+  --band:#336cac; --band-sheet:#2b5e98; --band-hair:#6f97c6;
   --cond:'Barlow Condensed','Arial Narrow',system-ui,sans-serif;
   --body:'Barlow',system-ui,'Segoe UI',Arial,sans-serif;
   --mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
   --wrap:1200px; --gut:max(16px,env(safe-area-inset-left,0px)); --gutr:max(16px,env(safe-area-inset-right,0px));
   color-scheme:light;
 }
+/* The dark look: yalavarti.com's near-black (#0e1013) with the group blue bright on it; bands a deep steel blue. */
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --paper:#0a2442; --sheet:#0e2d52; --ink:#f1f6fc; --text:#c9d9eb; --muted:#8fb0d2;
-  --line:#9fcaf2; --hair:#2b5582; --grid:rgba(159,202,242,.09); --tint:#123660;
-  --red:#ff8d6e; --on-line:#0a2442; --shade:rgba(0,0,0,.3); color-scheme:dark}}
+  --paper:#10161d; --sheet:#18212b; --ink:#f3f5f7; --text:#cfd5dc; --muted:#9aa6b2;
+  --line:#4ea6ec; --hair:#2b3a4a; --grid:rgba(78,166,236,.07); --tint:#16263a;
+  --red:#ff8a7a; --on-line:#0e1013; --shade:rgba(0,0,0,.35);
+  --band:#1d4f86; --band-sheet:#194675; --band-hair:#3f6e9f; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --paper:#0a2442; --sheet:#0e2d52; --ink:#f1f6fc; --text:#c9d9eb; --muted:#8fb0d2;
-  --line:#9fcaf2; --hair:#2b5582; --grid:rgba(159,202,242,.09); --tint:#123660;
-  --red:#ff8d6e; --on-line:#0a2442; --shade:rgba(0,0,0,.3); color-scheme:dark}
+  --paper:#10161d; --sheet:#18212b; --ink:#f3f5f7; --text:#cfd5dc; --muted:#9aa6b2;
+  --line:#4ea6ec; --hair:#2b3a4a; --grid:rgba(78,166,236,.07); --tint:#16263a;
+  --red:#ff8a7a; --on-line:#0e1013; --shade:rgba(0,0,0,.35);
+  --band:#1d4f86; --band-sheet:#194675; --band-hair:#3f6e9f; color-scheme:dark}
+/* A solid steel-blue band, as yalavarti.com's feature bands: white type and lines, cards a shade deeper. Every pair
+   >= 4.6:1 in both looks. Used for the projects register, the process, the footer and the projects page. */
+.sec--band,footer.band{
+  --paper:var(--band); --sheet:var(--band-sheet); --ink:#ffffff; --text:#eef4fa; --muted:#e6eef8;
+  --line:#ffffff; --hair:var(--band-hair); --grid:transparent; --tint:var(--band-sheet); --red:#ffece5; --on-line:var(--band);
+  background:var(--band);color:var(--text);border-block:0}
+.sec--band .btn--solid:hover,footer.band .btn--solid:hover{background:transparent;color:var(--line);border-color:var(--line)}
 
 *{box-sizing:border-box;margin:0;padding:0}
 html{background:var(--paper);-webkit-text-size-adjust:100%}
@@ -82,7 +95,7 @@ h1,h2,h3,h4{font-family:var(--cond);color:var(--ink);font-weight:700;text-transf
 
 /* a section's heading, drawn as a drawing title */
 .sec{padding-block:clamp(64px,9vw,120px);position:relative}
-.sec--tint{background:color-mix(in srgb,var(--tint) 60%,transparent);border-block:1.5px solid var(--line)}
+.sec--tint{background:var(--tint);border-block:1.5px solid var(--line)}
 .dtitle{display:grid;grid-template-columns:auto 1fr;gap:.2rem 1.1rem;align-items:center;margin-bottom:clamp(32px,4vw,56px)}
 .dtitle .no{grid-row:span 2;width:62px;height:62px;border:1.5px solid var(--line);border-radius:50%;display:grid;place-items:center;position:relative;color:var(--line);font:600 1.35rem/1 var(--cond)}
 .dtitle .no::after{content:"";position:absolute;left:0;right:0;top:50%;border-top:1.5px solid var(--line)}

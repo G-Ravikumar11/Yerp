@@ -38,7 +38,7 @@ export function EditBar({ preview }: { preview: boolean }) {
   )
 }
 
-/** Paper (light) or blueprint (dark): the visitor's own choice, kept on this device, else their device's setting. */
+/** Light or dark: the visitor's own choice, kept on this device, else their device's setting. */
 function useTheme() {
   const dark = () => {
     const t = document.documentElement.getAttribute('data-theme')
@@ -80,7 +80,7 @@ export function Nav({ shown }: { shown: Set<PageSection> }) {
         {COMPANY.regions && <span className="hide-s">{COMPANY.regions}</span>}
         <span className="r">
           {COMPANY.phone.show && <a href={`tel:${COMPANY.phone.tel}`} className="hide-s num">{COMPANY.phone.show}</a>}
-          <button type="button" onClick={flip} aria-label={isDark ? 'Switch to the paper (light) look' : 'Switch to the blueprint (dark) look'}>{isDark ? 'Paper' : 'Blueprint'}</button>
+          <button type="button" onClick={flip} aria-label={isDark ? 'Switch to the light look' : 'Switch to the dark look'}>{isDark ? 'Light' : 'Dark'}</button>
         </span>
       </div></div>
       <header className="nav" id="nav">
