@@ -282,14 +282,18 @@ def test_an_ra_bill_sent_for_certifying_reaches_the_certifier(tenant, portal):
     wo = placed_order(tenant)
     measure(tenant, wo["id"], line_of(tenant, wo["id"]), 100)
     bill = raise_bill(tenant, wo["id"]).json()["bill"]
-    pm = person(tenant, "project_manager")
-    assert tenant.post("/api/ra-bills/%d/submit" % bill["id"], json={}).status_code == 200
+    pm, billing = person(tenant, "project_manager"), person(tenant, "planning_billing")
+    sign_in(portal, billing)
+    assert portal.post("/api/ra-bills/%d/submit" % bill["id"], json={}).status_code == 200
     sign_in(portal, pm)
     item = [i for i in inbox(portal) if i["kind"] == "ra_bill"][0]
-    assert item["approve_label"] == "Certify"
+    assert item["approve_label"] == "Sign and pass on"          # the Master signs last
     res = decide(portal, item, note="")
     assert res.status_code == 200, res.text
-    assert res.json()["bill"]["status"] == "CERTIFIED"
+    assert res.json()["bill"]["status"] == "SUBMITTED"
+    item = [i for i in inbox(tenant) if i["kind"] == "ra_bill"][0]
+    assert item["mine"] and item["approve_label"] == "Certify"
+    assert decide(tenant, item, note="").json()["bill"]["status"] == "CERTIFIED"
 
 
 def test_leave_is_decided_by_the_crews_own_manager_or_hr(tenant, portal):

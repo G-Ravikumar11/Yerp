@@ -17,6 +17,7 @@ from app.core.audit import log_audit
 from app.core.queries import by_id, prime
 from app.core.cache import cached_read
 from app.core.auth import get_client_user, session_person
+from app.core.auth import is_colleague, refuse_colleague
 from app.core.currency import DEFAULT_CURRENCY, money
 from app.core.permissions import PERMISSION_ROLES, employee_can, role_rank
 from app.core.tenant_settings import put_setting, tenant_setting
@@ -53,6 +54,10 @@ from app.services.subcontract_orders import wo_waiting_names
 
 router = APIRouter()
 
+# What a colleague signed in as the company may decide: money matters checked by whoever keeps the accounts, under their
+# own rules. Everything else in the inbox is a signature on a route, and theirs would go down as the Master's.
+COLLEAGUE_DECIDES = ("payment_request", "site_cash", "expense_claim")
+
 
 @router.post("/api/approvals/submit")
 def submit_for_approval(body: dict, request: Request, db: Session = Depends(get_db)):
@@ -81,6 +86,9 @@ def submit_for_approval(body: dict, request: Request, db: Session = Depends(get_
         if emp:
             submitted_by = emp.id
 
+    if is_colleague(request):
+        from app.services.approvals import colleague_asks_master
+        return colleague_asks_master(db, client.id, doc, entity_type, request, client.contact_name or client.email)
     if not submitted_by:
         return owner_signs_own(db, client.id, doc, entity_type, request,
                                client.contact_name or client.email)
@@ -343,14 +351,25 @@ def set_approval_rules(request: Request, body: dict = None, db: Session = Depend
 def approvals_inbox(request: Request, db: Session = Depends(get_db)):
     client, emp = session_person(request, db)
 
+    colleague = emp is None and is_colleague(request)
+
     def build():
+        from app.services.approvals import owner_label, pass_over_leavers
+        # Whatever waits with somebody who has left moves on the first time anybody looks, and is kept so.
+        if pass_over_leavers(db, client.id):
+            db.commit()
         items = approval_inbox(db, client, emp)
+        if colleague:
+            # They see what is in flight. What they may decide is what is decided by whoever keeps the accounts.
+            for i in items:
+                if i["kind"] not in COLLEAGUE_DECIDES:
+                    i["mine"], i["waiting_on"] = False, i["waiting_on"] or owner_label(db, client.id)
         return {"items": items, "mine": len([i for i in items if i["mine"]]), "count": len(items),
-                "owner": emp is None}
+                "owner": emp is None and not colleague}
     # Asked again every minute by every open screen for the badge, and it costs
     # a query for each kind of document waiting. Kept until anything is saved,
     # and per person: what is waiting on somebody is not what waits on another.
-    return cached_read(("approvals-inbox", client.id, emp.id if emp else None), build, ttl=30)
+    return cached_read(("approvals-inbox", client.id, emp.id if emp else ("colleague" if colleague else None)), build, ttl=30)
 
 
 @router.post("/api/approvals/decide")
@@ -366,6 +385,8 @@ def approvals_decide(body: ApprovalDecisionIn, request: Request, db: Session = D
     if decision == "reject" and not note:
         raise HTTPException(400, "Say why it is going back, so it can be put right.")
     kind = body.kind
+    if kind not in COLLEAGUE_DECIDES:
+        refuse_colleague(request)
 
     if kind == "step":
         step = db.query(models.DBApprovalChain).filter(
@@ -389,6 +410,11 @@ def approvals_decide(body: ApprovalDecisionIn, request: Request, db: Session = D
     if kind == "retention_release":
         if decision == "approve":
             return certify_release(body.id, request, {"comments": note}, db)
+        from app.services import approval_steps
+        from app.services.subcontract_billing import release_or_404
+        held = release_or_404(db, client.id, body.id)
+        if held.status == "SUBMITTED":
+            approval_steps.decide(db, "retention_release", held, emp.id if emp else None, employee_name(emp) if emp else "", False, note)
         return cancel_release(body.id, request, {"reason": note}, db)
     if kind == "contractor":
         return decide_contractor_registration(body.id, "approve" if decision == "approve" else "reject",
@@ -491,6 +517,15 @@ def approvals_sent(request: Request, db: Session = Depends(get_db)):
                      "waiting_on": ", ".join(wo_waiting_names(db, client, o)) if status == "pending" else "",
                      "raised_by": _person(db, o.submitted_by), "reason": o.rejection_reason or "",
                      "view": "subcontracts-view", "when": o.updated_at or o.created_at or ""})
+    from app.services import approval_steps
+    for kind, k in approval_steps.KINDS.items():
+        for d in db.query(k.model).filter(k.model.client_id == client.id, getattr(k.model, k.status) == k.waiting).order_by(k.model.id.desc()).limit(60).all():
+            sender = k.submitter(d)
+            if sender is None or (emp is not None and sender != emp.id):
+                continue
+            rows.append({"kind_label": k.label, "number": k.number(d), "party": "", "amount": money(getattr(d, "value", None) or getattr(d, "this_bill", None) or getattr(d, "amount", None) or 0),
+                         "status": "pending", "waiting_on": approval_steps.waits_with(db, kind, d)[0], "raised_by": _person(db, sender), "reason": "",
+                         "view": k.view, "when": getattr(d, "updated_at", "") or getattr(d, "created_at", "") or ""})
     rows.sort(key=lambda r: (r["status"] != "pending", "" if not r["when"] else r["when"]), reverse=False)
     pending = [r for r in rows if r["status"] == "pending"]
     done = sorted([r for r in rows if r["status"] != "pending"], key=lambda r: r["when"] or "", reverse=True)

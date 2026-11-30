@@ -47,6 +47,9 @@ export interface Vendor {
   approved_by_name: string
   approved_at: string
   rejection_reason: string
+  /** While it waits for approval: who with, and whether that is the person looking. */
+  waiting_on?: string
+  my_turn?: boolean
   created_at: string
   is_active: boolean
 }

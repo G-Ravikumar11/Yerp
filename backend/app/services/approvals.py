@@ -28,7 +28,8 @@ from app.constants.approvals import (
 from app.core.audit import log_audit
 from app.core.currency import formatted_money, inr, money, qty3
 from app.core.permissions import employee_can, raising_rank, role_rank
-from app.core.queries import by_id, prime, prime_chains
+from app.core.auth import refuse_colleague
+from app.core.queries import by_id, chain_rows, prime, prime_chains
 from app.core.tenant_settings import tenant_setting
 
 
@@ -265,6 +266,13 @@ def _approved(db, client_id, doc, entity_type, request):
         send_when_approved(db, client_id, doc, request)
 
 
+def colleague_asks_master(db, client_id, doc, entity_type, request, actor=""):
+    """Paper raised by a colleague signed in as the company: it waits for the Master, and the Master is told."""
+    out = owner_confirms_own(db, client_id, doc, entity_type, request, actor)
+    tell_owner_approval(db, client_id, doc, entity_type)
+    return dict(out, message="Sent to %s for approval." % owner_label(db, client_id))
+
+
 def owner_confirms_own(db, client_id, doc, entity_type, request, actor=""):
     """The owner's own client work order is not waved through: it waits in
     the owner's Approvals as one step, and is placed when the owner signs it -
@@ -408,14 +416,69 @@ def start_approval(db, client_id, doc, entity_type, submitted_by, request, actor
             "message": message}
 
 
+def pass_over_leavers(db, client_id, only=None):
+    """Move on any bill, order or client work order waiting with somebody who has left or lost the right to approve it: their
+    step is passed over, and what nobody is left to sign goes to the Master. Returns how many moved; does not commit."""
+    q = db.query(models.DBApprovalChain).filter(
+        models.DBApprovalChain.client_id == client_id, models.DBApprovalChain.status == "pending",
+        models.DBApprovalChain.entity_type.in_(tuple(APPROVAL_MODELS)), models.DBApprovalChain.approver_id.isnot(None))
+    if only is not None:
+        q = q.filter(models.DBApprovalChain.entity_type == only[0], models.DBApprovalChain.entity_id == only[1])
+    rows = q.order_by(models.DBApprovalChain.entity_id, models.DBApprovalChain.step).all()
+    prime(db, models.DBEmployee, [r.approver_id for r in rows])
+    moved = 0
+    for row in rows:
+        emp = by_id(db, models.DBEmployee, row.approver_id)
+        if emp is not None and (emp.status or "active") not in GONE_STATUSES and (
+                employee_can(emp, APPROVE_RIGHT.get(row.entity_type, "bills.approve")) or employee_can(emp, "bills.pay")):
+            continue
+        doc = approval_doc(db, row.entity_type, row.entity_id, client_id)
+        if doc is None or doc.approval_status != "pending":
+            continue
+        row.status, row.notes = "skipped", "No longer able to approve it"
+        row.decided_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        moved += 1
+        db.flush()
+        if (doc.current_approval_step or 0) != row.step:
+            # Not their turn yet: if theirs was the last signature, the Master's takes its place.
+            later = [s for s in chain_rows(db, row.entity_type, row.entity_id) if s.status == "pending"]
+            if not any(s.step > row.step for s in later):
+                _master_rung(db, client_id, row)
+            continue
+        nxt = db.query(models.DBApprovalChain).filter(
+            models.DBApprovalChain.entity_type == row.entity_type, models.DBApprovalChain.entity_id == row.entity_id,
+            models.DBApprovalChain.step > row.step, models.DBApprovalChain.status == "pending").order_by(models.DBApprovalChain.step).first()
+        if nxt is None:
+            nxt = _master_rung(db, client_id, row)
+        doc.current_approval_step = nxt.step
+        if nxt.approver_id:
+            notify_employee(db, client_id, nxt.approver_id, "Approval needed",
+                            "%s is waiting for your approval." % (getattr(doc, "number", "") or "A document"), link="/next/approvals")
+    return moved
+
+
+def _master_rung(db, client_id, after):
+    """The Master's step, added at the end of a document's route."""
+    last = max(s.step for s in db.query(models.DBApprovalChain).filter(
+        models.DBApprovalChain.entity_type == after.entity_type, models.DBApprovalChain.entity_id == after.entity_id).all())
+    row = models.DBApprovalChain(client_id=client_id, entity_type=after.entity_type, entity_id=after.entity_id, employee_id=after.employee_id,
+                                 approver_id=None, level="owner", step=last + 1, status="pending",
+                                 created_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    db.add(row)
+    db.flush()
+    return row
+
+
 def decide_approval_step(db, step, action, notes, request, client_id, actor=""):
     """Record one approver's decision and move the document on.
 
     Rejection stops the chain and hands the document back to whoever raised it,
     with the reason attached, so it can be corrected and sent again.
     """
+    refuse_colleague(request)
     if action not in ("approve", "reject"):
         raise HTTPException(status_code=400, detail="action must be 'approve' or 'reject'")
+    pass_over_leavers(db, client_id, (step.entity_type, step.entity_id))
     notes = (notes or "").strip()
     if not notes:
         raise HTTPException(status_code=400, detail="Please say why, so the person who raised it knows.")
@@ -464,9 +527,9 @@ def decide_approval_step(db, step, action, notes, request, client_id, actor=""):
     next_step = db.query(models.DBApprovalChain).filter(
         models.DBApprovalChain.entity_type == step.entity_type,
         models.DBApprovalChain.entity_id == step.entity_id,
-        models.DBApprovalChain.step == step.step + 1,
+        models.DBApprovalChain.step > step.step,
         models.DBApprovalChain.status == "pending",
-    ).first()
+    ).order_by(models.DBApprovalChain.step).first()
 
     if next_step:
         doc.current_approval_step = next_step.step
@@ -580,7 +643,7 @@ def tell_owner_approval(db, client_id, doc, entity_type):
             "invoice": "Invoice"}.get(entity_type, "A document")
     notify(db, client_id, "approval_needed",
            "%s %s is waiting for your approval" % (kind, getattr(doc, "number", "") or ""),
-           "Nobody on the staff ranks above the person who raised it.",
+           "It is your turn to sign it.",
            view="approvals-view", ref_type=entity_type, ref_id=doc.id, severity="action")
 
 
@@ -621,6 +684,22 @@ def _row(kind, label, id, number, amount, **more):
            "note_to_approve": False, "mine": True, "waiting_on": "", "warnings": []}
     row.update(more)
     return row
+
+
+def _turn(db, kind, doc, emp):
+    """Where a document stands on its route, for this person's inbox - None when it is not theirs to see yet. The Master sees
+    everything, marked with whose turn it is."""
+    from app.services import approval_steps as steps
+    steps.ensure(db, kind, doc)
+    step = steps.current(db, kind, doc)
+    if emp is not None and (step is None or (step.approver_id != emp.id and not raised_by_owner(db, doc.client_id, emp.id))):
+        return None
+    rows = chain_rows(db, kind, doc.id)
+    total = len(rows)
+    return {"mine": emp is not None or step is None or step.approver_id is None,
+            "with": steps.name_of(db, step) if step is not None else owner_label(db, doc.client_id),
+            "step": " Step %d of %d." % (step.step, total) if step is not None and total > 1 else "",
+            "last": step is None or step.step == rows[-1].step}
 
 
 def approval_inbox(db, client, emp):
@@ -732,7 +811,8 @@ def approval_inbox(db, client, emp):
         for b in db.query(models.DBRABill).filter(
                 models.DBRABill.client_id == client.id,
                 models.DBRABill.status == "SUBMITTED").order_by(models.DBRABill.id).all():
-            if emp is not None and b.submitted_by == emp.id:
+            turn = _turn(db, "ra_bill", b, emp)
+            if turn is None:
                 continue
             job = _job_of(db, b.job_id)
             past = [l.fg_code or "a line" for l in db.query(models.DBRABillLine).filter(
@@ -746,8 +826,8 @@ def approval_inbox(db, client, emp):
                 project=(("%s %s" % (job.number or "", job.name or "")).strip() if job else ""),
                 raised_by=_person(db, b.submitted_by),
                 since=getattr(b, "submitted_at", "") or getattr(b, "updated_at", "") or "",
-                what="Work claimed this bill.", view="measurement-view",
-                pdf="/api/ra-bills/%d/document.pdf" % b.id, approve_label="Certify"))
+                what="Work claimed this bill." + turn["step"], view="measurement-view", mine=turn["mine"], waiting_on=turn["with"],
+                pdf="/api/ra-bills/%d/document.pdf" % b.id, approve_label="Certify" if turn["last"] else "Sign and pass on"))
 
     # 4. Subcontractor bills, climbing their route to be certified.
     if can("subcontracts.approve"):
@@ -788,16 +868,19 @@ def approval_inbox(db, client, emp):
         for c in db.query(models.DBContractor).filter(
                 models.DBContractor.client_id == client.id,
                 models.DBContractor.registration_status == "PENDING").order_by(models.DBContractor.id).all():
-            if emp is not None and c.registered_by == emp.id:
+            turn = _turn(db, "contractor", c, emp)
+            if turn is None:
                 continue
             items.append(_row(
                 "contractor", "Sub contractor registration", c.id, c.vendor_code or c.company_name, 0,
                 party=c.company_name or "", project=c.registered_project or "",
                 raised_by=c.registered_by_name or "", since=c.created_at or "",
                 what=", ".join(x for x in (c.nature_of_work or "", ("PAN " + c.pan) if c.pan else "PAN not given",
-                                           ("GST " + c.gst_number) if c.gst_number else "") if x),
-                view="vendors-view", pdf="/api/wo/contractors/%d/registration.pdf" % c.id,
-                warnings=[w for w in (("No bank account on the form" if not c.bank_account else ""),) if w]))
+                                           ("GST " + c.gst_number) if c.gst_number else "") if x) + "." + turn["step"],
+                view="vendors-view", mine=turn["mine"], waiting_on=turn["with"],
+                approve_label="Approve" if turn["last"] else "Sign and pass on", pdf="/api/wo/contractors/%d/registration.pdf" % c.id,
+                warnings=[w for w in (("No bank account on the form" if not c.bank_account else ""),
+                                      ("The bank or tax details were changed and need approving" if c.details_changed_by else "")) if w]))
 
     # 4b. Variations to the BOQ, climbing their route.
     if can("subcontracts.approve"):
@@ -823,29 +906,35 @@ def approval_inbox(db, client, emp):
         for v in db.query(models.DBVariationOrder).filter(
                 models.DBVariationOrder.client_id == client.id,
                 models.DBVariationOrder.status == "SUBMITTED").order_by(models.DBVariationOrder.id).all():
+            turn = _turn(db, "variation", v, emp)
+            if turn is None:
+                continue
             job = _job_of(db, v.job_id)
             items.append(_row(
                 "variation", "Variation", v.id, v.number, v.value,
                 party=(job.customer_name if job else "") or "",
                 project=(("%s %s" % (job.number or "", job.name or "")).strip() if job else ""),
                 raised_by=v.raised_by_name or "", since=getattr(v, "updated_at", "") or "",
-                what=(getattr(v, "description", "") or getattr(v, "reason", "") or "")[:200],
-                view="measurement-view"))
+                what=(getattr(v, "description", "") or getattr(v, "reason", "") or "")[:200] + turn["step"],
+                view="measurement-view", mine=turn["mine"], waiting_on=turn["with"],
+                approve_label="Approve" if turn["last"] else "Sign and pass on"))
 
     # 5b. Contractors' retention raised by staff, waiting for a second signature before it is owed.
-    if can("subcontracts.approve"):
+    if can("retention.certify"):
         from app.services.subcontract_billing import release_dict
         for r in db.query(models.DBRetentionRelease).filter(
                 models.DBRetentionRelease.client_id == client.id, models.DBRetentionRelease.side == "contractor",
                 models.DBRetentionRelease.status == "SUBMITTED").order_by(models.DBRetentionRelease.id).all():
-            if emp is not None and r.raised_by == emp.id:
+            turn = _turn(db, "retention_release", r, emp)
+            if turn is None:
                 continue
             d = release_dict(db, r)
             items.append(_row(
                 "retention_release", "Retention release", r.id, r.number, r.net_amount,
                 party=d["party"], project=d["project"], raised_by=r.created_by_name or "",
-                since=r.created_at or "", what="%s on %s" % (r.stage or "Release", d["order_number"]),
-                view="money-view", approve_label="Certify", reject_label="Cancel", note_to_approve=False,
+                since=r.created_at or "", what="%s on %s." % (r.stage or "Release", d["order_number"]) + turn["step"],
+                view="money-view", mine=turn["mine"], waiting_on=turn["with"],
+                approve_label="Certify" if turn["last"] else "Sign and pass on", reject_label="Cancel", note_to_approve=False,
                 warnings=[r.override_note] if r.override_note else []))
 
     # 5c. Payments waiting to be checked (the accounts head) or released (the MD, over the limit).
@@ -985,13 +1074,15 @@ def hierarchy_chain(db, client_id, submitter_id, right, job_id=None, owner_signs
     if job_id:
         sites = set(sites) | {job_id}
     by_rank = {}
+    job = by_id(db, models.DBJob, job_id) if job_id else None
     for emp in holders_of(db, client_id, right, exclude=seen):
         rank = role_rank(emp)
         if rank <= floor or by_reporting_line_only(emp):
             continue
         theirs = employee_site_ids(db, emp)
         same = theirs is None or not sites or bool(theirs & sites)
-        key = (0 if same else 1, emp.id)
+        # The project's own manager first, then somebody put on this site by name, then somebody on every site.
+        key = (0 if job is not None and job.manager_id == emp.id else 1 if theirs and job_id in theirs else 2 if same else 3, emp.id)
         if rank not in by_rank or key < by_rank[rank][0]:
             by_rank[rank] = (key, emp)
     chain += [by_rank[r][1] for r in sorted(by_rank)]

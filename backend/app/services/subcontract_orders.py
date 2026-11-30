@@ -2041,10 +2041,21 @@ def wo_decide_step(db, client, order, actor_id, actor_name, approve, comments=""
     return nxt
 
 
+def wo_tell_master(db, client, order, signed_by=""):
+    """The Master's bell, when the order has reached the Master and not before: until then it is somebody else's turn."""
+    step = wo_current_step(db, order) if (order.status or "") == "PROVISIONAL" else None
+    if step is None or step.approver_id is not None:
+        return
+    notify(db, client.id, "subcontract_submitted", "%s is waiting for approval" % order.wo_number,
+           "%s - %s.%s" % (order.subject or "Subcontract order", inr(order.gross_amount),
+                           " Signed by %s and now with you." % signed_by if signed_by else ""),
+           view="subcontracts-view", ref_type="subcontract_order", ref_id=order.id, severity="action")
+
+
 # Names this module only needs once it is running. They come from modules that in turn need this one,
 # so they are imported last, after everything above has been defined.
 from app.core.files import drop_files_of
-from app.core.notifications import notify_employee
+from app.core.notifications import notify, notify_employee
 from app.documents.letterhead import company_address, letterhead
 from app.services.approvals import (
     _person,

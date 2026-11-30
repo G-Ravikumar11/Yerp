@@ -1094,7 +1094,7 @@ def direct_issue(body: IssueIn, request: Request, db: Session = Depends(get_db))
             issue = _new_issue(db, actor, body, request)
             _created(db, actor, kind, issue, request, direct=True)
             svc.advance(db, actor, kind, issue, "submit", direct=True, reason=body.purpose)
-            free_over = svc.free_issue_over(db, actor.client.id, issue) if actor.employee is not None else []
+            free_over = svc.free_issue_over(db, actor.client.id, issue) if not actor.master else []
             if free_over:
                 # Free-issue material past what its norms allow for the work ordered: it cannot go out on the storekeeper's word either. The
                 # request is recorded and the Master has been told; it goes out once approved and posted.
@@ -1196,7 +1196,7 @@ def act(kind_key: str, doc_id: int, action: str, request: Request, body: Optiona
     steel_only = kind.key == "issue" and action in ("approve", "cancel")
     actor = store_actor(request, db, (ACTION_RIGHT[action], steel.APPROVE_RIGHT) if steel_only else ACTION_RIGHT[action])
     doc = _doc(db, actor, kind, doc_id)
-    if steel_only and actor.employee is not None:
+    if steel_only and not actor.master:
         from app.core.permissions import permissions_for
         rights = permissions_for(actor.employee)
         if ACTION_RIGHT[action] not in rights and "store.admin" not in rights and not svc.steel_over(db, actor.client.id, doc):

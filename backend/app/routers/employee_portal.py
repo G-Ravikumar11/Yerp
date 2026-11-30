@@ -17,6 +17,7 @@ from app.constants.projects import JOB_CLOSED_STATUSES
 from app.core.audit import log_audit
 from app.core import app_limits
 from app.core.auth import end_every_session, get_client_user, require_items_access, set_session_lifetime, get_employee_user, require_employee_permission
+from app.core.auth import refuse_colleague, session_employee
 from app.core.config import LOGIN_PER_MINUTE, logger
 from app.core.dates import _parse_date
 from app.core.files import ALLOWED_DOCUMENT_EXTENSIONS, MAX_DOCUMENT_BYTES
@@ -1457,7 +1458,17 @@ def action_leave_simple(leave_id: int, request: Request, body: dict = None, db: 
     leave = db.query(models.DBLeaveRequest).filter(models.DBLeaveRequest.id == leave_id, models.DBLeaveRequest.client_id == client.id).first()
     if not leave:
         raise HTTPException(status_code=404, detail="Leave request not found")
-    return decide_leave(db, client.id, leave, body.get("action"), body.get("approved_by", "HR"), request)
+    refuse_colleague(request)
+    from app.services.approvals import build_approval_chain
+    emp = session_employee(request, db)
+    if emp is not None:
+        if leave.employee_id == emp.id:
+            raise HTTPException(403, "Your own leave is approved by somebody else.")
+        if not employee_can(emp, "people.manage") and emp.id not in {
+                s["employee_id"] for s in build_approval_chain(leave.employee_id, client.id, db)}:
+            raise HTTPException(403, "Only somebody above them in the reporting line, or HR, decides this leave.")
+    # Who decided it is who is signed in, never a name the request brings with it.
+    return decide_leave(db, client.id, leave, body.get("action"), employee_name(emp) if emp else (client.contact_name or "Master"), request)
 
 
 # THE SITE ENGINEER'S DAY

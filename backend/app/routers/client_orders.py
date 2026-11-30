@@ -21,6 +21,7 @@ from app.core.auth import (
     session_employee,
     session_person,
 )
+from app.core.auth import is_colleague, refuse_colleague
 from app.core.currency import inr, money, qty3, unit_rate
 from app.core.files import drop_files_of, file_counts
 from app.core.serials import allocate_po_number, next_sequence_number
@@ -306,6 +307,9 @@ def erp_wo_submit(wo_id: int, request: Request, body: dict = None,
             models.DBEmployee.email == client.email).first()
         submitted_by = emp.id if emp else None
     actor = employee_name(staff) if staff else (client.contact_name or client.email)
+    if is_colleague(request):
+        from app.services.approvals import colleague_asks_master
+        return colleague_asks_master(db, client.id, wo, "work_order", request, actor)
     if not submitted_by:
         # The owner, with no staff record of their own: it waits for the
         # owner's own sign-off rather than approving itself.
@@ -321,6 +325,9 @@ def erp_wo_decide(wo_id: int, body: WoDecisionIn, request: Request, db: Session 
     wo = work_order_or_404(db, client.id, wo_id)
     if (wo.approval_status or "") != "pending":
         raise HTTPException(409, wo.number + " is not waiting for approval.")
+    refuse_colleague(request)
+    from app.services.approvals import pass_over_leavers
+    pass_over_leavers(db, client.id, ("work_order", wo.id))
     step = db.query(models.DBApprovalChain).filter(
         models.DBApprovalChain.entity_type == "work_order", models.DBApprovalChain.entity_id == wo.id,
         models.DBApprovalChain.step == (wo.current_approval_step or 0),
@@ -373,6 +380,11 @@ def erp_delete_work_order(wo_id: int, request: Request, db: Session = Depends(ge
         drop(db.query(models.DBMoneyEntry).filter(models.DBMoneyEntry.doc_type == "ra_bill", models.DBMoneyEntry.doc_id.in_(bill_ids)))
         drop_alerts_about(db, "ra_bill", bill_ids)
     drop(db.query(models.DBMeasurement).filter(models.DBMeasurement.work_order_id == wo.id))
+    from app.services import approval_steps
+    for kind in ("ra_bill", "variation"):
+        model = approval_steps.KINDS[kind].model
+        for (doc_id,) in db.query(model.id).filter(model.work_order_id == wo.id).all():
+            approval_steps.forget(db, kind, doc_id)
     drop(db.query(models.DBRABill).filter(models.DBRABill.work_order_id == wo.id))
     if var_ids:
         drop(db.query(models.DBVariationLine).filter(models.DBVariationLine.variation_order_id.in_(var_ids)))

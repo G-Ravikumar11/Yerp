@@ -241,6 +241,19 @@ def require_owner(request: Request, db: Session):
                             detail="Only the account Master can do that")
 
 
+def is_colleague(request: Request) -> bool:
+    """Somebody the Master invited, signed in as the company. They work in it; they do not sign for the Master."""
+    return bool(request is not None and request.session.get("client_id") and request.session.get("member_id"))
+
+
+def refuse_colleague(request: Request):
+    """A signature with no member of staff behind it is the Master's. A colleague's session has none either, so every place
+    that takes one asks this first - or the colleague would sign over everybody on the route, under the Master's name."""
+    if is_colleague(request):
+        raise HTTPException(403, "Only the Master signs as the Master. You are signed in as a colleague: to approve, "
+                                 "ask for a staff login with the right to.")
+
+
 def require_hr_or_master(request: Request, db: Session, permission: str = "people.manage"):
     """HR or the Master, for reading and changing alike: the Master's own sign-in, or a staff login holding the right
     (which only HR can hold). A team member the Master has invited, even an admin, is neither."""

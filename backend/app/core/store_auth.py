@@ -11,7 +11,7 @@ from typing import Optional
 
 from fastapi import HTTPException
 
-from app.core.auth import get_employee_user, require_items_access
+from app.core.auth import get_employee_user, is_colleague, require_items_access
 from app.models.store_core import BatchOnHoldError, InsufficientStockError, InvalidMovementError, StoreError, StoreFrozenError
 
 
@@ -20,6 +20,11 @@ class StoreActor:
     client: object                      # the company (DBClient)
     employee: Optional[object]          # the member of staff; None for the account holder
     name: str
+    colleague: bool = False             # signed in as the company, but not the Master: never takes the Master's decisions
+
+    @property
+    def master(self):
+        return self.employee is None and not self.colleague
 
     @property
     def user(self):
@@ -43,7 +48,8 @@ def store_actor(request, db, permission) -> StoreActor:
     except HTTPException:
         pass                            # the account holder has no employee record
     name = ("%s %s" % (employee.first_name or "", employee.last_name or "")).strip() if employee else ""
-    return StoreActor(client=client, employee=employee, name=name or client.company_name or "Account holder")
+    return StoreActor(client=client, employee=employee, name=name or client.company_name or "Account holder",
+                      colleague=employee is None and is_colleague(request))
 
 
 class LotOnHold(HTTPException):

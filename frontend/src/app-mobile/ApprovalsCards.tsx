@@ -16,17 +16,21 @@ import { LargeTitle, Pill, Sheet } from './ui'
 export default function ApprovalsCards() {
   const inbox = useInbox()
   const [kind, setKind] = useState('')
-  const [mineOnly, setMineOnly] = useState(false)
+  // The Master opens on what is theirs to decide; what is with the team is one tick away, not mixed in with it.
+  const [withTeam, setWithTeam] = useState(false)
   const [pending, setPending] = useState<{ item: ApprovalItem; mode: 'approve' | 'reject' } | null>(null)
   const [override, setOverride] = useState(false)
 
   // Yours first; what waits on somebody else follows, apart.
-  const items = useMemo(() => (inbox.data?.items ?? []).filter((i) => (!mineOnly || i.mine) && (!kind || i.kind_label === kind)).sort((a, b) => Number(b.mine) - Number(a.mine)), [inbox.data, kind, mineOnly])
+  const all = inbox.data?.items
+  const listed = useMemo(() => (all ?? []).filter((i) => i.mine || withTeam), [all, withTeam])
+  const others = (all ?? []).filter((i) => !i.mine).length
+  const items = useMemo(() => listed.filter((i) => !kind || i.kind_label === kind).sort((a, b) => Number(b.mine) - Number(a.mine)), [listed, kind])
   const kinds = useMemo(() => {
     const counts = new Map<string, number>()
-    for (const i of inbox.data?.items ?? []) counts.set(i.kind_label, (counts.get(i.kind_label) ?? 0) + 1)
+    for (const i of listed) counts.set(i.kind_label, (counts.get(i.kind_label) ?? 0) + 1)
     return [...counts.entries()].sort()
-  }, [inbox.data])
+  }, [listed])
 
   const send = useAction((d: Parameters<typeof decide>[0]) => decide(d), {
     // Claims and store issues are decided here too, so their own lists are asked afresh as well.
@@ -39,7 +43,7 @@ export default function ApprovalsCards() {
 
   const owner = inbox.data?.owner
   const item = pending?.item
-  const total = inbox.data?.items.length ?? 0
+  const total = listed.length
   const chip = (on: boolean) => cn('h-9 shrink-0 rounded-full border px-4 text-sm font-semibold', on ? 'border-transparent bg-primary text-primary-foreground' : 'border-border bg-card')
 
   return (
@@ -58,23 +62,23 @@ export default function ApprovalsCards() {
             <button role="tab" aria-selected={kind === ''} type="button" onClick={() => setKind('')} className={chip(kind === '')}>All <span className="opacity-70">{total}</span></button>
             {kinds.map(([k, n]) => <button key={k} role="tab" aria-selected={kind === k} type="button" onClick={() => setKind(k)} className={chip(kind === k)}>{k} <span className="opacity-70">{n}</span></button>)}
           </div>
-          {owner && (
+          {others > 0 && (
             <label className="mt-3 flex items-center gap-2.5 px-1 text-[13px] text-muted-foreground">
-              <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} className="size-4 accent-[var(--primary)]" />
-              Only what is waiting on me
+              <input type="checkbox" checked={withTeam} onChange={(e) => { setWithTeam(e.target.checked); setKind('') }} className="size-4 accent-[var(--primary)]" />
+              Show the {others} with the team too
             </label>
           )}
 
           {items.length === 0 ? (
             <Sheet className="mt-4 grid place-items-center gap-2 py-14 text-center">
               <span className="grid size-14 place-items-center rounded-full bg-success/15 text-success"><CheckCheck className="size-6" /></span>
-              <p className="text-lg font-bold tracking-tight">Nothing is waiting</p>
-              <p className="text-sm text-muted-foreground">Everything that needed a decision has had one.</p>
+              <p className="text-lg font-bold tracking-tight">Nothing is waiting on you</p>
+              <p className="text-sm text-muted-foreground">{others ? `${others} ${others === 1 ? 'is' : 'are'} with the team, and will come here when it is your turn.` : 'Everything that needed a decision has had one.'}</p>
             </Sheet>
           ) : (
             <ul className="mt-4 space-y-3">
               {items.map((i, n) => {
-                const firstOthers = !!owner && !i.mine && n === items.findIndex((x) => !x.mine)
+                const firstOthers = !i.mine && n === items.findIndex((x) => !x.mine)
                 const link = hrefFor(i)
                 return (
                   <li key={i.key}>

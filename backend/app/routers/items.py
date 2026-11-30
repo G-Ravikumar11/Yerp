@@ -11,6 +11,7 @@ from app.db import get_db, get_read_db
 from app.constants.items import BOM_COLUMNS, BOM_HEADERS, ITEM_COLUMNS, ITEM_HEADERS
 from app.core.audit import log_audit
 from app.core.auth import require_erp_read, require_items_access, require_workorder_access
+from app.core.auth import refuse_colleague
 from app.core.currency import money, unit_rate
 from app.core.serials import CODE_ALPHABET, CODE_LENGTH, encode_serial, normalise_code
 from app.core.sheets import (
@@ -619,6 +620,7 @@ def erp_md_approval(wo_id: int, body: MDDecision, request: Request,
     has one story regardless of which route the signature came by.
     """
     client = require_items_access(request, db, "workorders.approve")
+    refuse_colleague(request)
     wo = work_order_or_404(db, client.id, wo_id)
 
     if body.approve and not db.query(models.DBBomLine).filter(

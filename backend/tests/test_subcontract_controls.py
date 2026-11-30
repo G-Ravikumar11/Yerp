@@ -112,7 +112,7 @@ def release(client, order_id, amount, stage="Practical completion", **over):
 def test_retention_raised_by_staff_is_owed_only_once_somebody_else_certifies_it(tenant, portal):
     order = live_order(tenant, pay_advance=False, retention_percent=5)
     bill = certified_bill(tenant, order)
-    first, second = staff(tenant, "project_manager"), staff(tenant, "project_manager")
+    first, second, head = staff(tenant, "project_manager"), staff(tenant, "project_manager"), staff(tenant, "head_projects")
     sign_in(portal, first)
     res = release(portal, order["id"], bill["retention_amount"] / 2)
     assert res.status_code == 200, res.text
@@ -121,11 +121,17 @@ def test_retention_raised_by_staff_is_owed_only_once_somebody_else_certifies_it(
     assert portal.post("/api/retention/releases/%d/certify" % r["id"], json={}).status_code == 403
     owed = [x for x in tenant.get("/api/money/payables").json()["bills"] if x["doc_type"] == "retention_release"]
     assert owed == []
+    # Another at the same rank is not above them, so it is not theirs; the head's is the first signature, the Master's the last.
+    mine = lambda c: [i for i in c.get("/api/approvals/inbox").json()["items"] if i["kind"] == "retention_release" and i["id"] == r["id"]]
     sign_in(portal, second)
-    inbox = portal.get("/api/approvals/inbox").json()["items"]
-    assert any(i["kind"] == "retention_release" and i["id"] == r["id"] for i in inbox)
-    res = portal.post("/api/approvals/decide", json={"kind": "retention_release", "id": r["id"], "decision": "approve"})
-    assert res.status_code == 200, res.text
+    assert not mine(portal)
+    sign_in(portal, head)
+    assert mine(portal)
+    for who in (portal, tenant):
+        res = who.post("/api/approvals/decide", json={"kind": "retention_release", "id": r["id"], "decision": "approve"})
+        assert res.status_code == 200, res.text
+        if who is portal:
+            assert tenant.get("/api/retention/releases/%d" % r["id"]).json()["status"] == "SUBMITTED", "owed only once the last has signed"
     assert tenant.get("/api/retention/releases/%d" % r["id"]).json()["status"] == "CERTIFIED"
     owed = [x for x in tenant.get("/api/money/payables").json()["bills"] if x["doc_type"] == "retention_release"]
     assert len(owed) == 1

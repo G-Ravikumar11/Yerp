@@ -107,6 +107,7 @@ export default function VendorsPage() {
           {(!v.pan || !v.bank_account || !v.bank_ifsc) && <div className="mt-1 text-xs text-warning">No {[!v.pan && 'PAN', (!v.bank_account || !v.bank_ifsc) && 'bank'].filter(Boolean).join(' or ')} on file</div>}
           {v.registration_status === 'REJECTED' && v.rejection_reason && <div className="mt-1 max-w-48 text-xs text-muted-foreground">{v.rejection_reason}</div>}
           {v.registration_status === 'PENDING' && v.registered_by_name && <div className="mt-1 text-xs text-muted-foreground">by {v.registered_by_name}</div>}
+          {v.registration_status === 'PENDING' && v.waiting_on && <div className="mt-1 text-xs text-muted-foreground">with {v.waiting_on}</div>}
         </div>
       ),
     },
@@ -116,7 +117,7 @@ export default function VendorsPage() {
       align: 'right',
       cell: (v) => (
         <div className="flex flex-wrap justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-          {v.registration_status === 'PENDING' && can('subcontracts.approve') && (
+          {v.registration_status === 'PENDING' && v.my_turn && can('subcontracts.approve') && (
             <>
               <Button size="sm" loading={decide.isPending && decide.variables?.v.id === v.id} onClick={() => decide.mutate({ v, decision: 'approve' })}>
                 Approve

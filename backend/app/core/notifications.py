@@ -292,6 +292,8 @@ NOTIFY_KINDS = {
     "sub_bill_certified": "A contractor's bill has been certified",
     "subcontract_submitted": "A subcontract order is waiting for approval",
     "variation_submitted": "A variation is waiting for approval",
+    "contractor_registered": "A sub contractor's registration is waiting for approval",
+    "retention_submitted": "A contractor's retention is waiting to be certified",
     "variation_approved": "A variation has been agreed",
     "money_in": "Money received",
     "money_out": "Money paid out",
@@ -419,9 +421,8 @@ def notify(db, client_id, kind, title, body="", view="", ref_type="", ref_id=Non
 
 
 # Tenant notices that mean "somebody has to decide this", and who decides.
-APPROVER_ALERTS = {"ra_bill_submitted": "subcontracts.approve",
-                   "sub_bill_submitted": "subcontracts.approve",
-                   "variation_submitted": "subcontracts.approve"}
+# (None now: each of these climbs a route, and is told to the one whose turn it is - see approval_steps.tell.)
+APPROVER_ALERTS = {}
 
 
 # Names this module only needs once it is running. They come from modules that in turn need this one,

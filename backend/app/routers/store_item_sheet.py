@@ -63,7 +63,7 @@ def _problems(head, errors):
 
 
 def _master(actor):
-    if actor.employee is not None:
+    if not actor.master:
         raise HTTPException(403, "Only the Master approves an Item sheet.")
 
 

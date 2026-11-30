@@ -29,6 +29,8 @@ from app.core.auth import (
     require_owner,
     wo_actor,
 )
+from app.core.auth import is_colleague, refuse_colleague
+from app.services import approval_steps
 from app.core.currency import format_money_plain, inr, money, qty3, qty_text, sheet_number, unit_rate
 from app.core.dates import _parse_date
 from app.core.serials import allocate_series_number
@@ -1168,6 +1170,8 @@ def act_on_sub_bill(bill_id: int, action: str, request: Request, body: dict = No
     require_items_access(request, db, {"CERTIFY": "subcontracts.approve",
                                        "REJECT": "subcontracts.approve",
                                        "PAY": "bills.pay"}.get(move, "billing.manage"))
+    if move in ("CERTIFY", "REJECT"):
+        refuse_colleague(request)
     if move == "SUBMIT":
         if bill_scan_required() and not bill.scan_file_id:
             raise HTTPException(409, "Attach the hard copy of this bill (as a PDF or a photo) before sending it for "
@@ -1224,6 +1228,11 @@ def act_on_sub_bill(bill_id: int, action: str, request: Request, body: dict = No
             db.commit()
             db.refresh(bill)
             step = sub_bill_current_step(db, bill)
+            if step is not None and step.approver_id is None:
+                notify(db, client.id, "sub_bill_submitted", "%s is waiting to be certified" % bill.number,
+                       "%s of work billed. Signed by %s and now with you." % (inr(bill.this_bill), actor_name),
+                       view="subbills-view", ref_type="sub_bill", ref_id=bill.id, severity="action")
+                db.refresh(bill)
             return {"ok": True, "bill": sub_bill_dict(db, bill, detail=True),
                     "message": "Signed. %s now waits with %s." % (bill.number, sub_bill_step_name(db, step))}
         bill.certified_by, bill.certified_by_name, bill.certified_at = actor_id, actor_name, now
@@ -1280,9 +1289,10 @@ def act_on_sub_bill(bill_id: int, action: str, request: Request, body: dict = No
         contractor = (con.company_name if con else "") or "the contractor"
         if move == "SUBMIT":
             step = sub_bill_current_step(db, bill)
-            notify(db, client.id, "sub_bill_submitted", "%s from %s is waiting to be certified" % (bill.number, contractor),
-                   "%s of work billed - with %s." % (inr(bill.this_bill), sub_bill_step_name(db, step) or "the Master"),
-                   view="subbills-view", ref_type="sub_bill", ref_id=bill.id, severity="action")
+            if step is None or step.approver_id is None:      # the Master's bell only when it is the Master's turn
+                notify(db, client.id, "sub_bill_submitted", "%s from %s is waiting to be certified" % (bill.number, contractor),
+                       "%s of work billed - with %s." % (inr(bill.this_bill), sub_bill_step_name(db, step) or "the Master"),
+                       view="subbills-view", ref_type="sub_bill", ref_id=bill.id, severity="action")
             if step is not None and step.approver_id:
                 notify_employee(db, client.id, step.approver_id, "Subcontractor bill awaiting your certification",
                                 "%s from %s - %s of work, net %s." % (
@@ -1491,6 +1501,7 @@ def create_release(body: RetentionReleaseIn, request: Request, db: Session = Dep
     gst = {"total": 0.0, "cgst": 0.0, "sgst": 0.0, "igst": 0.0}
 
     stem = "RET" if side == "client" else "RETG"
+    second = side == "contractor" and (actor_id is not None or is_colleague(request))
     number = allocate_series_number(db, models.DBRetentionRelease, client.id, "retention_release:%s" % side,
                                     stem + "-")
     r = models.DBRetentionRelease(
@@ -1502,13 +1513,15 @@ def create_release(body: RetentionReleaseIn, request: Request, db: Session = Dep
         gst_percent=rate, gst_amount=gst["total"], cgst_amount=gst["cgst"],
         sgst_amount=gst["sgst"], igst_amount=gst["igst"], place_of_supply=supply,
         net_amount=money(amount + gst["total"]),
-        status="SUBMITTED" if (side == "contractor" and actor_id is not None) else "CERTIFIED",
+        status="SUBMITTED" if second else "CERTIFIED",
         raised_by=actor_id, override_note=override_note[:1000],
-        certified_by_name="" if (side == "contractor" and actor_id is not None) else (actor_name or ""),
-        certified_at="" if (side == "contractor" and actor_id is not None) else datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        certified_by_name="" if second else (actor_name or ""),
+        certified_at="" if second else datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         notes=(body.notes or "").strip()[:500], created_by_name=actor_name or "")
     db.add(r)
     db.flush()
+    if r.status == "SUBMITTED":
+        approval_steps.start(db, "retention_release", r, actor_id)
     log_audit(db, client.id, "retention_released", "retention_release", r.id, r.number,
               "%s %s on %s" % (stage, inr(amount), pos["order_number"]), request)
     db.commit()
@@ -1518,10 +1531,8 @@ def create_release(body: RetentionReleaseIn, request: Request, db: Session = Dep
                "%s released at %s on %s." % (inr(amount), stage.lower(), pos["project"]),
                view="money-view", ref_type="retention_release", ref_id=r.id, severity="money")
     elif r.status == "SUBMITTED":
-        notify(db, client.id, "retention_submitted", "%s - %s's retention waiting to be certified" % (
-                   r.number, pos["party"] or "the contractor"),
-               "%s raised by %s at %s on %s." % (inr(amount), actor_name, stage.lower(), pos["order_number"]),
-               view="money-view", ref_type="retention_release", ref_id=r.id, severity="action")
+        approval_steps.tell(db, "retention_release", r, "%s of %s's retention, raised by %s at %s on %s." % (
+            inr(amount), pos["party"] or "the contractor", actor_name, stage.lower(), pos["order_number"]))
     else:
         notify(db, client.id, "retention_released", "%s - retention due to %s" % (r.number, pos["party"] or "the contractor"),
                "%s released at %s on %s." % (inr(amount), stage.lower(), pos["order_number"]),
@@ -1539,6 +1550,7 @@ def certify_release(release_id: int, request: Request, body: dict = None, db: Se
     Not by whoever raised it. What would have stopped it is checked again - a back-charge raised since, say -
     and only the Master signs past that, with a reason."""
     client, actor_id, actor_name = wo_actor(request, db, "retention.certify")
+    refuse_colleague(request)
     r = release_or_404(db, client.id, release_id)
     comments = ((body or {}).get("comments") or "").strip()
     if r.status != "SUBMITTED":
@@ -1554,6 +1566,13 @@ def certify_release(release_id: int, request: Request, body: dict = None, db: Se
                 " Give a reason to certify it regardless." if actor_id is None
                 else " Only the Master can certify it regardless, with a reason."))
         r.override_note = ("Certified regardless of: " + " ".join(blockers) + " Reason: " + comments)[:1000]
+    if not approval_steps.decide(db, "retention_release", r, actor_id, actor_name, True, comments):
+        log_audit(db, client.id, "retention_release_step_certified", "retention_release", r.id, r.number, comments, request)
+        db.commit()
+        step = approval_steps.tell(db, "retention_release", r, "%s to be released." % inr(r.amount), actor_name)
+        waits = approval_steps.name_of(db, step)
+        db.refresh(r)
+        return {"release": release_dict(db, r), "message": "Signed. %s now waits with %s." % (r.number, waits)}
     r.status = "CERTIFIED"
     r.certified_by_name = actor_name if actor_id is not None else owner_label(db, client.id)
     r.certified_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")

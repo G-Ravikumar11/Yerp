@@ -24,6 +24,7 @@ from app.constants.invoicing import (
 )
 from app.core.audit import log_audit
 from app.core.auth import current_member, get_client_user, require_erp_read, require_items_access, session_employee, wo_actor
+from app.core.auth import is_colleague
 from app.core.currency import (
     DEFAULT_CURRENCY,
     compute_invoice_totals,
@@ -629,7 +630,8 @@ def create_bill(request: Request, body: dict = None, db: Session = Depends(get_d
         cgst=cgst, sgst=sgst, igst=igst,
         itc_eligible=_flag(body, "itc_eligible", True),
         reverse_charge=_flag(body, "reverse_charge", False),
-        status=body.get("status", "Draft"),
+        # A colleague's bill is entered as a draft: accepting it is the Master's, or an approval's.
+        status="Draft" if is_colleague(request) and body.get("status") == "Approved for payment" else body.get("status", "Draft"),
         category=body.get("category", "general"),
         reference=body.get("reference", ""),
         notes=body.get("notes", ""),
@@ -708,7 +710,7 @@ def update_bill(bill_id: int, request: Request, body: dict = None, db: Session =
     new_status = body.get("status")
     if new_status not in (None, "") and new_status != (bill.status or "Draft"):
         if not (new_status == "Awaiting Payment" and (bill.status or "Draft") == "Draft" and not staff
-                and (bill.approval_status or "none") in ("none", "")):
+                and not is_colleague(request) and (bill.approval_status or "none") in ("none", "")):
             raise HTTPException(409, "A bill's status moves by approval and by payment, not by editing it.")
     else:
         new_status = None

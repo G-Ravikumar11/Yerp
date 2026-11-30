@@ -82,6 +82,9 @@ def test_a_contractor_registered_by_ho_qs_waits_for_approval(tenant, portal):
     assert item["pdf"].endswith("/registration.pdf")
     res = portal.post("/api/approvals/decide", json={"kind": "contractor", "id": con["id"], "decision": "approve"})
     assert res.status_code == 200, res.text
+    # The project manager's signature passes it on; the Master's, last, takes the contractor on.
+    assert contractor(tenant, con["id"])["registration_status"] == "PENDING"
+    assert tenant.post("/api/approvals/decide", json={"kind": "contractor", "id": con["id"], "decision": "approve"}).status_code == 200
     assert contractor(tenant, con["id"])["registration_status"] == "APPROVED"
 
 

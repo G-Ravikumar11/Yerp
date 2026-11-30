@@ -131,6 +131,23 @@ def company_items(db, client, today):
 
 # --- one employee's own work --------------------------------------------------------------------------------------------
 
+def _on_a_route(db, client, emp):
+    """The registrations, RA bills, variations and retention whose turn it is this person's to sign."""
+    from app.core.queries import prime_chains
+    from app.services import approval_steps as steps
+    mine = db.query(models.DBApprovalChain.entity_type, models.DBApprovalChain.entity_id).filter(
+        models.DBApprovalChain.client_id == client.id, models.DBApprovalChain.approver_id == emp.id,
+        models.DBApprovalChain.status == "pending", models.DBApprovalChain.entity_type.in_(tuple(steps.KINDS))).distinct().all()
+    out = []
+    for kind, k in steps.KINDS.items():
+        ids = [i for t, i in mine if t == kind]
+        prime_chains(db, kind, ids)
+        for d in db.query(k.model).filter(k.model.client_id == client.id, k.model.id.in_(ids or [0])).order_by(k.model.id).all():
+            if steps.waits_with(db, kind, d)[1] == emp.id:
+                out.append("%s %s" % (k.label, k.number(d)))
+    return out
+
+
 def employee_items(db, client, emp, today):
     """What is pending with this one person, each as {title, detail, action, href}."""
     from app.core.permissions import employee_can
@@ -149,6 +166,7 @@ def employee_items(db, client, emp, today):
             continue
         kind = {"purchase_order": "PO", "bill": "Bill", "invoice": "Invoice", "work_order": "Work order"}.get(s.entity_type, s.entity_type.replace("_", " ").title())
         waiting.append("%s %s" % (kind, getattr(doc, "number", "") or doc.id))
+    waiting += _on_a_route(db, client, emp)
     if waiting:
         out.append({"title": "Approvals pending with you", "detail": "%d: %s." % (len(waiting), ", ".join(waiting[:6]) + (" and more" if len(waiting) > 6 else "")),
                     "action": "Approve or send back each one.", "href": link("/approvals")})

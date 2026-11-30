@@ -43,7 +43,7 @@ def s3(x) -> str:
 
 def is_master(actor) -> bool:
     """The Master (the account holder) - not a member of staff, whatever their rights."""
-    return actor.employee is None
+    return actor.master
 
 
 def _base_uom(db, item) -> str:

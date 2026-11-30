@@ -14,6 +14,7 @@ from app.constants.common import GRN_EDITABLE, PURCHASE_ORDER_STATUSES
 from app.core.audit import log_audit
 from app.core.queries import by_id
 from app.core.auth import require_erp_read, require_items_access, session_employee, wo_actor
+from app.core.auth import is_colleague
 from app.core.currency import amount_in_words, inr, money, qty3, unit_rate
 from app.core.serials import allocate_grn_number, allocate_po_number
 from app.core.sheets import sheet_response
@@ -117,6 +118,10 @@ def create_purchase_order(request: Request, body: dict = None,
     log_audit(db, client.id, "purchase_order_created", "purchase_order", order.id,
               order.number, f"{order.supplier_name}, {order.total}", request)
     db.commit()
+    if is_colleague(request):
+        # A colleague's order is the company's, but not the Master's word: it waits for that.
+        from app.services.approvals import colleague_asks_master
+        colleague_asks_master(db, client.id, order, "purchase_order", request, client.company_name or "")
     db.refresh(order)
     return purchase_order_to_dict(db, order, include_chain=True)
 
@@ -125,7 +130,7 @@ def create_purchase_order(request: Request, body: dict = None,
 def update_purchase_order(order_id: int, request: Request, body: dict = None,
                           db: Session = Depends(get_db)):
     client = require_items_access(request, db, "purchase.manage")
-    staff = session_employee(request, db)
+    staff = session_employee(request, db) or is_colleague(request)
     order = purchase_order_or_404(db, client.id, order_id)
     if order.approval_status == "pending":
         raise HTTPException(status_code=409,
@@ -146,6 +151,9 @@ def update_purchase_order(order_id: int, request: Request, body: dict = None,
     if staff and order.approval_status == "approved" and \
             before != (order.supplier_name, money(order.total or 0)):
         order.approval_status, order.status, order.current_approval_step = "none", "Draft", 0
+        if is_colleague(request):
+            from app.services.approvals import colleague_asks_master
+            colleague_asks_master(db, client.id, order, "purchase_order", request, client.company_name or "")
 
     # An order that was promised and then was not has to be able to say so.
     # Without this there was no way to cancel one at all, and a withdrawn
@@ -936,10 +944,11 @@ def award_rfq(rfq_id: int, body: AwardIn, request: Request, db: Session = Depend
               + ((" - " + reason) if reason else ""), request)
     db.commit()
     # Straight on for approval - the award is the decision to buy - and, once approved, to the supplier.
-    from app.services.approvals import owner_signs_own, start_approval
+    from app.services.approvals import colleague_asks_master, owner_signs_own, start_approval
     for m in made:
         po = db.get(models.DBPurchaseOrder, m["id"])
         went = (start_approval(db, client.id, po, "purchase_order", actor_id, request, actor=actor_name) if actor_id
+                else colleague_asks_master(db, client.id, po, "purchase_order", request, actor_name) if is_colleague(request)
                 else owner_signs_own(db, client.id, po, "purchase_order", request, actor_name))
         m["approval"] = went.get("status", "")
     return {"ok": True, "orders": made, "comparison": comparative_statement(db, r),

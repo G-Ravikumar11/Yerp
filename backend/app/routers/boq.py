@@ -14,6 +14,7 @@ from app.db import get_db, get_read_db
 from app.constants.boq import BOQ_IMPORT_ALIASES, BOQ_PRICED, BOQ_RATE_ONLY_WORDS, BV_TRANSITIONS, boq_grade
 from app.core.audit import log_audit
 from app.core.auth import require_erp_read, require_items_access, session_can, wo_actor
+from app.core.auth import refuse_colleague
 from app.core.currency import inr, money, qty3, sheet_number, unit_rate
 from app.core.notifications import notify, notify_employee
 from app.core.serials import next_sequence_number
@@ -513,6 +514,8 @@ def act_on_boq_variation(vid: int, action: str, request: Request, body: dict = N
     comments = (body.get("comments") or "").strip()
     require_items_access(request, db, "subcontracts.approve" if move in ("APPROVE", "REJECT") else "workorders.manage")
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    if move in ("APPROVE", "REJECT"):
+        refuse_colleague(request)
     if move == "SUBMIT":
         if not db.query(models.DBBoqVariationLine.id).filter(models.DBBoqVariationLine.variation_id == vo.id).first():
             raise HTTPException(409, "There is nothing on this to submit - add an extra item or a change.")
@@ -528,6 +531,15 @@ def act_on_boq_variation(vid: int, action: str, request: Request, body: dict = N
             vo.updated_at = now
             db.commit()
             step = bv_current_step(db, vo)
+            if step is not None and step.approver_id:
+                notify_employee(db, client.id, step.approver_id, "BOQ extra items and changes awaiting your approval",
+                                "%s - %s. Signed by %s and now with you." % (vo.number, inr(vo.value), actor_name), link="/next/approvals")
+                db.commit()
+            elif step is not None:
+                notify(db, client.id, "boq_variation_submitted", "%s is waiting for approval" % vo.number,
+                       "%s of change to %s. Signed by %s and now with you." % (inr(vo.value), boq.number, actor_name),
+                       view="boq-view", ref_type="boq_variation", ref_id=vo.id, severity="action")
+                db.refresh(vo)
             return {"ok": True, "variation": bv_dict(db, vo, detail=True),
                     "message": "Signed. %s now waits with %s." % (vo.number, sub_bill_step_name(db, step))}
         bv_apply(db, client, boq, vo)
@@ -539,7 +551,8 @@ def act_on_boq_variation(vid: int, action: str, request: Request, body: dict = N
     db.commit()
     if move in ("SUBMIT", "APPROVE"):
         step = bv_current_step(db, vo) if move == "SUBMIT" else None
-        notify(db, client.id, "boq_variation_submitted" if move == "SUBMIT" else "boq_variation_approved",
+        if move == "APPROVE" or step is None or step.approver_id is None:      # the Master's bell only when it is the Master's turn
+            notify(db, client.id, "boq_variation_submitted" if move == "SUBMIT" else "boq_variation_approved",
                ("%s is waiting for approval" if move == "SUBMIT" else "%s agreed - the BOQ is now %s") % ((vo.number,) if move == "SUBMIT" else (vo.number, "R%d" % boq.current_rev)),
                "%s of change to %s." % (inr(vo.value), boq.number), view="boq-view", ref_type="boq_variation", ref_id=vo.id,
                severity="action" if move == "SUBMIT" else "money")

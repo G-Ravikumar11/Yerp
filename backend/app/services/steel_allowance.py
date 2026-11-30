@@ -291,6 +291,6 @@ def _kg(v):
 def may_approve(actor) -> bool:
     """The Master, or an engineer who signs off the bar bending schedule. The storekeeper's own approval is not enough."""
     if actor.employee is None:
-        return True
+        return actor.master
     from app.core.permissions import permissions_for
     return APPROVE_RIGHT in permissions_for(actor.employee)

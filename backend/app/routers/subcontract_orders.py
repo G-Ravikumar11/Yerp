@@ -38,13 +38,15 @@ from app.core.auth import (
     session_employee,
     wo_actor,
 )
+from app.core.auth import is_colleague, refuse_colleague
+from app.services import approval_steps
 from app.core.config import logger
 from app.core.currency import format_money_plain, inr, money, qty3, sheet_number, unit_rate
 from app.core.dates import financial_year_label
 from app.core.files import file_counts, file_headers, image_data_url, served_type
 from app.core.gst import state_from_gstin
 from app.core.notifications import default_from_email, notify, notify_employee, send_email_background
-from app.core.queries import prime
+from app.core.queries import prime, prime_chains
 from app.core.serials import next_wo_number
 from app.core.sheets import (
     map_headers_with,
@@ -93,6 +95,7 @@ from app.services.boq_outline import (
 )
 from app.services.crm import norm_name
 from app.services.subcontract_orders import (
+    wo_tell_master,
     _vendor_or_404,
     _vendor_report,
     budget_breaks_vendor_limit,
@@ -381,7 +384,17 @@ def wo_list_contractors(request: Request, q: str = "", status: str = "", db: Ses
     # The counts are of everybody, so each status tab shows its number
     # whichever tab is open.
     rows = [c for c in every if not status or (c.registration_status or "APPROVED") == status.upper()]
-    return {"contractors": [contractor_dict(c) for c in rows],
+    # Whose turn it is on the ones waiting, so the list offers Approve to that person and tells the rest.
+    me, waiting = session_employee(request, db), [c for c in rows if c.registration_status == "PENDING"]
+    prime_chains(db, "contractor", [c.id for c in waiting])
+    with_whom = {c.id: approval_steps.waits_with(db, "contractor", c) for c in waiting}
+    master = me is None and not is_colleague(request)
+
+    def row(c):
+        name, approver = with_whom.get(c.id, ("", None))
+        return dict(contractor_dict(c), waiting_on=name,
+                    my_turn=c.id in with_whom and (master or (me is not None and approver == me.id)))
+    return {"contractors": [row(c) for c in rows],
             "summary": {"registered": len([c for c in every if (c.registration_status or "APPROVED") == "APPROVED"]),
                         "pending": len([c for c in every if c.registration_status == "PENDING"]),
                         "sent_back": len([c for c in every if c.registration_status == "REJECTED"])}}
@@ -418,7 +431,7 @@ def wo_create_contractor(body: ContractorIn, request: Request,
 
     # Registered by the owner, it is signed off as it is made. Registered by
     # somebody on site, it waits for someone with the right to approve it.
-    owner = actor_id is None or raised_by_owner(db, client.id, actor_id)
+    owner = not is_colleague(request) and (actor_id is None or raised_by_owner(db, client.id, actor_id))
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     con = models.DBContractor(
         client_id=client.id, company_name=name, vendor_code=code,
@@ -440,16 +453,18 @@ def wo_create_contractor(body: ContractorIn, request: Request,
     db.add(con)
     log_audit(db, client.id, "contractor_created", "contractor", None, name, code, request)
     db.flush()
-    if not owner:
-        notify(db, client.id, "contractor_registered", "%s (%s) registered - waiting for approval" % (name, code),
-               "Registered by %s. Approve the registration form before an order is issued to them." % actor_name,
-               view="approvals-view", ref_type="contractor", ref_id=con.id, severity="action")
+    step = None if owner else approval_steps.start(db, "contractor", con, actor_id)
+    waits = approval_steps.name_of(db, step) if step is not None else ""
     db.commit()
+    if not owner:
+        approval_steps.tell(db, "contractor", con, "%s registered by %s. Approve the registration form before an order is issued to them."
+                            % (code, actor_name))
+        db.commit()
     db.refresh(con)
     return {"id": con.id, "vendor_code": con.vendor_code, "company_name": con.company_name,
             "registration_status": con.registration_status,
             "tds_rate": statutory_tds(con)[0], "tds_basis": statutory_tds(con)[1],
-            "message": con.vendor_code + (" added." if owner else " registered - it now waits for approval.")}
+            "message": con.vendor_code + (" added." if owner else " registered - it now waits with %s." % waits)}
 
 
 @router.get("/api/wo/work-types")
@@ -1176,9 +1191,7 @@ def wo_submit(order_id: int, body: WoActionIn, request: Request,
               order.wo_number, "", request)
     db.commit()
     db.refresh(order)
-    notify(db, client.id, "subcontract_submitted", "%s is waiting for approval" % order.wo_number,
-           "%s - %s." % (order.subject or "Subcontract order", inr(order.gross_amount)),
-           view="subcontracts-view", ref_type="subcontract_order", ref_id=order.id, severity="action")
+    wo_tell_master(db, client, order)
     db.refresh(order)
     return {"order": wo_dict(db, order, detail=True),
             "message": order.wo_number + " submitted for approval."}
@@ -1197,6 +1210,7 @@ def wo_self_approve(order_id: int, body: WoActionIn, request: Request,
     who commits the business to it.
     """
     client = get_client_user(request, db)
+    refuse_colleague(request)
     order = wo_or_404(db, client.id, order_id)
     actor_name = client.contact_name or client.company_name or "Master"
     if order.status == "DRAFT":
@@ -1219,6 +1233,7 @@ def wo_approve(order_id: int, body: WoActionIn, request: Request,
     because the whole point of the provisional state is that the person who
     priced it is not the person who commits the business to it."""
     client, actor_id, actor_name = wo_actor(request, db, "subcontracts.approve")
+    refuse_colleague(request)
     order = wo_or_404(db, client.id, order_id)
     nxt = wo_decide_step(db, client, order, actor_id, actor_name, True, body.comments,
                          override=bool(body.override))
@@ -1226,6 +1241,9 @@ def wo_approve(order_id: int, body: WoActionIn, request: Request,
               "subcontract_order", order.id, order.wo_number, "", request)
     db.commit()
     db.refresh(order)
+    if nxt is not None:
+        wo_tell_master(db, client, order, actor_name)
+        db.refresh(order)
     return {"order": wo_dict(db, order, detail=True),
             "message": (order.wo_number + " approved.") if nxt is None else
                        ("%s approved by you and passed to %s." % (order.wo_number, wo_step_name(db, nxt)))}
@@ -1235,6 +1253,7 @@ def wo_approve(order_id: int, body: WoActionIn, request: Request,
 def wo_reject(order_id: int, body: WoActionIn, request: Request,
               db: Session = Depends(get_db)):
     client, actor_id, actor_name = wo_actor(request, db, "subcontracts.approve")
+    refuse_colleague(request)
     order = wo_or_404(db, client.id, order_id)
     wo_decide_step(db, client, order, actor_id, actor_name, False, body.comments)
     db.commit()
@@ -1367,6 +1386,9 @@ def vendor_delete(con_id: int, request: Request, db: Session = Depends(get_db)):
             wo_delete_order_now(oid, request, db)       # each order with everything attached, as when deleted by itself
     drop = lambda q: q.delete(synchronize_session=False)
     rel_ids = [r.id for r in db.query(models.DBRetentionRelease.id).filter(models.DBRetentionRelease.contractor_id == con.id).all()]
+    for rid in rel_ids:
+        approval_steps.forget(db, "retention_release", rid)
+    approval_steps.forget(db, "contractor", con.id)
     if rel_ids:
         drop(db.query(models.DBMoneyEntry).filter(models.DBMoneyEntry.doc_type == "retention_release", models.DBMoneyEntry.doc_id.in_(rel_ids)))
         drop(db.query(models.DBRetentionRelease).filter(models.DBRetentionRelease.id.in_(rel_ids)))
@@ -1548,7 +1570,8 @@ def _shown(field, value):
 
 def hold_changed_details(db, client, con, before, actor_id, actor_name, request):
     """After an edit: log the money details that changed (old -> new, the account number masked), and when somebody other
-    than the Master changed them on an approved contractor, send the contractor back for approval and tell the Master."""
+    than the Master changed them, start the approval again - whether it was approved or still waiting - with whoever changed
+    them kept off it. On an approved contractor the Master is told as well."""
     after = money_details(con)
     if before == after:
         return False
@@ -1556,14 +1579,25 @@ def hold_changed_details(db, client, con, before, actor_id, actor_name, request)
                      for (f, label), b, a in zip(MONEY_DETAILS, before, after) if b != a)
     log_audit(db, client.id, "contractor_money_details_changed", "contractor", con.id, con.company_name or "",
               ("%s by %s" % (what, actor_name or "the Master"))[:900], request)
-    if actor_id is None or (con.registration_status or "APPROVED") != "APPROVED":
+    if (actor_id is None and not is_colleague(request)) or con.id is None:
         return False
+    was_approved = (con.registration_status or "APPROVED") == "APPROVED"
     con.registration_status = "PENDING"
+    if actor_id is not None:
+        con.details_changers = ",".join(str(i) for i in sorted(approval_steps.changers(con) | {actor_id}))
     con.details_changed_by = actor_id
-    notify(db, client.id, "contractor_details_changed",
-           "%s's bank or tax details were changed - waiting for approval" % con.company_name,
-           "Changed by %s: %s. Nothing is paid to them until somebody else approves it." % (actor_name, what),
-           view="approvals-view", ref_type="contractor", ref_id=con.id, severity="action")
+    db.flush()
+    approval_steps.start(db, "contractor", con, actor_id)
+    if was_approved:
+        notify(db, client.id, "contractor_details_changed",
+               "%s's bank or tax details were changed - waiting for approval" % con.company_name,
+               "Changed by %s: %s. Nothing is paid to them until somebody else approves it." % (actor_name, what),
+               view="approvals-view", ref_type="contractor", ref_id=con.id, severity="action")
+    step = approval_steps.current(db, "contractor", con)
+    if step is not None and step.approver_id:
+        approval_steps.tell(db, "contractor", con, "Bank or tax details changed by %s: %s." % (actor_name, what))
+    elif not was_approved:
+        approval_steps.tell(db, "contractor", con, "Bank or tax details changed by %s: %s." % (actor_name, what))
     return True
 
 
@@ -1615,12 +1649,18 @@ def wo_update_contractor(con_id: int, body: ContractorIn, request: Request,
         con.vendor_code = code
     contractor_form_fields(con, body)
     # A form that was sent back and has been put right goes back for approval.
-    if (con.registration_status or "") == "REJECTED":
+    resent = (con.registration_status or "") == "REJECTED"
+    if resent:
         con.registration_status = "PENDING"
     held = hold_changed_details(db, client, con, before, editor.id if editor else None,
                                 ("%s %s" % (editor.first_name or "", editor.last_name or "")).strip() if editor else "", request)
+    if resent and not held:
+        approval_steps.start(db, "contractor", con, editor.id if editor else con.registered_by)
     log_audit(db, client.id, "contractor_updated", "contractor", con.id, name, pan, request)
     db.commit()
+    if resent and not held:
+        approval_steps.tell(db, "contractor", con, "Put right and sent again.")
+        db.commit()
     return {"id": con.id, "company_name": con.company_name, "registration_status": con.registration_status,
             "message": ("%s saved. The bank or tax details changed, so it now waits for somebody else's approval; nothing "
                         "is paid to them until then." % name) if held else "%s saved." % name}
@@ -1700,6 +1740,8 @@ async def import_registration_forms(request: Request, file: UploadFile = File(..
     created, updated, skipped, warnings = [], [], [], []
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     source = os.path.basename(file.filename or "workbook")
+    # The Master's import is signed off as it is made. Anybody else's is registered one by one, and each climbs its route.
+    by_master = not is_colleague(request) and (actor_id is None or raised_by_owner(db, client.id, actor_id))
     for f in forms:
         name = (f.get("company_name") or "").strip()
         code = re.sub(r"\s", "", f.get("vendor_code") or "").upper()
@@ -1729,9 +1771,10 @@ async def import_registration_forms(request: Request, file: UploadFile = File(..
         if con is None:
             con = models.DBContractor(client_id=client.id, company_name=name[:200],
                                       vendor_code=code or next_vendor_code(db, client.id),
-                                      registration_status="APPROVED", registered_by=actor_id,
-                                      registered_by_name="Imported from %s" % source,
-                                      approved_by_name="Registration form on file", approved_at=now)
+                                      registration_status="APPROVED" if by_master else "PENDING", registered_by=actor_id,
+                                      registered_by_name=("Imported from %s" % source) if by_master else "%s, from %s" % (actor_name, source),
+                                      approved_by_name="Registration form on file" if by_master else "",
+                                      approved_at=now if by_master else "")
             db.add(con)
             created.append(con)
         elif con not in created:
@@ -1778,13 +1821,26 @@ async def import_registration_forms(request: Request, file: UploadFile = File(..
             by_code[code] = con
         by_name[norm_name(name)] = con
         db.flush()
+    if not by_master and created:
+        first = {}
+        for con in created:
+            step = approval_steps.start(db, "contractor", con, actor_id)
+            first.setdefault(step.approver_id, []).append(con)
+        for approver, cons in first.items():          # told once, however many came in the workbook
+            if approver:
+                notify_employee(db, client.id, approver, "%d sub contractor registrations waiting for you" % len(cons),
+                                "Imported by %s: %s." % (actor_name, ", ".join(c.company_name for c in cons[:5]) + (" and more" if len(cons) > 5 else "")),
+                                link="/next/approvals")
     log_audit(db, client.id, "contractors_imported", "contractor", None, source,
               "%d new, %d updated, %d skipped" % (len(created), len(updated), len(skipped)), request)
     db.commit()
+    if not by_master and created and None in first:
+        approval_steps.tell(db, "contractor", first[None][0], "%d imported by %s." % (len(first[None]), actor_name))
+        db.commit()
     return {"ok": True, "created": len(created), "updated": len(set(c.id for c in updated)),
             "skipped": skipped, "warnings": warnings,
-            "message": "%d sub contractor%s registered from the workbook, %d brought up to date%s." % (
-                len(created), "" if len(created) == 1 else "s", len(set(c.id for c in updated)),
+            "message": "%d sub contractor%s registered from the workbook%s, %d brought up to date%s." % (
+                len(created), "" if len(created) == 1 else "s", "" if by_master or not created else " and sent for approval", len(set(c.id for c in updated)),
                 (", %d not imported" % len(skipped)) if skipped else "")}
 
 
@@ -1804,9 +1860,10 @@ def decide_contractor_registration(con_id: int, action: str, request: Request, b
     comments = ((body or {}).get("comments") or "").strip()
     if (con.registration_status or "APPROVED") != "PENDING":
         raise HTTPException(409, "%s is not waiting for approval." % (con.vendor_code or con.company_name))
+    refuse_colleague(request)
     if actor_id and con.registered_by == actor_id:
         raise HTTPException(403, "You registered %s, so somebody else has to approve it." % con.company_name)
-    if actor_id and con.details_changed_by == actor_id:
+    if actor_id and actor_id in approval_steps.changers(con):
         raise HTTPException(403, "You changed %s's bank or tax details, so somebody else has to approve them." % con.company_name)
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     who = actor_name if actor_id else owner_label(db, client.id)
@@ -1815,12 +1872,21 @@ def decide_contractor_registration(con_id: int, action: str, request: Request, b
         if missing:
             raise HTTPException(409, "%s's registration form still needs %s - they are paid on what it says. Send it "
                                      "back to be completed." % (con.company_name, ", ".join(missing)))
+        if not approval_steps.decide(db, "contractor", con, actor_id, who, True, comments):
+            log_audit(db, client.id, "contractor_step_approved", "contractor", con.id, con.company_name or "", comments, request)
+            db.commit()
+            step = approval_steps.tell(db, "contractor", con, "%s is to be registered." % (con.vendor_code or con.company_name), who)
+            waits = approval_steps.name_of(db, step)
+            db.commit()
+            return {"ok": True, "contractor": contractor_dict(con),
+                    "message": "Signed. %s now waits with %s." % (con.vendor_code or con.company_name, waits)}
         con.registration_status, con.approved_by_name, con.approved_at = "APPROVED", who, now
         con.rejection_reason = ""
-        con.details_changed_by = None
+        con.details_changed_by, con.details_changers = None, ""
     else:
         if not comments:
             raise HTTPException(400, "Say what is wrong with the form, so it can be put right.")
+        approval_steps.decide(db, "contractor", con, actor_id, who, False, comments)
         con.registration_status, con.rejection_reason = "REJECTED", comments
     log_audit(db, client.id, "contractor_%s" % ("approved" if move == "approve" else "sent_back"), "contractor",
               con.id, con.company_name or "", comments, request)

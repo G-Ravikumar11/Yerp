@@ -15,6 +15,8 @@ from app.db import get_db, get_read_db
 from app.constants.client_billing import RA_EDITABLE, VO_TRANSITIONS
 from app.core.audit import log_audit
 from app.core.auth import refuse_ho_coordinator, require_erp_read, require_items_access, wo_actor
+from app.core.auth import refuse_colleague
+from app.services import approval_steps
 from app.core.currency import inr, money, qty3, unit_rate
 from app.core.notifications import notify
 from app.core.sheets import sheet_response
@@ -428,9 +430,10 @@ def get_variation(vo_id: int, request: Request, db: Session = Depends(get_read_d
 @router.post("/api/variations/{vo_id}/{action}")
 def act_on_variation(vo_id: int, action: str, request: Request, body: dict = None,
                      db: Session = Depends(get_db)):
-    client, actor_id, actor_name = wo_actor(request, db, "billing.manage")
-    vo = vo_or_404(db, client.id, vo_id)
     move = (action or "").upper()
+    # Sending it is billing's; agreeing it or sending it back is the approver's, who need not be billing's as well.
+    client, actor_id, actor_name = wo_actor(request, db, "subcontracts.approve" if move in ("APPROVE", "REJECT") else "billing.manage")
+    vo = vo_or_404(db, client.id, vo_id)
     allowed = VO_TRANSITIONS.get(vo.status or "DRAFT", {})
     if move not in allowed:
         raise HTTPException(
@@ -438,10 +441,15 @@ def act_on_variation(vo_id: int, action: str, request: Request, body: dict = Non
                                                     past_tense(move)))
     body = body or {}
     if move == "APPROVE":
-        # Approving raises the contract value, so it is the approver's right
-        # rather than the raiser's. Whoever may approve a subcontract may
-        # approve a change to one.
-        require_items_access(request, db, "subcontracts.approve")
+        # Approving raises the contract value: it climbs the route, and not by whoever raised it.
+        refuse_colleague(request)
+        if not approval_steps.decide(db, "variation", vo, actor_id, actor_name, True, body.get("comments")):
+            log_audit(db, client.id, "variation_step_approved", "work_order", vo.work_order_id, vo.number or "", "", request)
+            db.commit()
+            step = approval_steps.tell(db, "variation", vo, "%s of extra work." % inr(vo.value), actor_name)
+            waits = approval_steps.name_of(db, step)
+            db.refresh(vo)
+            return {"ok": True, "variation": vo_dict(db, vo, detail=True), "message": "Signed. %s now waits with %s." % (vo.number, waits)}
         vo.approved_by_name = actor_name
         vo.approved_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         if not vo.applied_at:
@@ -450,7 +458,11 @@ def act_on_variation(vo_id: int, action: str, request: Request, body: dict = Non
         reason = (body.get("comments") or "").strip()
         if not reason:
             raise HTTPException(400, "Say why it is going back.")
+        refuse_colleague(request)
+        approval_steps.decide(db, "variation", vo, actor_id, actor_name, False, reason)
         vo.rejection_reason = reason
+    if move == "SUBMIT":
+        approval_steps.start(db, "variation", vo, actor_id)
 
     was, vo.status = vo.status, allowed[move]
     vo.updated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -458,11 +470,12 @@ def act_on_variation(vo_id: int, action: str, request: Request, body: dict = Non
               vo.work_order_id, vo.number or "", "%s -> %s" % (was, vo.status), request)
     db.commit()
     db.refresh(vo)
-    if move in ("SUBMIT", "APPROVE"):
-        notify(db, client.id, "variation_submitted" if move == "SUBMIT" else "variation_approved",
-               ("%s is waiting for approval" if move == "SUBMIT" else "%s agreed") % vo.number,
-               "%s of extra work." % inr(vo.value), view="measurement-view",
-               ref_type="variation", ref_id=vo.id, severity="action" if move == "SUBMIT" else "money")
+    if move == "SUBMIT":
+        approval_steps.tell(db, "variation", vo, "%s of extra work." % inr(vo.value))
+        db.refresh(vo)
+    elif move == "APPROVE":
+        notify(db, client.id, "variation_approved", "%s agreed" % vo.number, "%s of extra work." % inr(vo.value),
+               view="measurement-view", ref_type="variation", ref_id=vo.id, severity="money")
         db.refresh(vo)
     return {"ok": True, "variation": vo_dict(db, vo, detail=True),
             "message": "%s is now %s." % (vo.number, vo.status.lower())}
@@ -474,6 +487,7 @@ def delete_variation(vo_id: int, request: Request, db: Session = Depends(get_db)
     vo = vo_or_404(db, client.id, vo_id)
     if (vo.status or "DRAFT") != "DRAFT":
         raise HTTPException(409, "Only a draft can be deleted. Cancel it instead.")
+    approval_steps.forget(db, "variation", vo.id)
     db.query(models.DBVariationLine).filter(
         models.DBVariationLine.variation_order_id == vo.id).delete()
     db.delete(vo)

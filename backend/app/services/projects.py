@@ -929,6 +929,8 @@ def attention_items(db, client_id):
     waiting = db.query(models.DBRABill).filter(
         models.DBRABill.client_id == client_id,
         models.DBRABill.status == "SUBMITTED").all()
+    from app.services.approval_steps import with_master
+    waiting = with_master(db, "ra_bill", waiting)          # what is with somebody else is not yet the Master's to see to
     if waiting:
         items.append({
             "kind": "certify", "severity": "action",
@@ -943,6 +945,7 @@ def attention_items(db, client_id):
     pending_vo = db.query(models.DBVariationOrder).filter(
         models.DBVariationOrder.client_id == client_id,
         models.DBVariationOrder.status == "SUBMITTED").all()
+    pending_vo = with_master(db, "variation", pending_vo)
     if pending_vo:
         items.append({
             "kind": "variations", "severity": "action",

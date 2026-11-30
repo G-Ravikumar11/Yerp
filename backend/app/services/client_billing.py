@@ -10,6 +10,7 @@ from app import models
 from app.constants.client_billing import RA_EDITABLE, RA_TRANSITIONS, VO_TRANSITIONS
 from app.core.audit import log_audit
 from app.core.auth import wo_actor
+from app.core.auth import refuse_colleague
 from app.core.currency import amount_in_words, inr, money, qty3, unit_rate
 from app.core.gst import GST_STATES, our_state, split_gst, supply_state_for_job
 from app.core.tenant_settings import tenant_setting
@@ -427,10 +428,24 @@ def _ra_action(bill_id, action, body, request, db, permission="billing.manage"):
     bill = ra_bill_or_404(db, client.id, bill_id)
     if action == "CERTIFY" and actor_id is not None and bill.submitted_by == actor_id:
         raise HTTPException(403, "You raised this bill, so somebody else has to certify it.")
+    if action in ("CERTIFY", "REJECT"):
+        refuse_colleague(request)
+        # Each signs in turn. What cannot be done from where the bill is, or without a reason, is refused below as it always was.
+        if (bill.status or "") == "SUBMITTED" and (action == "CERTIFY" or (body.comments or "").strip()):
+            last = approval_steps.decide(db, "ra_bill", bill, actor_id, actor_name, action == "CERTIFY", body.comments)
+            if action == "CERTIFY" and not last:
+                log_audit(db, client.id, "ra_bill_step_certified", "ra_bill", bill.id, bill.number, (body.comments or "").strip(), request)
+                db.commit()
+                step = approval_steps.tell(db, "ra_bill", bill, "%s of work claimed." % inr(bill.this_bill), actor_name)
+                waits = approval_steps.name_of(db, step)
+                db.refresh(bill)
+                return {"bill": ra_bill_dict(db, bill, detail=True), "message": "Signed. %s now waits with %s." % (bill.number, waits)}
     if action == "CANCEL" and (bill.status or "") not in ("CERTIFIED", "PAID"):
         refuse_cancel_with_money(db, client.id, "ra_bill", bill, "received")
         refuse_cancel_with_irn(db, client.id, "ra_bill", bill)
     ra_apply(db, client, bill, action, actor_id, actor_name, body.comments)
+    if action == "SUBMIT":
+        approval_steps.start(db, "ra_bill", bill, actor_id)
     log_audit(db, client.id, "ra_bill_" + action.lower(), "ra_bill", bill.id,
               bill.number, (body.comments or "").strip(), request)
     db.commit()
@@ -438,9 +453,7 @@ def _ra_action(bill_id, action, body, request, db, permission="billing.manage"):
     if action in ("SUBMIT", "CERTIFY"):
         job = db.query(models.DBJob).filter(models.DBJob.id == bill.job_id).first()
         if action == "SUBMIT":
-            notify(db, client.id, "ra_bill_submitted", "%s is waiting to be certified" % bill.number,
-                   "%s of work claimed on %s." % (inr(bill.this_bill), job.name if job else "the project"),
-                   view="measurement-view", ref_type="ra_bill", ref_id=bill.id, severity="action")
+            approval_steps.tell(db, "ra_bill", bill, "%s of work claimed on %s." % (inr(bill.this_bill), job.name if job else "the project"))
         else:
             notify(db, client.id, "ra_bill_certified", "%s certified" % bill.number,
                    "%s to receive from %s, net of retention and TDS." % (
@@ -627,3 +640,4 @@ from app.documents.letterhead import our_party
 from app.services.crm import settled_on
 from app.services.invoicing import irn_brief, refuse_cancel_with_irn
 from app.services.subcontract_orders import wo_variations
+from app.services import approval_steps
