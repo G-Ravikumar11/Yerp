@@ -41,8 +41,59 @@ def _capitals(text):
     return bool(letters) and all(c.isupper() for c in letters)
 
 
+ORDINAL = re.compile(r"\d+(?:\.\d+)?(?:st|nd|rd|th)?\b", re.I)
+
+
+def _said(text):
+    return " ".join((text or "").split()).lower()
+
+
+def _shape(text):
+    """A line's words with its numbers taken out, or nothing when it has none: "28th Floor - 29th Slab" -> "# floor - # slab"."""
+    said = _said(text)
+    shape = ORDINAL.sub("#", said)
+    return shape if shape != said else ""
+
+
+def unpriced_lines(lines):
+    """The keys of the rows that read as headings and are not: a line of work with neither quantity nor rate.
+
+    A sheet repeats its floors under every wing, and a wing that stops short leaves the last floors blank. With nothing in
+    them such a row reads as a heading - and a heading straight after a heading is under it, so they nested one inside
+    another and everything after them, whatever it was, came down with them on a contractor's order.
+
+    A row is work only on evidence, since a real heading must never be lost: it carries no number of its own, and either
+    the same words are priced elsewhere on the sheet (with a unit and a rate) with the same row before or after them, or
+    it carries on the priced line straight above it - the same words, the next number."""
+    rows = [l for l in lines if l.kind != "note"]
+    said = [_said(l.description) for l in rows]
+
+    def is_work(l):                                          # a heading whose columns slipped has no real unit or no rate
+        return l.kind in BOQ_PRICED and any(c.isalpha() for c in (getattr(l, "uom", "") or "")) and (getattr(l, "rate", 0) or 0) > 0
+
+    before, after = {}, {}
+    for i, l in enumerate(rows):
+        if is_work(l):
+            before.setdefault(said[i], set()).add(said[i - 1] if i else None)
+            after.setdefault(said[i], set()).add(said[i + 1] if i + 1 < len(rows) else None)
+    out, shape_above = set(), ""
+    for i, l in enumerate(rows):
+        if l.kind != "section":
+            shape_above = _shape(l.description) if is_work(l) else ""
+            continue
+        unnumbered = not (l.item_no or "").strip()
+        twin = said[i] in before and ((i and said[i - 1] in before[said[i]]) or (i + 1 < len(rows) and said[i + 1] in after[said[i]]))
+        carries_on = bool(shape_above) and _shape(l.description) == shape_above
+        if unnumbered and said[i] and (twin or carries_on):
+            out.add(l.key)
+        else:
+            shape_above = ""
+    return out
+
+
 def boq_outline(lines):
-    """The headings of a BOQ and where every line sits under them.
+    """The headings of a BOQ and where every line sits under them. A row that only looks like a heading (unpriced_lines) is
+    not one: it is in none of what is returned but `place`, and nothing is under it.
 
     Returns (heads, path, place): heads {section key: {key, description, item_no, group_code, level (0 a main heading),
     path (the headings above it), notes (the text written under it)}}, path {line key: [heading keys, outermost
@@ -50,9 +101,12 @@ def boq_outline(lines):
     heads, path, place = {}, {}, {}
     stack = []                       # the headings open at this point, outermost first
     after_heading = False            # nothing priced since the last heading: the next heading is under it
+    unpriced = unpriced_lines(lines)
     for at, l in enumerate(lines):
         place[l.key] = at
-        if l.kind == "section":
+        if l.key in unpriced:
+            after_heading = False
+        elif l.kind == "section":
             no = (l.item_no or "").strip().rstrip(".").strip()
             capitals = _capitals(l.description)
             if no and ROMAN.match(no):
@@ -196,8 +250,12 @@ def arrange_schedule(rows, heads, path, place, renumber=False, materials=None):
     `rows` are schedule lines as the screen holds them. A line from the BOQ goes where the sheet has it; a heading the
     BOQ has goes where the sheet has it, once, and is put in when a line under it is there without it; a line for a
     whole heading goes where that heading is; a line typed in by hand stays behind the line it was typed under. Blank
-    activity numbers are filled in (1, 1.1, 1.1.1 by the headings), or all of them when `renumber` is asked for."""
+    activity numbers are filled in (1, 1.1, 1.1.1 by the headings), or all of them when `renumber` is asked for.
+
+    A BOQ heading is on the schedule because of a line under it, so one left with none goes; a heading typed in by hand
+    stays. A row that came down as a heading and is no heading of the BOQ (unpriced_lines) goes too."""
     rows = [dict(r) for r in rows if (r.get("item_description") or "").strip()]
+    rows = [r for r in rows if not (_is_header(r) and r.get("boq_key") in place and r.get("boq_key") not in heads)]
     for r in rows:                                       # a line from the BOQ with no grade on it takes the BOQ's
         if materials and not _is_header(r) and not (r.get("material") or "").strip():
             grades = {materials.get(p.get("key"), "") for p in r.get("boq_parts") or []} if r.get("boq_parts") else {materials.get(r.get("boq_key") or "", "")}
@@ -237,6 +295,8 @@ def arrange_schedule(rows, heads, path, place, renumber=False, materials=None):
         last = spot
         kept.append((spot, i, r))
     out = [r for _, _, r in sorted(kept, key=lambda x: (x[0], x[1]))]
+    used = _headings_in_use(out, heads, path)
+    out = [r for r in out if not (_is_header(r) and r.get("boq_key") in heads and r.get("boq_key") not in used)]
     # A line for a whole heading stands where that heading would: numbered beside the headings at its depth.
     for r in out:
         if r.get("boq_parts") and not _is_header(r) and (r.get("boq_key") or "") in heads:
@@ -245,6 +305,23 @@ def arrange_schedule(rows, heads, path, place, renumber=False, materials=None):
     for r in out:
         r.pop("_level", None)
     return out
+
+
+def _headings_in_use(rows, heads, path):
+    """The BOQ headings that have something under them: a line of theirs, or a line typed in by hand where they stand."""
+    used, standing = set(), []
+    for r in rows:
+        key = r.get("boq_key") or ""
+        if _is_header(r):
+            level = max(1, int(r.get("heading_level") or 1))
+            standing = [h for h in standing if h[0] < level] + [(level, key)]
+        elif r.get("boq_parts") and key in heads:
+            used.update(heads[key]["path"])
+        elif key in path:
+            used.update(path[key])
+        else:
+            used.update(k for _, k in standing)
+    return used
 
 
 def make_cumulative(rows, heads, path, level=0, keep_grades=True, materials=None):

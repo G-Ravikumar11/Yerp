@@ -373,6 +373,8 @@ def boq_available(boq_id: int, request: Request, db: Session = Depends(get_db)):
     sees_rates = session_can(request, db, "budget.view") or session_can(request, db, "budget.edit")
     rows = []
     for l in lines:
+        if l.kind == "section" and l.key not in heads:
+            continue                                        # a line of work with nothing in it, not a heading to choose
         if l.kind == "section":
             h = heads[l.key]
             rows.append({"kind": "section", "key": l.key, "item_no": h["item_no"], "group_code": h["group_code"],

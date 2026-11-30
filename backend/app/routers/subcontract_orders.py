@@ -93,6 +93,7 @@ from app.services.boq_outline import (
     rate_suggestions,
     split_cumulative,
     schedule_row_out,
+    unpriced_lines,
 )
 from app.services.crm import norm_name
 from app.services.subcontract_orders import (
@@ -1083,11 +1084,14 @@ def wo_set_boq(order_id: int, body: BoqIn, request: Request,
     every = boq_current_lines(db, client.id, order.job_id)
     project_boq = {l.key: l for l in every if l.kind in BOQ_PRICED}
     sections = {l.key for l in every if l.kind == "section"}
+    not_headings = unpriced_lines(every)
     for index, line in enumerate(body.lines):
         description = (line.item_description or "").strip()
         if not description:
             continue
         header = bool(line.is_header)
+        if header and (line.boq_key or "") in not_headings:
+            continue                                        # came down as a heading and is none: nobody chose it
         # A heading is a heading: it prices nothing and is never measured.
         qty = 0.0 if header else qty3(line.quantity or 0)
         rate = 0.0 if header else unit_rate(line.unit_rate or 0)

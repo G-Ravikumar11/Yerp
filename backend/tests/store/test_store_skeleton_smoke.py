@@ -18,9 +18,12 @@ from store.fixtures import db, store_world  # noqa: F401  (fixtures)
 
 D = Decimal
 TODAY = date.today()
+# The documents these movements name are made up, so their numbers start where no other test's real ones reach: undoing "issue
+# 5" also undid another test's own issue 5 whenever the two ran in the same share.
+OWN = 900_000
 
 
-def post(db, w, mtype, qty, rate=None, store=None, item="cement", doc=("GRN", 10), **kw):
+def post(db, w, mtype, qty, rate=None, store=None, item="cement", doc=("GRN", OWN + 10), **kw):
     return post_movement(db, movement_type=mtype, store_id=store or w.central_id, item_id=w.item[item], qty=qty, rate=rate,
                          txn_date=TODAY, project_id=kw.pop("project_id", None), ref_doc_type=doc[0], ref_doc_id=doc[1],
                          ref_line_id=kw.pop("ref_line_id", 1), user_id=kw.pop("user_id", None), **kw)
@@ -38,21 +41,21 @@ def test_in_out_and_reversal_keep_the_balance_right(db, store_world):
     w = store_world
     e = post(db, w, MovementType.GRN_IN, D("1000"), D("8"))                      # 5000 @ 7 + 1000 @ 8
     assert (e.qty_in, e.value, e.running_qty, e.avg_rate) == (D("1000"), D("8000.00"), D("6000"), D("7.1667"))
-    out = post(db, w, MovementType.ISSUE_OUT, D("600"), None, doc=("ISSUE", 5), project_id=w.project_id,
+    out = post(db, w, MovementType.ISSUE_OUT, D("600"), None, doc=("ISSUE", OWN + 5), project_id=w.project_id,
                work_order_id=w.work_order_id, boq_item_id=w.boq_item_ids[0], cost_head="SAFETY")
     assert out.qty_out == D("600") and out.rate == D("7.1667") and out.value == D("4300.02")      # valued at the average
     assert out.cost_head == "SAFETY" and out.project_id == w.project_id
     bal = get_balance(db, w.central_id, w.item["cement"])
     assert (bal.qty, bal.value) == (D("5400.000"), D("38699.98"))
 
-    undone = reverse_document(db, ref_doc_type="ISSUE", ref_doc_id=5, user_id=None, reason="issued to wrong site")
+    undone = reverse_document(db, ref_doc_type="ISSUE", ref_doc_id=OWN + 5, user_id=None, reason="issued to wrong site")
     assert len(undone) == 1 and undone[0].reversal_of_id == out.id and undone[0].qty_in == D("600")
     assert get_balance(db, w.central_id, w.item["cement"]).qty == D("6000.000")
     assert get_balance(db, w.central_id, w.item["cement"]).value == D("43000.00")
     with pytest.raises(InvalidMovementError):                                    # not twice
-        reverse_document(db, ref_doc_type="ISSUE", ref_doc_id=5, user_id=None, reason="again")
+        reverse_document(db, ref_doc_type="ISSUE", ref_doc_id=OWN + 5, user_id=None, reason="again")
 
-    reverse_document(db, ref_doc_type="GRN", ref_doc_id=10, user_id=None, reason="wrong supplier")
+    reverse_document(db, ref_doc_type="GRN", ref_doc_id=OWN + 10, user_id=None, reason="wrong supplier")
     bal = get_balance(db, w.central_id, w.item["cement"])
     assert (bal.qty, bal.value) == (D("5000.000"), D("35000.00"))
     assert bal.avg_rate == D("7.0000")             # the dearer receipt undone, the average is back where it was
@@ -64,7 +67,7 @@ def test_in_out_and_reversal_keep_the_balance_right(db, store_world):
 def test_taking_everything_out_leaves_no_residue(db, store_world):
     w = store_world
     post(db, w, MovementType.GRN_IN, D("3"), D("33.3333"), item="diesel")
-    post(db, w, MovementType.ISSUE_OUT, D("1003"), None, item="diesel", doc=("ISSUE", 6))
+    post(db, w, MovementType.ISSUE_OUT, D("1003"), None, item="diesel", doc=("ISSUE", OWN + 6))
     bal = get_balance(db, w.central_id, w.item["diesel"])
     assert (bal.qty, bal.value) == (0, 0)
 
@@ -85,12 +88,12 @@ def test_stock_cannot_go_negative_and_a_rate_is_needed_on_in_only(db, store_worl
 def test_a_frozen_store_takes_deliveries_but_nothing_leaves(db, store_world):
     w = store_world
     freeze_store(db, w.central_id, "annual count", user_id=None)
-    post(db, w, MovementType.GRN_IN, D("1"), D("7"), doc=("GRN", 77))                 # the lorry is not turned away
+    post(db, w, MovementType.GRN_IN, D("1"), D("7"), doc=("GRN", OWN + 77))                 # the lorry is not turned away
     for mtype, rate in ((MovementType.ISSUE_OUT, None), (MovementType.ADJUST_IN, D("7")), (MovementType.TRANSFER_OUT, None)):
         with pytest.raises(StoreFrozenError):
             post(db, w, mtype, D("1"), rate)
     with pytest.raises(StoreFrozenError):
-        reverse_document(db, ref_doc_type="GRN", ref_doc_id=77, user_id=None, reason="no")
+        reverse_document(db, ref_doc_type="GRN", ref_doc_id=OWN + 77, user_id=None, reason="no")
     with pytest.raises(InvalidMovementError):
         freeze_store(db, w.central_id, "twice", user_id=None)
     unfreeze_store(db, w.central_id, user_id=None)
@@ -99,11 +102,11 @@ def test_a_frozen_store_takes_deliveries_but_nothing_leaves(db, store_world):
 
 def test_a_transfer_pair_reverses_together_or_not_at_all(db, store_world):
     w = store_world
-    out = post(db, w, MovementType.TRANSFER_OUT, D("100"), None, doc=("TRANSFER", 3))
-    post(db, w, MovementType.TRANSFER_IN, D("100"), out.rate, store=w.site_id, doc=("TRANSFER", 3))
-    post(db, w, MovementType.ISSUE_OUT, D("60"), None, store=w.site_id, doc=("ISSUE", 9))      # the site used some
+    out = post(db, w, MovementType.TRANSFER_OUT, D("100"), None, doc=("TRANSFER", OWN + 3))
+    post(db, w, MovementType.TRANSFER_IN, D("100"), out.rate, store=w.site_id, doc=("TRANSFER", OWN + 3))
+    post(db, w, MovementType.ISSUE_OUT, D("60"), None, store=w.site_id, doc=("ISSUE", OWN + 9))      # the site used some
     with pytest.raises(InsufficientStockError):
-        reverse_document(db, ref_doc_type="TRANSFER", ref_doc_id=3, user_id=None, reason="oops")
+        reverse_document(db, ref_doc_type="TRANSFER", ref_doc_id=OWN + 3, user_id=None, reason="oops")
     assert get_balance(db, w.central_id, w.item["cement"]).qty == D("4900.000")                 # nothing half-done
     assert get_balance(db, w.site_id, w.item["cement"]).qty == D("40.000")
 

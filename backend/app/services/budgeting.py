@@ -121,7 +121,7 @@ def boq_headings(db, boq, lines):
     every = db.query(models.DBBoqLine).filter(models.DBBoqLine.revision_id == rev.id).order_by(
         models.DBBoqLine.display_order, models.DBBoqLine.id).all()
     outline, _, _ = boq_outline(every)
-    heads = [l for l in every if l.kind == "section"]
+    heads = [l for l in every if l.kind == "section" and l.key in outline]
     out, at = [], 0
     for h in heads:
         while at < len(lines) and (lines[at].display_order or 0) <= (h.display_order or 0):

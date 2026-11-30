@@ -132,7 +132,11 @@ def boq_summary(db, rev, gst_percent=18.0):
     lines = db.query(models.DBBoqLine).filter(models.DBBoqLine.revision_id == rev.id).order_by(
         models.DBBoqLine.display_order, models.DBBoqLine.id).all()
     sections, by_material, current, total = [], {}, None, 0.0
+    from app.services.boq_outline import unpriced_lines
+    unpriced = unpriced_lines(lines)
     for l in lines:
+        if l.key in unpriced:
+            continue
         if l.kind == "section":
             current = {"key": l.key, "group_code": l.group_code or "", "title": l.description or "", "items": 0, "rate_only": 0, "amount": 0.0}
             sections.append(current)
@@ -163,9 +167,13 @@ def boq_lines_with_subtotals(db, rev):
     lines = db.query(models.DBBoqLine).filter(models.DBBoqLine.revision_id == rev.id).order_by(
         models.DBBoqLine.display_order, models.DBBoqLine.id).all()
     out, section, total = [], None, 0.0
+    from app.services.boq_outline import unpriced_lines
+    unpriced = unpriced_lines(lines)
     for l in lines:
         d = boq_line_dict(l)
-        if l.kind == "section":
+        if l.key in unpriced:
+            d["subtotal"] = 0.0                             # nothing is under it: what follows still counts to the heading above
+        elif l.kind == "section":
             section = d
             d["subtotal"] = 0.0
         elif l.kind in BOQ_PRICED:

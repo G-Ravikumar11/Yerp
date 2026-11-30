@@ -1716,6 +1716,8 @@ def schedule_from_boq(db, client_id, job, start, finish, by="section", actor_nam
         from app.services.boq_outline import boq_outline, heading_trail
         outline, _, _ = boq_outline(lines)
         for l in lines:
+            if l.kind == "section" and l.key not in outline:
+                continue                                    # a line of work with nothing in it: what follows is not under it
             if l.kind == "section":
                 current = [l.key, first_line(heading_trail(outline, l.key, " - ")) or "Section", 0.0, []]
                 groups.append(current)
