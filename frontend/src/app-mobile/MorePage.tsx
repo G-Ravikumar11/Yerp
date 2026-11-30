@@ -21,13 +21,13 @@ const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
 
 /** Each group of the website's menu keeps one colour here, so a person learns "money is green" at a glance. */
 const GROUP_COLOURS: Record<string, [string, string]> = {
-  me: ['#2563eb', '#60a5fa'],
-  projects: ['#7c3aed', '#a78bfa'],
-  clients: ['#0891b2', '#22d3ee'],
-  subcontractors: ['#d97706', '#fbbf24'],
-  store: ['#ea580c', '#fb923c'],
-  money: ['#059669', '#34d399'],
-  people: ['#db2777', '#f472b6'],
+  me: ['#d0463c', '#e2685d'],
+  projects: ['#8a4bb8', '#a78bfa'],
+  clients: ['#1d8197', '#22d3ee'],
+  subcontractors: ['#b7791f', '#fbbf24'],
+  store: ['#c2571d', '#fb923c'],
+  money: ['#1f9d55', '#34d399'],
+  people: ['#3b63c4', '#7b9cf0'],
 }
 const FALLBACK: [string, string] = ['#475569', '#94a3b8']
 const colourOf = (id: string) => GROUP_COLOURS[id] ?? FALLBACK
@@ -72,14 +72,17 @@ export default function MorePage() {
       <LargeTitle title="Menu" />
 
       <Sheet className="flex items-center gap-3.5">
-        <span className="grid size-[52px] shrink-0 place-items-center rounded-full bg-[image:var(--app-grad)] text-lg font-bold text-white">{initials(user?.name)}</span>
-        <div className="min-w-0 leading-tight">
-          <div className="truncate text-[17px] font-bold tracking-tight">{user?.name ?? 'Guest'}</div>
-          <div className="truncate text-[13px] text-muted-foreground">{user?.type === 'owner' && user.teamRole === 'owner' ? 'Master' : user?.roleLabel || user?.email}</div>
+        <span className="grid size-14 shrink-0 place-items-center rounded-full bg-[image:var(--app-grad)] font-[family-name:var(--font-display)] text-xl font-bold text-white">{initials(user?.name)}</span>
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="truncate font-[family-name:var(--font-display)] text-[18px] font-bold tracking-tight">{user?.name ?? 'Guest'}</div>
+          <div className="truncate text-[13px] text-muted-foreground">{user?.email}</div>
         </div>
+        {(user?.type === 'owner' && user.teamRole === 'owner') || user?.roleLabel ? (
+          <span className="max-w-[40%] shrink-0 truncate rounded-full bg-primary-soft px-3 py-1.5 text-xs font-bold text-primary">{user?.type === 'owner' && user.teamRole === 'owner' ? 'Master' : user?.roleLabel}</span>
+        ) : null}
       </Sheet>
 
-      <label className="mt-3.5 flex h-12 items-center gap-2.5 rounded-full border border-border bg-card px-4 text-muted-foreground shadow-[var(--app-card-shadow)] focus-within:border-primary">
+      <label className="mt-3.5 flex h-[52px] items-center gap-2.5 rounded-full border border-border bg-card px-4 text-muted-foreground shadow-[var(--app-card-shadow)] focus-within:border-foreground">
         <Search className="size-[18px] shrink-0" />
         <input
           value={query}
@@ -114,11 +117,11 @@ export default function MorePage() {
           <Label>All sections</Label>
           <div className="grid grid-cols-2 gap-2.5">
             {groups.map((g) => {
-              const [from, to] = colourOf(g.id)
+              const [from] = colourOf(g.id)
               const on = g.id === open
               return (
-                <button key={g.id} type="button" aria-expanded={on} onClick={() => setOpen(on ? null : g.id)} className={cn('flex flex-col items-start gap-2.5 rounded-2xl border bg-card p-3.5 text-left shadow-[var(--app-card-shadow)] active:scale-[0.98]', on ? 'border-primary' : 'border-border')}>
-                  <span className="grid size-11 shrink-0 place-items-center rounded-[14px] text-white" style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}><g.icon className="size-5" /></span>
+                <button key={g.id} type="button" aria-expanded={on} onClick={() => setOpen(on ? null : g.id)} className={cn('flex flex-col items-start gap-2.5 rounded-[20px] border bg-card p-3.5 text-left shadow-[var(--app-card-shadow)] active:scale-[0.98]', on ? 'border-primary' : 'border-border')}>
+                  <span className="grid size-11 shrink-0 place-items-center rounded-[14px]" style={{ background: `color-mix(in srgb, ${from} 13%, var(--card))`, color: from }}><g.icon className="size-5" strokeWidth={1.9} /></span>
                   <span className="min-w-0 max-w-full leading-tight"><b className="block truncate text-[15px] font-semibold">{g.label}</b><span className="text-xs text-muted-foreground">{g.items.filter((i) => !i.hidden).length} {g.items.filter((i) => !i.hidden).length === 1 ? 'screen' : 'screens'}</span></span>
                 </button>
               )
@@ -156,13 +159,13 @@ export default function MorePage() {
       <Label>Look</Label>
       <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-1 rounded-full border border-border bg-card p-1">
         {THEMES.map(({ value, label, icon: Icon }) => (
-          <button key={value} type="button" role="radio" aria-checked={theme === value} onClick={() => setTheme(value)} className={cn('flex h-10 items-center justify-center gap-2 rounded-full text-sm font-semibold', theme === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')}>
+          <button key={value} type="button" role="radio" aria-checked={theme === value} onClick={() => setTheme(value)} className={cn('flex h-10 items-center justify-center gap-2 rounded-full text-sm font-semibold', theme === value ? 'bg-foreground text-background' : 'text-muted-foreground')}>
             <Icon className="size-4" />{label}
           </button>
         ))}
       </div>
 
-      <button type="button" onClick={() => (unsent ? setAsking(true) : void signOut())} className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-danger/10 text-[15px] font-semibold text-danger active:opacity-80">
+      <button type="button" onClick={() => (unsent ? setAsking(true) : void signOut())} className="mt-6 flex h-[52px] w-full items-center justify-center gap-2 rounded-full border border-[color-mix(in_srgb,var(--primary)_30%,var(--border))] bg-card text-[15px] font-bold text-primary active:opacity-80">
         <LogOut className="size-[18px]" />Sign out
       </button>
       <ConfirmDialog open={asking} onOpenChange={setAsking} title="Sign out with unsent changes?" description={`${unsent} change${unsent === 1 ? '' : 's'} made without signal ${unsent === 1 ? 'has' : 'have'} not been sent yet. ${unsent === 1 ? 'It stays' : 'They stay'} on this phone, yours alone, and ${unsent === 1 ? 'goes' : 'go'} up when you sign in again.`} confirmLabel="Sign out" onConfirm={() => void signOut()} />

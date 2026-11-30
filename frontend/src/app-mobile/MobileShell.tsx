@@ -19,6 +19,8 @@ import { useOffline } from '@/stores/offline'
 import { AddSheet } from './AddSheet'
 import { TabBar } from './TabBar'
 import { TAB_TITLES, TABS } from './tabs'
+import '@fontsource-variable/plus-jakarta-sans'
+import '@fontsource-variable/space-grotesk'
 import './app-theme.css'
 
 /**

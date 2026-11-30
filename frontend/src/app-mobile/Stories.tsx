@@ -11,7 +11,7 @@ import { letters, useCurrentSite } from './site'
 
 /** How long one photo stays up before the next. Holding a finger on it stops the count. */
 const SECONDS = 5
-const RING = 'conic-gradient(from 210deg, #1f6fc4, #38bdf8, #6366f1, #1f6fc4)'
+const RING = 'conic-gradient(from 210deg, #d0463c, #f5c542, #e2685d, #d0463c)'
 
 /** The first photo of a site this person has not looked at; its first photo if they have seen them all. */
 const firstNew = (site: StorySite) => Math.max(0, site.stories.findIndex((s) => !s.seen))
@@ -22,7 +22,7 @@ const timeLeft = (seconds: number) => {
 }
 
 /**
- * Site stories, at the top of the phone's Home: one circle for each site that has photos from its diary, with a blue ring
+ * Site stories, at the top of the phone's Home: one circle for each site that has photos from its diary, with a red ring
  * while there is one this person has not looked at. A story does not go by itself: it stays until the Master or an admin
  * has opened it and leaves the row 24 hours after that. The photos themselves stay in the diary.
  * The story being watched is in the address (?story=), so the phone's back button closes it.
@@ -43,7 +43,7 @@ export function StoriesRow() {
   return (
     <section aria-label="Site stories" className="mb-4">
       <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
-        <h2 className="text-[15px] font-bold tracking-tight">Site stories</h2>
+        <h2 className="text-[18px] font-bold tracking-tight">Site stories</h2>
         <span className="truncate text-xs text-muted-foreground">
           {q.data.admin ? (waiting ? `${waiting} waiting for you to open` : sites.length ? 'You have opened them all' : 'No photos yet') : 'Stay until the Master has seen them'}
         </span>

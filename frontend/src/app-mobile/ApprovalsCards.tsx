@@ -7,7 +7,7 @@ import { ConfirmDialog, Skeleton } from '@/components/ui'
 import { formatDate } from '@/lib/format'
 import { useAction } from '@/lib/mutate'
 import { cn, formatINR } from '@/lib/utils'
-import { LargeTitle, Pill, Sheet } from './ui'
+import { chip, ghostBtn, LargeTitle, Pill, redBtn, Sheet } from './ui'
 
 /**
  * Everything waiting on this person, as cards you can decide from. The same list, the same rules and the same
@@ -44,7 +44,6 @@ export default function ApprovalsCards() {
   const owner = inbox.data?.owner
   const item = pending?.item
   const total = listed.length
-  const chip = (on: boolean) => cn('h-9 shrink-0 rounded-full border px-4 text-sm font-semibold', on ? 'border-transparent bg-primary text-primary-foreground' : 'border-border bg-card')
 
   return (
     <div className="pb-4">
@@ -92,9 +91,9 @@ export default function ApprovalsCards() {
                           </div>
                           <div className="mt-2 break-all font-mono text-[13px] font-semibold text-muted-foreground">{i.number}</div>
                         </div>
-                        {i.amount > 0 && <span className="shrink-0 text-xl font-extrabold tracking-tight">{formatINR(i.amount)}</span>}
+                        {i.amount > 0 && <span className="shrink-0 font-[family-name:var(--font-display)] text-xl font-bold tracking-tight">{formatINR(i.amount)}</span>}
                       </div>
-                      <p className="mt-1.5 text-[15px] font-semibold leading-snug">{i.party}{i.project && <span className="font-normal text-muted-foreground"> · {i.project}</span>}</p>
+                      <p className="mt-1.5 font-[family-name:var(--font-display)] text-[16px] font-bold leading-snug">{i.party}{i.project && <span className="font-normal text-muted-foreground"> · {i.project}</span>}</p>
                       {i.what && <p className="mt-1 text-[13.5px] leading-snug text-muted-foreground">{i.what}</p>}
                       <p className="mt-2 text-xs text-muted-foreground">{i.raised_by && `Raised by ${i.raised_by}`}{i.since && ` · ${formatDate(i.since)}`}</p>
                       {!i.mine && owner && <p className="mt-1 text-xs text-muted-foreground">You can decide it yourself if it is stuck.</p>}
@@ -105,9 +104,9 @@ export default function ApprovalsCards() {
                         {i.pdf && <a href={i.pdf} target="_blank" rel="noopener" className="inline-flex h-10 items-center gap-1 rounded-full px-3 text-sm font-semibold text-primary active:opacity-70"><FileText className="size-4" /> PDF</a>}
                         {i.scan && <a href={i.scan} target="_blank" rel="noopener" className="inline-flex h-10 items-center gap-1 rounded-full px-3 text-sm font-semibold text-primary active:opacity-70"><FileText className="size-4" /> Hard copy</a>}
                         {(i.mine || owner) && (
-                          <div className="ml-auto flex gap-2">
-                            <button type="button" onClick={() => setPending({ item: i, mode: 'reject' })} className="h-10 rounded-full border border-border px-4 text-sm font-semibold active:opacity-70">{i.reject_label}</button>
-                            <button type="button" onClick={() => setPending({ item: i, mode: 'approve' })} className="h-10 rounded-full bg-[image:var(--app-grad)] px-5 text-sm font-semibold text-white active:opacity-90">{i.approve_label}</button>
+                          <div className="grid w-full grid-cols-2 gap-2">
+                            <button type="button" onClick={() => setPending({ item: i, mode: 'reject' })} className={cn(ghostBtn, 'h-11 rounded-xl text-sm')}>{i.reject_label}</button>
+                            <button type="button" onClick={() => setPending({ item: i, mode: 'approve' })} className={cn(redBtn, 'h-11 rounded-xl text-sm')}>{i.approve_label}</button>
                           </div>
                         )}
                       </div>
