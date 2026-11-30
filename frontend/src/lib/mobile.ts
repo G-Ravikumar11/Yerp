@@ -45,11 +45,10 @@ export async function initMobile() {
       }
     })
 
-    // 2. Configure native Status Bar to match dark theme
-    await StatusBar.setStyle({ style: Style.Dark })
-    if (Capacitor.getPlatform() === 'android') {
-      await StatusBar.setBackgroundColor({ color: '#0b0b0e' })
-    }
+    // 2. The status bar follows the page: light paper with dark icons, or dark with light ones, and again whenever the
+    // theme changes (the 'dark' class on <html>, set by stores/ui.ts).
+    await paintStatusBar()
+    new MutationObserver(() => void paintStatusBar().catch(() => undefined)).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
 
     // 3. Hide native splash screen once web app has mounted
     await SplashScreen.hide({ fadeOutDuration: 300 })
@@ -64,6 +63,17 @@ export async function initMobile() {
     void checkForUpdate()
     void checkForWebUpdate()
   })
+}
+
+let barDark: boolean | null = null
+
+/** The phone's status bar in the page's colours: the app's paper in light, near-black in dark. */
+async function paintStatusBar() {
+  const dark = document.documentElement.classList.contains('dark')
+  if (dark === barDark) return
+  barDark = dark
+  await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light })
+  if (Capacitor.getPlatform() === 'android') await StatusBar.setBackgroundColor({ color: dark ? '#121011' : '#f1efea' })
 }
 
 let screensGood = false

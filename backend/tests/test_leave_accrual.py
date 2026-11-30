@@ -84,8 +84,15 @@ def test_leave_requests_are_checked_against_what_has_accrued(tenant, portal, s):
     assert tenant.put("/api/attendance/settings", json={"working_days": "1,2,3,4,5,6,7", "require_location": False}).status_code == 200
     portal.post("/api/employee/auth/login", json={"email": e["email"], "password": "EmpPass123"})
     have = portal.get("/api/employee/leave").json()["balance"]["annual_remaining"]
-    assert 0 < have < 25, "less than the whole year's entitlement"
-    res = portal.post("/api/employee/leave", json={"leave_type": "annual", "start_date": "2026-12-01", "end_date": "2026-12-25"})
+    # Switching on credits the months of this year begun so far: some of the year's 25 days, and all of them only from December.
+    today = date.today()
+    assert 0 < have <= 25
+    if today.month < 12:
+        assert have < 25, "less than the whole year's entitlement"
+    # One day more than has been earned, every day a working day (set above), inside this year whatever today is.
+    start = date(today.year, 1, 1)
+    end = date(today.year, 1, int(have) + 1)
+    res = portal.post("/api/employee/leave", json={"leave_type": "annual", "start_date": start.isoformat(), "end_date": end.isoformat()})
     assert res.status_code == 400 and "remaining" in res.json()["detail"]
 
 

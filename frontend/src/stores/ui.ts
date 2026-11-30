@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
@@ -19,7 +20,8 @@ type UIState = {
 export const useUI = create<UIState>()(
   persist(
     (set) => ({
-      theme: 'dark',
+      // The phone app opens light (its warm paper look); the website opens dark. Either way the person's own choice wins.
+      theme: Capacitor.isNativePlatform() ? 'light' : 'dark',
       sidebarCollapsed: false,
       mobileNavOpen: false,
       openGroups: { projects: true },

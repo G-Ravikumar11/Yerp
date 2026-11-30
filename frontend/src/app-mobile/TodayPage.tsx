@@ -1,23 +1,26 @@
 import { Link, Navigate } from 'react-router-dom'
-import { Bell, BookOpen, ChevronRight, FileCheck2, Grid2x2, ListChecks, PackageCheck, Ruler, ShieldAlert, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Bell, BookOpen, ChevronRight, FileCheck2, Grid2x2, ListChecks, PackageCheck, Ruler, ShieldAlert, type LucideIcon } from 'lucide-react'
 import { useInbox } from '@/api/approvals'
 import { attentionHref, useAttention } from '@/api/dashboard'
 import { useDayPlan } from '@/api/schedule'
 import { Skeleton } from '@/components/ui'
 import { today } from '@/lib/format'
-import { initials, useSession } from '@/lib/session'
+import { useSession } from '@/lib/session'
 import { cn, compactINR } from '@/lib/utils'
 import { ClockPanel } from './ClockPanel'
 import { letters, useCurrentSite, useSite } from './site'
 import { StoriesRow } from './Stories'
-import { Label, Pill, roundBtn, Sheet } from './ui'
+import { Label, Pill, redBtn, roundBtn, Sheet } from './ui'
 
 const greeting = () => {
   const h = new Date().getHours()
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 }
 
-const COLOURS = ['#2563eb', '#7c3aed', '#0891b2', '#059669', '#d97706', '#db2777']
+const COLOURS = ['#d0463c', '#3b63c4', '#1f9d55', '#b7791f', '#8a4bb8', '#1d8197']
+
+/** The photo behind the card at the top of Home. */
+const HERO = `${import.meta.env.BASE_URL}site/img/sites/giddaluru-c2.jpg`
 
 function Ring({ percent }: { percent: number }) {
   const p = Math.max(0, Math.min(100, Math.round(percent)))
@@ -33,20 +36,20 @@ function Ring({ percent }: { percent: number }) {
 }
 
 /** Each opens on the site chosen above, as the + sheet does (the diary on today's form, the book on its entry box). */
-const QUICK: { label: string; path: (site: number) => string; perm?: string; icon: LucideIcon; from: string; to: string }[] = [
-  { label: 'Diary', path: (s) => `/projects/diary?job=${s}&today=1`, perm: 'site.record', icon: BookOpen, from: '#8b5cf6', to: '#a78bfa' },
-  { label: 'Tasks', path: (s) => `/projects/programme?job=${s}`, icon: ListChecks, from: '#10b981', to: '#34d399' },
-  { label: 'Measure', path: (s) => `/subcontractors/measurement-book?site=${s}&add=1`, perm: 'site.record', icon: Ruler, from: '#0ea5e9', to: '#38bdf8' },
-  { label: 'Goods in', path: (s) => `/store/hub/inward/grn/new?project=${s}`, perm: 'store.inward.create', icon: PackageCheck, from: '#f59e0b', to: '#fbbf24' },
-  { label: 'Safety', path: () => '/projects/safety', icon: ShieldAlert, from: '#ef4444', to: '#f87171' },
+const QUICK: { label: string; path: (site: number) => string; perm?: string; icon: LucideIcon }[] = [
+  { label: 'Diary', path: (s) => `/projects/diary?job=${s}&today=1`, perm: 'site.record', icon: BookOpen },
+  { label: 'Tasks', path: (s) => `/projects/programme?job=${s}`, icon: ListChecks },
+  { label: 'Measure', path: (s) => `/subcontractors/measurement-book?site=${s}&add=1`, perm: 'site.record', icon: Ruler },
+  { label: 'Goods in', path: (s) => `/store/hub/inward/grn/new?project=${s}`, perm: 'store.inward.create', icon: PackageCheck },
+  { label: 'Safety', path: () => '/projects/safety', icon: ShieldAlert },
 ]
 
-/** One figure on the blue card. */
+/** One figure in the row of small white tiles under the photo card. */
 function Figure({ big, label }: { big: string | number; label: string }) {
   return (
-    <div>
-      <b className="block text-[26px] font-extrabold leading-none tracking-tight">{big}</b>
-      <span className="mt-1 block text-xs opacity-90">{label}</span>
+    <div className="rounded-2xl border border-border bg-card px-3 py-2.5 shadow-[var(--app-card-shadow)]">
+      <span className="block text-[11.5px] font-semibold text-muted-foreground">{label}</span>
+      <b className="mt-0.5 block font-[family-name:var(--font-display)] text-[22px] font-bold leading-tight tracking-tight">{big}</b>
     </div>
   )
 }
@@ -68,52 +71,64 @@ export default function TodayPage() {
   const variance = plan.data?.summary.variance ?? 0
   const items = (attention.data?.items ?? []).slice(0, 3)
   const waiting = inbox.data?.mine ?? 0
+  const waitingValue = (inbox.data?.items ?? []).filter((i) => i.mine).reduce((n, i) => n + (i.amount || 0), 0)
   const quick = QUICK.filter((q) => !q.perm || can(q.perm))
 
   return (
     <div className="pb-4">
-      <div className="flex items-center gap-3 pb-3.5 pt-1">
-        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[image:var(--app-grad)] text-[15px] font-bold text-white">{initials(user?.name)}</span>
+      <div className="flex items-center gap-3 pb-4 pt-1">
+        <span className="grid size-12 shrink-0 place-items-center rounded-2xl border border-border bg-card shadow-[var(--app-card-shadow)]">
+          <img src={`${import.meta.env.BASE_URL}brand/yalavarti-mark.svg`} alt="" className="size-7" />
+        </span>
         <div className="min-w-0 flex-1 leading-tight">
-          <div className="text-[12.5px] text-muted-foreground">{greeting()}</div>
-          <div className="truncate text-xl font-bold tracking-tight">{user?.name?.split(' ')[0] ?? ''}</div>
+          <div className="truncate font-[family-name:var(--font-display)] text-[21px] font-bold tracking-tight">{greeting()}{user?.name ? `, ${user.name.split(' ')[0]}` : ''}</div>
+          <div className="mt-0.5 truncate text-[12.5px] text-muted-foreground">
+            {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · {list.length} {list.length === 1 ? 'site' : 'sites'} live
+          </div>
         </div>
         <Link to="/approvals" aria-label={waiting > 0 ? `${waiting} approvals waiting` : 'Approvals'} className={cn(roundBtn, 'relative')}>
           <Bell className="size-5" />
-          {waiting > 0 && <span className="absolute right-2.5 top-2.5 size-2.5 rounded-full bg-danger ring-2 ring-card" />}
+          {waiting > 0 && <span className="absolute right-2.5 top-2.5 size-2.5 rounded-full bg-primary ring-2 ring-card" />}
         </Link>
       </div>
 
       {/* The sites' photos from their diaries, as stories. */}
       <StoriesRow />
 
-      {/* Today at a glance. */}
-      <div className="relative overflow-hidden rounded-[26px] bg-[image:var(--app-grad)] p-4 text-white">
-        <span className="pointer-events-none absolute -right-10 -top-16 size-44 rounded-full bg-white/10" aria-hidden />
-        <span className="pointer-events-none absolute -bottom-16 right-12 size-36 rounded-full bg-white/[0.07]" aria-hidden />
-        <div className="relative flex justify-between text-[12.5px] opacity-95">
-          <span>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-          <span>{list.length} {list.length === 1 ? 'site' : 'sites'} live</span>
+      {/* Today at a glance: a photo card that says what most needs doing, and the day's figures under it. */}
+      <div className="relative h-[188px] overflow-hidden rounded-[22px] bg-[image:var(--app-dark)] shadow-[0_18px_30px_-18px_rgb(0_0_0/0.55)]">
+        <img src={HERO} alt="" className="absolute inset-0 size-full object-cover" />
+        <span className="absolute inset-0 bg-gradient-to-b from-black/5 via-black/25 to-black/80" aria-hidden />
+        <div className="absolute inset-x-4 bottom-[62px] text-white">
+          <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#ffb4a8]">
+            {waiting > 0 ? `${waiting} ${waiting === 1 ? 'approval' : 'approvals'}${waitingValue > 0 ? ` · ${compactINR(waitingValue)}` : ''}` : 'Today on site'}
+          </div>
+          <div className="mt-1 truncate font-[family-name:var(--font-display)] text-[19px] font-bold leading-tight">
+            {waiting > 0 ? 'Clear them so work can move' : site ? site.name : 'All quiet: nothing waits on you'}
+          </div>
         </div>
-        <div className="relative mt-3.5 grid grid-cols-3">
-          <Figure big={tasks.length ? `${done}/${tasks.length}` : `${Math.round(percent)}%`} label={tasks.length ? 'tasks done' : 'work done'} />
-          <Figure big={list.length} label="sites active" />
-          <Figure big={waiting} label="to approve" />
-        </div>
+        <Link to={waiting > 0 ? '/approvals' : site ? `/projects/programme?job=${site.id}` : '/projects'} className={cn(redBtn, 'absolute bottom-3.5 left-4 h-10 px-4 text-[13.5px]')}>
+          {waiting > 0 ? 'Review' : 'Open today'} <ArrowRight className="size-4" />
+        </Link>
+      </div>
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        <Figure big={tasks.length ? `${done}/${tasks.length}` : `${Math.round(percent)}%`} label={tasks.length ? 'Tasks done' : 'Work done'} />
+        <Figure big={list.length} label="Sites active" />
+        <Figure big={waiting} label="To approve" />
       </div>
 
       {/* Staff clock in and out here; the account holder and the company's team have no clock. */}
       {user?.type === 'employee' && <ClockPanel />}
 
       {/* Your sites, as circles: the open one has the blue ring. */}
-      <Label action={<Link to="/projects" className="text-sm font-semibold text-primary">See all</Link>}>Your sites</Label>
+      <Label action={<Link to="/projects" className="text-sm font-bold text-primary">See all</Link>}>Your sites</Label>
       {loadingSites ? <Skeleton className="h-20 w-2/3 rounded-full" /> : (
         <div role="tablist" aria-label="Site" className="-mx-4 flex gap-3.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {list.map((p, i) => {
             const on = p.id === site?.id
             return (
               <button key={p.id} role="tab" aria-selected={on} type="button" onClick={() => set(p.id)} className="w-16 shrink-0 text-center active:scale-95">
-                <span className="block size-16 rounded-full p-[3px]" style={{ background: on ? 'conic-gradient(var(--primary), #7dd3fc, var(--primary))' : 'var(--border)' }}>
+                <span className="block size-16 rounded-full p-[3px]" style={{ background: on ? 'conic-gradient(var(--primary), #f5a39a, var(--primary))' : 'var(--border)' }}>
                   <span className="grid size-full place-items-center rounded-full border-[3px] border-background text-base font-bold text-white" style={{ background: COLOURS[i % COLOURS.length] }}>{letters(p.name)}</span>
                 </span>
                 <span className={cn('mt-1.5 block truncate text-[11.5px]', on ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{p.name}</span>
@@ -145,17 +160,17 @@ export default function TodayPage() {
         <>
           <Label>Quick actions</Label>
           <div className="grid grid-cols-5 gap-2 text-center">
-            {quick.map(({ label, path, icon: Icon, from, to }) => (
-              <Link key={label} to={path(site?.id ?? 0)} className="active:scale-95">
-                <span className="mx-auto grid size-[54px] place-items-center rounded-[18px] text-white shadow-[var(--app-card-shadow)]" style={{ background: `linear-gradient(135deg, ${from}, ${to})` }}><Icon className="size-[22px]" /></span>
-                <span className="mt-1.5 block text-[11.5px] font-semibold text-muted-foreground">{label}</span>
+            {quick.map(({ label, path, icon: Icon }) => (
+              <Link key={label} to={path(site?.id ?? 0)} className="rounded-2xl border border-border bg-card px-1 pb-2 pt-2.5 shadow-[var(--app-card-shadow)] active:scale-95">
+                <span className="mx-auto grid size-10 place-items-center rounded-xl bg-primary-soft text-primary"><Icon className="size-5" strokeWidth={1.9} /></span>
+                <span className="mt-1.5 block truncate text-[11.5px] font-semibold">{label}</span>
               </Link>
             ))}
           </div>
         </>
       )}
 
-      <Label action={<Link to="/approvals" className="text-sm font-semibold text-primary">See all</Link>}>
+      <Label action={<Link to="/approvals" className="text-sm font-bold text-primary">See all</Link>}>
         Needs you
         {waiting > 0 && <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">{waiting}</span>}
       </Label>
@@ -163,17 +178,17 @@ export default function TodayPage() {
         {waiting > 0 && (
           <Sheet>
             <div className="flex items-center gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-primary/15 text-primary"><FileCheck2 className="size-5" /></span>
+              <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-primary-soft text-primary"><FileCheck2 className="size-5" /></span>
               <span className="min-w-0 flex-1"><b className="block text-[15px] font-semibold">{waiting === 1 ? '1 approval waiting' : `${waiting} approvals waiting`}</b><span className="text-[12.5px] text-muted-foreground">Clear them so work and payments can move</span></span>
             </div>
-            <Link to="/approvals" className="mt-3 block rounded-[14px] bg-[image:var(--app-grad)] py-2.5 text-center text-sm font-semibold text-white active:opacity-90">Review</Link>
+            <Link to="/approvals" className={cn(redBtn, 'mt-3 flex h-11 w-full text-sm')}>Review <ArrowRight className="size-4" /></Link>
           </Sheet>
         )}
         {items.map((it) => (
           <Link key={it.kind + it.title} to={attentionHref(it.view).external ? '/approvals' : attentionHref(it.view).to} className="block active:scale-[0.99]">
             <Sheet className="flex items-center gap-3">
               <span className="min-w-0 flex-1"><b className="block truncate text-[15px] font-semibold">{it.title}</b><span className="block truncate text-[12.5px] text-muted-foreground">{it.detail}</span></span>
-              {it.value > 0 && <span className="text-[17px] font-bold tracking-tight">{compactINR(it.value)}</span>}
+              {it.value > 0 && <span className="font-[family-name:var(--font-display)] text-[17px] font-bold tracking-tight">{compactINR(it.value)}</span>}
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
             </Sheet>
           </Link>
