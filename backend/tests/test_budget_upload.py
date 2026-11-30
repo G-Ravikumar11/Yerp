@@ -112,3 +112,94 @@ def test_only_the_master_uploads_a_budget(tenant):
         sign_in(q, qs)
         assert q.post("/api/jobs/%d/budget/upload/preview" % jid, files=as_file(wb)).status_code == 403
         assert q.post("/api/jobs/%d/budget/upload" % jid, files=as_file(wb)).status_code == 403
+
+
+# --- which line a row is ----------------------------------------------------------------------------------------------
+
+HEADS = ["Item", "Description", "Unit", "Quantity", "BOQ rate", "BOQ amount", "Material per unit", "Labour per unit",
+         "Plant & other per unit", "Material", "Labour", "Plant & other"]
+
+
+def _planned(monkeypatch, rows, lines, budgeted=()):
+    """What the sheet's rows would do to these BOQ lines: the plan's rows."""
+    from types import SimpleNamespace as N
+    from app.services import budget_import
+    monkeypatch.setattr(budget_import, "boq_lines_of_job", lambda *a: [N(key=k, item_no=no, description=d, uom=u, quantity=q, rate=r)
+                                                                        for k, no, d, u, q, r in lines])
+    monkeypatch.setattr(budget_import, "_budgeted_keys", lambda *a: set(budgeted))
+    monkeypatch.setattr(budget_import, "unit_costs", lambda *a: {})
+    wb = openpyxl.Workbook()
+    wb.active.append(HEADS)
+    for r in rows:
+        wb.active.append(r)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return budget_import.plan(None, 1, N(id=1), buf.getvalue())["rows"]
+
+
+def _did(*a, **k):
+    return [(e["key"], e["status"], e["unit"]["MATERIAL"]) for e in _planned(*a, **k)]
+
+
+def _row(no, words, uom, qty, rate, mat, mat_all=0, lab_all=0):
+    return [no, words, uom, qty, rate, 0, mat, 0, 0, mat_all, lab_all, 0]
+
+
+ALIKE = [("A", "", "PCC M10", "cum", 10, 500), ("B", "", "PCC M10", "cum", 99, 500), ("C", "", "PCC M10", "sqm", 5, 60)]
+TWINS = [("A", "", "PCC M10", "cum", 10, 500), ("X", "", "Brickwork", "cum", 4, 900), ("B", "", "PCC M10", "cum", 10, 500),
+         ("Y", "", "Plaster", "sqm", 8, 90)]
+
+
+def test_a_bad_figure_never_hands_its_line_to_the_next_row_with_the_same_words(monkeypatch):
+    got = _did(monkeypatch, [_row("", "PCC M10", "cum", 10, 500, "abc"), _row("", "PCC M10", "cum", 99, 500, 700)], ALIKE)
+    assert got == [("A", "error", 0), ("B", "add", 700)]
+
+
+def test_rows_deleted_or_sorted_still_go_to_their_own_lines(monkeypatch):
+    assert _did(monkeypatch, [_row("", "PCC M10", "cum", 99, 500, 700)], ALIKE) == [("B", "add", 700)]
+    got = _did(monkeypatch, [_row("", "PCC M10", "sqm", 5, 60, 50), _row("", "PCC M10", "cum", 99, 500, 700),
+                             _row("", "PCC M10", "cum", 10, 500, 900)], ALIKE)
+    assert got == [("C", "add", 50), ("B", "add", 700), ("A", "add", 900)]
+
+
+def test_lines_alike_in_everything_are_filled_in_order_or_not_at_all(monkeypatch):
+    a, b = _row("", "PCC M10", "cum", 10, 500, 1), _row("", "PCC M10", "cum", 10, 500, 3)
+    x, y = _row("", "Brickwork", "cum", 4, 900, 2), _row("", "Plaster", "sqm", 8, 90, 4)
+    assert _did(monkeypatch, [a, x, b, y], TWINS) == [("A", "add", 1), ("X", "add", 2), ("B", "add", 3), ("Y", "add", 4)]
+    assert _did(monkeypatch, [x, b, y], TWINS) == [("X", "add", 2), ("", "error", 3), ("Y", "add", 4)], "which twin is left cannot be told"
+    assert [s for _, s, _ in _did(monkeypatch, [b, a, y, x], TWINS)] == ["error", "error", "add", "add"], "nor once the sheet is sorted"
+
+
+def test_a_line_twice_in_the_sheet_fills_nothing(monkeypatch):
+    row = _row("", "PCC M10", "sqm", 5, 60, 50)
+    assert [s for _, s, _ in _did(monkeypatch, [row, row], ALIKE)] == ["error", "error"]
+    # Once by its number and once with the number mangled by Excel: still the one line.
+    line = [("A", "2.10", "Kerb", "m", 7, 80)]
+    assert [s for _, s, _ in _did(monkeypatch, [_row("2.10", "Kerb", "m", 7, 80, 5), _row(2.1, "Kerb", "m", 7, 80, 6)], line)] == ["error", "error"]
+    assert _did(monkeypatch, [_row(2.1, "Kerb", "m", 7, 80, 6)], line) == [("A", "add", 6)]
+
+
+def test_figures_that_cannot_be_costs_are_refused_one_by_one(monkeypatch):
+    for bad in ("nan", "inf", 1e12, -5, "abc"):
+        got = _did(monkeypatch, [_row("", "PCC M10", "cum", 10, 500, bad), _row("", "PCC M10", "sqm", 5, 60, 50)], ALIKE)
+        assert got == [("A", "error", 0), ("C", "add", 50)], bad
+
+
+def test_a_per_unit_figure_beside_a_whole_line_figure_keeps_both(monkeypatch):
+    e = _planned(monkeypatch, [_row("", "PCC M10", "cum", 10, 500, 100, lab_all=5000)], ALIKE)[0]
+    assert (e["status"], e["unit"]["MATERIAL"], e["unit"]["LABOUR"]) == ("add", 100, 500)
+    assert _did(monkeypatch, [_row("", "PCC M10", "cum", 10, 500, 100, mat_all=9999)], ALIKE) == [("A", "error", 0)], "the two disagree"
+
+
+def test_the_boq_revised_since_the_download_takes_per_unit_costs_only(monkeypatch):
+    line = [("A", "1", "Kerb", "m", 9, 80)]
+    assert _did(monkeypatch, [_row("1", "Kerb", "m", 7, 80, 5)], line) == [("A", "add", 5)]
+    assert _did(monkeypatch, [_row("1", "Kerb", "m", 7, 80, 0, mat_all=700)], line)[0][1] == "error"
+
+
+def test_the_whole_sheet_as_downloaded_finds_every_line(tenant):
+    """Nothing filled, every line found in what the app itself writes out: none left as a problem."""
+    jid, _ = keyed(tenant)
+    wb, *_ = download(tenant, jid)
+    counts = tenant.post("/api/jobs/%d/budget/upload/preview" % jid, files=as_file(wb)).json()["counts"]
+    assert counts == {"add": 0, "kept": 0, "empty": 4, "error": 0}
