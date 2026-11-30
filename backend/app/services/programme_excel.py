@@ -21,6 +21,8 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.workbook.defined_name import DefinedName
 
+from app.core.person import foot_sheets
+
 FIRST = 7                                 # the first programme row; the headings are on row 6
 COLS = ["SL.NO", "V.NO", "ITEMES / ACTIVITY", "Start", "End", "No of working Days", "U.O.M", "Quantity",
         "Labour Required", "Predecessor", "% Done", "ID", "Parent", "Weight"]
@@ -243,6 +245,7 @@ def export_xlsx(view):
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
     out = io.BytesIO()
+    foot_sheets(wb)
     wb.save(out)
     return out.getvalue()
 

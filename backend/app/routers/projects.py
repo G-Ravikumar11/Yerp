@@ -42,6 +42,7 @@ from app.schemas.projects import (
     TaskIn,
     SiteLocationIn,
 )
+from app.services.document_authors import raised_line
 from app.services import purge
 from app.services.assets import asset_costs, asset_dict
 from app.services.crm import invoice_overdue_days, quote_display_status
@@ -843,7 +844,7 @@ def diary_export(diary_id: int, request: Request, db: Session = Depends(get_read
         closing += [("", "", "", "Plant", row["plant_cost"])]
     closing += [(), ("Cost of the day", row["day_cost"])]
     return sheet_response(headers, rows,
-                          "dpr_%s.xlsx" % (row["diary_date"] or "day"),
+                          "dpr_%s.xlsx" % (row["diary_date"] or "day"), raised_by=raised_line(db, d),
                           preamble=preamble, closing=closing)
 
 

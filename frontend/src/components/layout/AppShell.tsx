@@ -9,6 +9,7 @@ import { useUI } from '@/stores/ui'
 import { Button, Skeleton } from '@/components/ui'
 import { CompanyNotice } from '@/components/company/CompanyNotice'
 import { PageErrorBoundary } from './PageErrorBoundary'
+import { PrintedBy } from './PrintedBy'
 import { ErrorPage } from '@/components/errors/ErrorPage'
 import { useErrorPage } from '@/stores/errorPage'
 import { Sidebar, SIDEBAR_COLLAPSED, SIDEBAR_WIDTH } from './Sidebar'
@@ -71,6 +72,7 @@ export function AppShell() {
       >
         Skip to content
       </a>
+      <PrintedBy />
       <Sidebar />
       <motion.div
         initial={false}

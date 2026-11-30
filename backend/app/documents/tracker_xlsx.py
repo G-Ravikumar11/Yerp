@@ -9,6 +9,7 @@ import io
 import re
 from datetime import datetime
 
+from app.core.person import foot_sheets
 from app.core import identity as ident
 from app.services.invoice_tracker import is_rmc_name
 
@@ -353,5 +354,6 @@ def build_workbook(t, company, job_label, gst, markup, who=""):
     book.properties.title = "Invoice Tracker"
     book.properties.creator = (company or {}).get("name") or "Y ERP"
     out = io.BytesIO()
+    foot_sheets(book, "", (company or {}).get("name") or "")
     book.save(out)
     return out.getvalue()

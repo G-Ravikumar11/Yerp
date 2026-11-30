@@ -10,6 +10,7 @@ from app import models
 from app.core.files import file_bytes
 from app.documents import form_pdf
 from app.documents.letterhead import letterhead
+from app.services.document_authors import raised_line
 
 MAX_PHOTOS = 9
 
@@ -101,6 +102,7 @@ def dpr_spec(db, client, d):
         ("For the client", job.customer_name or "")]})
     name = "DPR %s %s" % (job.number or job.name or "", on)
     return {"title": name, "author": company["name"], "watermark": "" if signed else "DRAFT - NOT SIGNED OFF", "blocks": blocks,
+            "raised_by": raised_line(db, d),
             "footer": "%s  |  %s  |  Printed %s" % (name, company["name"], datetime.now().strftime("%d/%m/%Y %H:%M"))}
 
 

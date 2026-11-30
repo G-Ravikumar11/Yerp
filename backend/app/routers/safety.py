@@ -322,7 +322,7 @@ def permit_pdf(pid: int, request: Request, db: Session = Depends(get_read_db)):
     wm = "RUN OUT - CLOSE THIS PERMIT" if d.get("expired") else ("CLOSED" if d["status"] == "CLOSED" else "")
     return form_pdf_response(_field_doc(db, client, "PERMIT TO WORK",
                                         [("Permit No", d["number"]), ("Kind", d["kind"]), ("Status", d["status"])],
-                                        blocks, sig, d["number"], wm), d["number"])
+                                        blocks, sig, d["number"], wm, record=p), d["number"])
 
 
 @router.get("/api/safety/incidents/{iid}/document.pdf")
@@ -351,7 +351,7 @@ def incident_pdf(iid: int, request: Request, db: Session = Depends(get_read_db))
     sig = [("Reported By", d["reported_by"] or ""), ("Site Engineer", ""), ("Safety Officer", ""), ("Project Manager", "")]
     return form_pdf_response(_field_doc(db, client, "INCIDENT REPORT",
                                         [("Report No", d["number"]), ("Kind", d["kind"]), ("Status", d["status"])],
-                                        blocks, sig, d["number"]), d["number"])
+                                        blocks, sig, d["number"], record=i), d["number"])
 
 
 # ---- Workers: screened before they start on site -------------------------------------------------------------------
@@ -612,7 +612,7 @@ def worker_pdf(wid: int, request: Request, db: Session = Depends(get_read_db)):
            ("Site in charge / Site Engineer", ""), ("Safety Officer", d["safety_officer_name"])]
     doc = _field_doc(db, client, "SCREENING OF WORKER",
                      [("Worker ID No", d["number"]), ("Date", when(d["screened_on"]) or "-"), ("Project", project or "-")],
-                     blocks, sig, d["number"])
+                     blocks, sig, d["number"], record=w)
     return form_pdf_response(doc, "%s %s" % (d["number"], d["name"]))
 
 

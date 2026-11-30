@@ -1192,7 +1192,7 @@ def inspection_pdf(iid: int, request: Request, db: Session = Depends(get_read_db
            ("Quality Engineer", ""), ("Client's Engineer", "")]
     return form_pdf_response(_field_doc(db, client, "INSPECTION REPORT",
                                         [("Report No", d["number"]), ("Checklist", d["checklist"]),
-                                         ("Date", form_pdf.date_text(d["inspected_on"]))], blocks, sig, d["number"]),
+                                         ("Date", form_pdf.date_text(d["inspected_on"]))], blocks, sig, d["number"], record=i),
                              d["number"])
 
 
@@ -1220,4 +1220,4 @@ def ncr_pdf(nid: int, request: Request, db: Session = Depends(get_read_db)):
     return form_pdf_response(_field_doc(db, client, "NON-CONFORMANCE REPORT",
                                         [("NCR No", d["number"]), ("Status", d["status_label"]),
                                          ("Target", form_pdf.date_text(d["target_date"]) or "-")],
-                                        blocks, sig, d["number"], "OVERDUE" if d.get("overdue") else ""), d["number"])
+                                        blocks, sig, d["number"], "OVERDUE" if d.get("overdue") else "", record=n), d["number"])

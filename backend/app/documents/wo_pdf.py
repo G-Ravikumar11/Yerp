@@ -230,6 +230,8 @@ def _draw_footer(canvas, doc, meta):
     canvas.setFillColor(colors.HexColor(MUTED))
     canvas.drawString(PAGE_MARGIN, y, meta.get("footer_left", ""))
     canvas.drawCentredString(doc.pagesize[0] / 2.0, y, meta.get("footer_centre", ""))
+    from app.documents.form_pdf import draw_raised_by
+    draw_raised_by(canvas, doc.pagesize[0], y - 3.2 * mm, meta.get("raised_by", ""))
     canvas.restoreState()
 
 
@@ -680,6 +682,7 @@ def build_work_order_pdf(doc):
                                       (doc.get("business_unit_detail") or {}).get("name")
                                       or doc.get("company", "")),
         "footer_centre": "Printed %s" % doc.get("printed_at", ""),
+        "raised_by": doc.get("raised_by") or "",
     }
 
     def on_page(canvas, doc_template):

@@ -5,6 +5,7 @@ from datetime import datetime
 from app import models
 from app.documents import form_pdf
 from app.documents.letterhead import letterhead
+from app.services.document_authors import raised_line
 from app.models.store_core import DBStore, DBStoreBin, DBStoreStockLedger
 from app.models.store_outward import DBStoreIndent, DBStoreIssue, DBStoreRecovery, ISSUE, SUBCONTRACTOR
 from app.services import store_outward as svc
@@ -30,6 +31,7 @@ def _finish(db, client, doc, title, blocks, signs):
     blocks.append({"type": "signatures", "boxes": signs})
     company = letterhead(db, client)
     return {"title": "%s %s" % (title, doc.number), "author": company["name"], "watermark": WATERMARK.get(doc.status, ""), "blocks": blocks,
+            "raised_by": raised_line(db, doc),
             "footer": "%s  |  %s  |  Printed %s" % (doc.number, company["name"], datetime.now().strftime("%d/%m/%Y %H:%M"))}
 
 
@@ -130,6 +132,7 @@ def indent_form(db, client, indent):
     blocks.append({"type": "signatures", "boxes": [("Requested by (Site engineer)", indent.requested_by_name or ""), ("Approved by (Project manager)", indent.approved_by_name or ""), ("Store", "")]})
     company = letterhead(db, client)
     return {"title": "Material Indent %s" % indent.number, "author": company["name"], "watermark": status, "blocks": blocks,
+            "raised_by": raised_line(db, indent),
             "footer": "%s  |  %s  |  Printed %s" % (indent.number, company["name"], datetime.now().strftime("%d/%m/%Y %H:%M"))}
 
 
@@ -157,6 +160,7 @@ def gate_form(db, client, gp):
         blocks.insert(3, {"type": "text", "text": "This material is to be returned to the store by the date above. Its return is recorded against the issue; an item not returned is charged or written off.", "style": "small"})
     company = letterhead(db, client)
     return {"title": "Gate Pass %s" % gp.number, "author": company["name"], "watermark": {"CANCELLED": "CANCELLED", "CLOSED": "MATERIAL RETURNED"}.get(gp.status, ""), "blocks": blocks,
+            "raised_by": raised_line(db, gp),
             "footer": "%s  |  %s  |  Printed %s" % (gp.number, company["name"], datetime.now().strftime("%d/%m/%Y %H:%M"))}
 
 

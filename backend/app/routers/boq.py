@@ -30,6 +30,7 @@ from app.documents.forms import _pre
 from app.routers.client_orders import erp_build_work_order
 from app.schemas.boq import BoqVariationIn, ProjectBoqIn, ProjectBoqLinesIn
 from app.schemas.client_orders import DocLineIn, WorkOrderIn
+from app.services.document_authors import raised_line
 from app.services.approvals import owner_label
 from app.services.boq import (
     boq_client_orders,
@@ -414,7 +415,7 @@ def boq_export(boq_id: int, request: Request, rev: Optional[int] = None, db: Ses
             rows.append((l["group_code"], l["item_code"], l["description"], l["material"], l["uom"],
                          "R/o" if l["rate_only"] else l["quantity"], l["rate"], "" if l["rate_only"] else l["amount"], l["remarks"]))
     return sheet_response(("Group code", "Item code", "Description", "Material", "UoM", "Qty", "Rate", "Amount", "Remarks"), rows,
-                          "boq_%s.xlsx" % re.sub(r"[^A-Za-z0-9]+", "_", head["number"]),
+                          "boq_%s.xlsx" % re.sub(r"[^A-Za-z0-9]+", "_", head["number"]), raised_by=raised_line(db, boq),
                           preamble=_pre(client, "BILL OF QUANTITIES", ("Project", head["project"]), ("Revision", head["revision"]),
                                         ("BOQ", head["number"])),
                           logo_watermark=True,

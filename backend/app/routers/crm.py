@@ -76,6 +76,7 @@ from app.services.crm import (
     standard_unit,
     state_name_of,
 )
+from app.services.document_authors import raised_line
 from app.services.projects import resolve_job_id
 from app.services.subcontract_orders import work_order_from_estimate, work_order_to_dict
 from app.services.wallet_ai import require_credit
@@ -1102,7 +1103,7 @@ def export_estimate(est_id: int, request: Request, db: Session = Depends(get_rea
                ("Quoted", "", "", "", "", "", "", e["quoted_total"]),
                ("Margin", "", "", "", "", "", "", e["margin_amount"],
                 "%s%%" % e["margin_percent"])]
-    return sheet_response(headers, rows, "estimate_%s.xlsx" % e["number"],
+    return sheet_response(headers, rows, "estimate_%s.xlsx" % e["number"], raised_by=raised_line(db, db.get(models.DBEstimate, est_id)),
                           preamble=preamble, closing=closing)
 
 

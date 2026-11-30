@@ -592,7 +592,7 @@ def stock_issue_pdf(issue_id: int, request: Request, db: Session = Depends(get_d
     return form_pdf_response(_field_doc(db, client, "MATERIAL ISSUE SLIP",
                                         [("Issue No", d["number"]), ("Date", form_pdf.date_text(d["issued_on"])),
                                          ("Status", d["status"])], blocks, sig, d["number"],
-                                        "DRAFT - NOT POSTED" if d["status"] == "DRAFT" else ""), d["number"])
+                                        "DRAFT - NOT POSTED" if d["status"] == "DRAFT" else "", record=issue_or_404(db, client.id, issue_id)), d["number"])
 
 
 # --- moving into the Store Hub ----------------------------------------------------------------------------------------

@@ -39,6 +39,8 @@ legible, which is what happens to these.
 import io
 import threading
 
+from app.core.person import prepared_line
+
 from app.documents.wo_pdf import (PDF_AVAILABLE, _IMPORT_ERROR, _draw_watermark, _logo, inr,  # noqa: F401
                     _date)
 
@@ -624,6 +626,21 @@ def _draw_logo_watermark(canvas, page_width, page_height, value):
         return
 
 
+RAISED_BY_COLOUR = "#8a8f98"
+
+
+def draw_raised_by(canvas, page_width, y, line):
+    """The name of whoever raised the document, in the foot of the page: small and grey, under everything else."""
+    if not line:
+        return
+    canvas.saveState()
+    canvas.setFont("Helvetica-Oblique", 6.2)
+    canvas.setFillColor(colors.HexColor(RAISED_BY_COLOUR))
+    # The PDF's own font has no letters outside Latin: a name in another script prints as ? rather than as black boxes.
+    canvas.drawCentredString(page_width / 2.0, y, line.encode("cp1252", "replace").decode("cp1252"))
+    canvas.restoreState()
+
+
 def build_form_pdf(spec):
     """The document as PDF bytes, from its description."""
     if _IMPORT_ERROR is not None:  # pragma: no cover
@@ -631,6 +648,8 @@ def build_form_pdf(spec):
     st = _styles()
     buf = io.BytesIO()
     footer = spec.get("footer") or ""
+    # Who raised it, small and faint under every page. A report nobody raised says who prepared it.
+    raised_by = spec.get("raised_by") or prepared_line(spec.get("author") or "")
     watermark = spec.get("watermark") or ""
     watermark_logo = spec.get("watermark_logo") or ""
 
@@ -652,6 +671,7 @@ def build_form_pdf(spec):
                 self.setFillColor(colors.HexColor("#555555"))
                 self.drawString(MARGIN, 8 * mm, footer)
                 self.drawRightString(page[0] - MARGIN, 8 * mm, "Page %d of %d" % (self._pageNumber, total))
+                draw_raised_by(self, page[0], 11.2 * mm, raised_by)        # above the footer: below it, office printers cut it off
                 self.restoreState()
                 super().showPage()
             super().save()

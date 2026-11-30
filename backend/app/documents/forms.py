@@ -280,6 +280,7 @@ def wo_form_spec(db, client, order):
     ]
     return {"title": "Work Order %s" % (doc.get("wo_number") or ""), "author": company["name"],
             "watermark": doc.get("watermark") or "", "blocks": blocks,
+            "raised_by": raised_line(db, order),
             "footer": "%s  |  %s  |  Printed %s" % (doc.get("wo_number") or "", company["name"],
                                                     datetime.now().strftime("%d/%m/%Y %H:%M"))}
 
@@ -383,7 +384,8 @@ def ra_form_spec(db, client, bill):
     watermark = {"DRAFT": "DRAFT - NOT A CLAIM", "SUBMITTED": "SUBMITTED - NOT YET CERTIFIED",
                  "CANCELLED": "CANCELLED"}.get(b["status"], "")
     return {"title": "RA Bill %s" % b["number"], "author": company["name"], "watermark": watermark,
-            "blocks": blocks, "footer": "%s  |  %s  |  Printed %s" % (b["number"], company["name"],
+            "blocks": blocks, "raised_by": raised_line(db, bill),
+            "footer": "%s  |  %s  |  Printed %s" % (b["number"], company["name"],
                                                                       datetime.now().strftime("%d/%m/%Y %H:%M"))}
 
 
@@ -450,6 +452,7 @@ def rfq_comparison_form_spec(db, client, d):
     blocks.append({"type": "signatures", "boxes": signatures, "seal": seal})
     return {"title": "Comparative statement %s" % rfq["number"], "author": company["name"], "landscape": True,
             "watermark": "", "blocks": blocks,
+            "raised_by": raised_line(db, db.get(models.DBRfq, rfq["id"])),
             "footer": "%s  |  %s  |  Printed %s" % (rfq["number"], company["name"], datetime.now().strftime("%d/%m/%Y %H:%M"))}
 
 
@@ -517,7 +520,8 @@ def po_form_spec(db, client, order):
     if (order.approval_status or "") == "pending":
         watermark = "AWAITING APPROVAL"
     return {"title": "Purchase Order %s" % (d.get("number") or ""), "author": company["name"], "watermark": watermark,
-            "blocks": blocks, "footer": "%s  |  %s  |  Printed %s" % (d.get("number") or "", company["name"],
+            "blocks": blocks, "raised_by": raised_line(db, order),
+            "footer": "%s  |  %s  |  Printed %s" % (d.get("number") or "", company["name"],
                                                                       datetime.now().strftime("%d/%m/%Y %H:%M"))}
 
 
@@ -964,7 +968,8 @@ def sub_bill_form_spec(db, client, bill):
                  "CANCELLED": "CANCELLED"}.get(b["status"], "")
     company = c["company"]
     return {"title": "Sub Contractor Bill %s" % b["number"], "author": company["name"], "watermark": watermark,
-            "blocks": blocks, "footer": "%s  |  %s  |  RA Bill %02d  |  Printed %s" % (
+            "blocks": blocks, "raised_by": raised_line(db, bill),
+            "footer": "%s  |  %s  |  RA Bill %02d  |  Printed %s" % (
                 b["number"], company["name"], b.get("sequence") or 1, datetime.now().strftime("%d/%m/%Y %H:%M"))}
 
 
@@ -1087,6 +1092,7 @@ def money_voucher_spec(db, client, e, accounts, job=None):
     blocks.append({"type": "signatures", "boxes": boxes, "seal": seal})
     return {"title": "%s %s" % (title.title(), e.number or ""), "author": company["name"], "blocks": blocks,
             "watermark": "VOID" if e.voided else "",
+            "raised_by": raised_line(db, e),
             "footer": "%s  |  %s  |  %s" % (e.number or "", title.title(), company["name"])}
 
 
@@ -1186,7 +1192,7 @@ def _cell_text(v):
     return text
 
 
-def sheet_report_spec(headers, rows, filename, preamble=None, closing=None, client=None, logo_watermark=False, portrait=False):
+def sheet_report_spec(headers, rows, filename, preamble=None, closing=None, client=None, logo_watermark=False, portrait=False, raised_by=""):
     """A workbook's rows as a ruled report. portrait: keep it upright on A4 however wide it is."""
     pre = [list(r) for r in (preamble or []) if r and any(str(x).strip() for x in r)]
     title = str(pre[0][0]).strip() if pre else re.sub(r"[_\-]+", " ", filename.rsplit(".", 1)[0]).upper()
@@ -1229,7 +1235,7 @@ def sheet_report_spec(headers, rows, filename, preamble=None, closing=None, clie
     for note in notes:
         blocks.append({"type": "text", "style": "small", "text": note})
     blocks.append({"type": "table", "columns": columns, "rows": body, "foot": foot})
-    spec = {"title": title, "author": company.get("name", ""), "landscape": landscape, "blocks": blocks,
+    spec = {"title": title, "author": company.get("name", ""), "landscape": landscape, "blocks": blocks, "raised_by": raised_by,
             "footer": "%s  |  %s  |  Printed %s" % (title.title(), company.get("name", ""),
                                                     datetime.now().strftime("%d/%m/%Y %H:%M"))}
     if logo_watermark and company.get("logo_url"):
@@ -1248,11 +1254,13 @@ def _job_line(db, job_id):
     return (("%s %s" % (j.number or "", j.name or "")).strip() if j else ""), ((j.site_address or "") if j else "")
 
 
-def _field_doc(db, client, title, facts, blocks, signatures, footer_no, watermark=""):
+def _field_doc(db, client, title, facts, blocks, signatures, footer_no, watermark="", record=None):
+    """A form filled in on site. `record`: what it is of, so its foot says who raised it (a report has none)."""
     blocks = [{"type": "header", "company": _company_of(db, client), "title": title, "facts": facts}] + blocks
     if signatures:
         blocks.append({"type": "signatures", "boxes": signatures})
     return {"title": "%s %s" % (title.title(), footer_no), "author": client.company_name or "", "watermark": watermark,
+            "raised_by": raised_line(db, record) if record is not None else "",
             "blocks": blocks, "footer": "%s  |  %s  |  Printed %s" % (footer_no, client.company_name or "",
                                                                       datetime.now().strftime("%d/%m/%Y %H:%M"))}
 
@@ -1288,6 +1296,7 @@ def registration_form_spec(db, client, con):
                                                     ("PROJECT: %s" % f["project"], "centrebold")]},
                        {"type": "grid", "widths": [70, 112], "rows": rows, "spans": spans, "shade": shade}]
                       + decl + [{"type": "signatures", "boxes": boxes}],
+            "raised_by": raised_line(db, con),
             "footer": "%s  |  Sub Contractor Registration Form  |  Printed %s" % (
                 f["vendor_code"], datetime.now().strftime("%d/%m/%Y %H:%M"))}
 
@@ -1310,6 +1319,7 @@ from app.documents.letterhead import (
 )
 from app.services.client_billing import _words, dimensions_for, order_variations, ra_bill_dict
 from app.services.boq_outline import with_grade
+from app.services.document_authors import raised_line
 from app.services.crm import norm_name
 from app.services.hr import employee_name
 from app.services.invoicing import active_irn, einvoice_buyer
@@ -1345,6 +1355,7 @@ def journal_voucher_spec(db, client, d):
     blocks.append({"type": "signatures", "boxes": boxes, "seal": seal})
     return {"title": "Journal Voucher %s" % d["number"], "author": company["name"], "blocks": blocks,
             "watermark": "" if approved else d["status"],
+            "raised_by": raised_line(db, db.get(models.DBJournal, d["id"])),
             "footer": "%s  |  Journal Voucher  |  %s" % (d["number"], company["name"])}
 
 
@@ -1374,4 +1385,5 @@ def supplier_debit_note_spec(db, client, d):
     blocks.append({"type": "signatures", "boxes": boxes, "seal": seal})
     return {"title": "Debit Note %s" % d["number"], "author": company["name"], "blocks": blocks,
             "watermark": "CANCELLED" if d["status"] == "CANCELLED" else "",
+            "raised_by": raised_line(db, db.get(models.DBSupplierDebitNote, d["id"])),
             "footer": "%s  |  Debit Note  |  %s" % (d["number"], company["name"])}

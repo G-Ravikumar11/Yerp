@@ -5,6 +5,7 @@ from datetime import datetime
 from app import models
 from app.documents import form_pdf
 from app.documents.letterhead import letterhead
+from app.services.document_authors import raised_line
 from app.models.store_core import DBStore
 from app.models.store_inward import DBStoreGrn
 from app.services import store_inward as svc
@@ -36,6 +37,7 @@ def _finish(db, client, doc, title, blocks, extra_sign=None):
     blocks.append({"type": "signatures", "boxes": extra_sign or SIGNATURES})
     company = letterhead(db, client)
     return {"title": "%s %s" % (title, doc.number), "author": company["name"], "watermark": WATERMARK.get(doc.status, ""), "blocks": blocks,
+            "raised_by": raised_line(db, doc),
             "footer": "%s  |  %s  |  Printed %s" % (doc.number, company["name"], datetime.now().strftime("%d/%m/%Y %H:%M"))}
 
 

@@ -148,7 +148,7 @@ def voucher_pdf(vid: int, request: Request, db: Session = Depends(get_read_db)):
     name = "MIV-%d" % d["number"]
     return form_pdf_response(_field_doc(db, client, "MATERIAL ISSUE VOUCHER",
                                         [("Sl. No.", str(d["number"])), ("Date", form_pdf.date_text(d["voucher_on"]))],
-                                        blocks, sig, name), name)
+                                        blocks, sig, name, record=v), name)
 
 
 @router.get("/api/material-vouchers.xlsx")

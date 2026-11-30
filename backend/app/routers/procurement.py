@@ -23,6 +23,7 @@ from app.documents.forms import _pre, form_pdf_response, po_form_spec, rfq_compa
 from app.documents.letterhead import our_party
 from app.routers.employee_portal import employee_create_purchase_order
 from app.schemas.procurement import AwardIn, GRNActionIn, GRNIn, GRNUpdateIn, QuoteIn, RfqIn, SupplierIn
+from app.services.document_authors import raised_line
 from app.services.client_billing import received_to_date
 from app.services.crm import norm_name, supplier_dict
 from app.services.procurement import (
@@ -214,7 +215,7 @@ def purchase_order_xlsx(po_id: int, request: Request, db: Session = Depends(get_
         ["Description", "Qty", "Price", "Tax", "Amount"],
         [[l.description or "", qty3(l.qty), money(l.price), l.tax_rate or "",
           money((l.qty or 0) * (l.price or 0))] for l in lines],
-        "purchase_order_%s.xlsx" % re.sub(r"[^A-Za-z0-9]+", "_", po.number or ""),
+        "purchase_order_%s.xlsx" % re.sub(r"[^A-Za-z0-9]+", "_", po.number or ""), raised_by=raised_line(db, po),
         preamble=[["Purchase Order", "", "", "", client.company_name or ""],
                   ["No: " + (po.number or "") + "   (" + (po.status or "") + ")"],
                   ["Supplier: " + (po.supplier_name or "")],
@@ -464,7 +465,7 @@ def export_goods_receipt(grn_id: int, request: Request, db: Session = Depends(ge
           l["previously_received"], l["received_qty"], l["accepted_qty"],
           l["rejected_qty"], l["rejection_reason"], l["rate"], l["amount"]]
          for i, l in enumerate(d["lines"], 1)],
-        "%s.xlsx" % d["number"],
+        "%s.xlsx" % d["number"], raised_by=raised_line(db, grn),
         preamble=[["GOODS RECEIPT NOTE"],
                   ["GRN number", d["number"], "", "Purchase order", d["purchase_order"]],
                   ["Supplier", d["supplier_name"], "", "Project", d["project"]],
@@ -1030,7 +1031,7 @@ def rfq_comparison_export(rfq_id: int, request: Request, supplier: List[str] = Q
                tuple(["Rank", "", "", ""] + [s.get("rank", "incomplete") for s in d["suppliers"]])]
     rfq = d.get("rfq") or {}
     return sheet_response(tuple(["Code", "Description", "UoM", "Qty"] + names + ["Lowest", "Lowest rate"]), rows,
-                          "comparison_%s.xlsx" % (rfq.get("number") or rfq_id),
+                          "comparison_%s.xlsx" % (rfq.get("number") or rfq_id), raised_by=raised_line(db, db.get(models.DBRfq, rfq_id)),
                           preamble=_pre(client, "COMPARATIVE STATEMENT", ("Enquiry", rfq.get("number", ""),
                                                                           "L1", d.get("l1") or "-")),
                           closing=closing)

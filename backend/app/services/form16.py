@@ -97,7 +97,7 @@ def pdf_spec(d):
                                                   "Worked out from %d payslip(s) of the year." % d["payslips"]},
         {"type": "signatures", "boxes": [("Signature of the person responsible for deduction of tax", e["name"])]},
     ]
-    return {"title": "Form 16 %s %s" % (w["name"], d["fy"]), "blocks": blocks, "footer": e["name"]}
+    return {"title": "Form 16 %s %s" % (w["name"], d["fy"]), "blocks": blocks, "footer": e["name"], "raised_by": "Issued by: %s" % e["name"]}
 
 
 def pdf_bytes(d):

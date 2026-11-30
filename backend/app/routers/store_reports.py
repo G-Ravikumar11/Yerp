@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.person import foot_sheets
 from app import models
 from app.core.audit import log_audit
 from app.core.permissions import permissions_for
@@ -596,6 +597,7 @@ def export_report(report: str, request: Request, db: Session = Depends(get_db)):
     for label, value in totals:
         ws.append([label, value])
     buf = io.BytesIO()
+    foot_sheets(wb)
     wb.save(buf)
     return Response(content=buf.getvalue(), media_type=XLSX, headers={"Content-Disposition": 'attachment; filename="store-%s.xlsx"' % report})
 

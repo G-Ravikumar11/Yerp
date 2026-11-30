@@ -19,6 +19,7 @@ from app.db import get_db, get_read_db
 
 from app.constants.common import HARDCOPY_TYPES, RETENTION_STAGES, SUB_TRANSITIONS
 from app.core.audit import log_audit
+from app.services.document_authors import raised_line
 from app.services.compliance import free_back_charges_of
 from app.core.auth import (
     STAFF_VIEWER,
@@ -1338,7 +1339,7 @@ def export_sub_bill(bill_id: int, request: Request, db: Session = Depends(get_db
     if SHEET_AS_PDF.get() is not None:
         return form_pdf_response(sub_bill_form_spec(db, client, bill), bill.number)
     cert = sub_bill_certificate(db, client, bill)
-    data = sheet_forms.ra_bill_workbook(cert, cert.get("company"))
+    data = sheet_forms.ra_bill_workbook(cert, cert.get("company"), raised_line(db, bill))
     return Response(content=data,
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": 'attachment; filename="sub_bill_%s.xlsx"'
@@ -1645,7 +1646,7 @@ def export_release(release_id: int, request: Request, db: Session = Depends(get_
     title = "RETENTION RELEASE" if r.side == "client" else "RETENTION RELEASED TO SUBCONTRACTOR"
     return sheet_response(
         ("Bill", "Certified", "Bill value", "Retention %", "Retention held"),
-        rows, "%s.xlsx" % (r.number or "release"),
+        rows, "%s.xlsx" % (r.number or "release"), raised_by=raised_line(db, r),
         preamble=[(title, client.company_name or ""),
                   ("Number", d["number"]), ("Date", d["release_on"]),
                   ("To" if r.side == "client" else "Payable to", d["party"]),

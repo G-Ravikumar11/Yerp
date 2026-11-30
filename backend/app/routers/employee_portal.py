@@ -1578,7 +1578,8 @@ def employee_payslip_pdf(ps_id: int, request: Request, db: Session = Depends(get
     if not payslip_sheet.form_pdf.PDF_AVAILABLE:
         raise HTTPException(503, "The PDF library is not installed on this server.")
     client = db.query(models.DBClient).filter(models.DBClient.id == emp.client_id).first()
-    content = payslip_sheet.pdf_bytes(payslip_payload(db, client, ps))
+    from app.routers.payroll import payslip_raised_line
+    content = payslip_sheet.pdf_bytes(dict(payslip_payload(db, client, ps), raised_by=payslip_raised_line(db, ps)))
     safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in (ps.number or "payslip"))
     return Response(content=content, media_type="application/pdf",
                     headers={"Content-Disposition": 'attachment; filename="Payslip_%s.pdf"' % safe})

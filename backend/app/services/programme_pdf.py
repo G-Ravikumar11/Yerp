@@ -8,6 +8,9 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A3, landscape
 from reportlab.pdfgen import canvas
 
+from app.core.person import prepared_line
+from app.documents.form_pdf import draw_raised_by
+
 PAGE_W, PAGE_H = landscape(A3)
 MARGIN = 28
 ROW_H = 14.5
@@ -189,6 +192,7 @@ def programme_pdf(view):
         c.setFillColor(colors.HexColor("#666666"))
         c.setFont("Helvetica", 7)
         c.drawRightString(PAGE_W - MARGIN, MARGIN - 12, "Page %d of %d" % (index + 1, len(pages)))
+        draw_raised_by(c, PAGE_W, MARGIN - 12, prepared_line(view.get("company") or ""))
         c.showPage()
     c.save()
     return out.getvalue()

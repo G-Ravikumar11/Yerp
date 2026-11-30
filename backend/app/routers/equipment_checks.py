@@ -212,4 +212,4 @@ def check_pdf(cid: int, request: Request, db: Session = Depends(get_read_db)):
     wm = "FAULT FOUND - DO NOT USE" if d["result"] == "fail" else ""
     return form_pdf_response(_field_doc(db, client, tpl["title"],
                                         [("Doc Ref", tpl["doc_ref"]), ("Inspection No", d["number"])],
-                                        blocks, sig, tpl["doc_ref"] + "  " + d["number"], wm), d["number"])
+                                        blocks, sig, tpl["doc_ref"] + "  " + d["number"], wm, record=db.get(models.DBEquipmentCheck, cid)), d["number"])

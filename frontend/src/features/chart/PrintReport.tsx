@@ -83,6 +83,7 @@ const REPORT_CSS = `
 #chart-print-root .rp-page.compact .small { display: none; }
 #chart-print-root .rp-page.compact .rp-logo { height: 12mm; }
 #chart-print-root .rp-page.compact .rp-meta { padding: 1.2mm 3mm; margin-bottom: 1.5mm; }
+#chart-print-root .rp-by { margin: 2.5mm 0 0; text-align: center; font-size: 6.5pt; font-style: italic; color: #8a8f98; }
 #chart-print-root .rp-page.compact .rp-sign { margin-top: 5mm; }
 `
 
@@ -218,7 +219,7 @@ function usePrintShortcut() {
 }
 
 /** The report itself: in the page, not shown, and printed from. Real text and drawn shapes - never a picture of the screen. */
-export function PrintReport({ schedule, company }: { schedule: Schedule; company: { name: string; address: string; gstin: string; logo_url: string } }) {
+export function PrintReport({ schedule, company, preparedBy = '' }: { schedule: Schedule; preparedBy?: string; company: { name: string; address: string; gstin: string; logo_url: string } }) {
   usePrintShortcut()
   useEffect(() => { if (company.logo_url) void loaded(company.logo_url) }, [company.logo_url])
   const job = schedule.job
@@ -298,6 +299,7 @@ export function PrintReport({ schedule, company }: { schedule: Schedule; company
         </table>
         <p className="rp-key">Bars run from planned start to planned finish and are filled to actual progress. ◆ marks a milestone. The dashed line is the print date. Overdue activities are shaded and named in the Status column.</p>
         <div className="rp-sign"><div>Prepared by</div><div>Checked by</div><div>Approved by</div></div>
+        {preparedBy && <p className="rp-by">Prepared by: {preparedBy}</p>}
       </div>
     </div>,
     root,

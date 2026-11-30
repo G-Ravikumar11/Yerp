@@ -15,6 +15,7 @@ from fastapi.responses import Response
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from app.core.person import foot_sheets
 from app import models
 from app.core.store_auth import store_actor
 from app.db import get_db, get_read_db
@@ -293,6 +294,7 @@ def document_movements(ref_doc_type: str, ref_doc_id: int, request: Request, db:
 
 def _xlsx(wb, name):
     buf = io.BytesIO()
+    foot_sheets(wb)
     wb.save(buf)
     return Response(content=buf.getvalue(), media_type=XLSX, headers={"Content-Disposition": 'attachment; filename="%s"' % name})
 

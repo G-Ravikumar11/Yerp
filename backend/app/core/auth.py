@@ -13,6 +13,7 @@ from app import models
 from app.db import SessionLocal
 
 from app.core import app_limits
+from app.core.person import set_colleague, set_employee, set_master
 from app.core.config import ADMIN_PANEL_MIN_LENGTH, logger
 from app.core.permissions import (is_no_access, HO_FOLLOW_UP_ONLY_ROLES, HO_QS_ONLY, HO_QS_ONLY_REFUSAL, HR_ONLY, PORTAL_PERMISSIONS,
                                   employee_can, permissions_for)
@@ -73,6 +74,10 @@ def get_client_user(request: Request, db: Session):
                                 detail="Your account has read-only access.")
     # In the phone app, anyone but the Master and the account's admins is held to the app's rules.
     member_role = member.role if member_id else None
+    if member_id:
+        set_colleague(member)
+    else:
+        set_master(client)
     app_limits.enforce(request, app_limits.account_rights(member_role), app_limits.free_account(member_role))
     return client
 
@@ -315,6 +320,7 @@ def get_employee_user(request: Request, db: Session):
     STAFF_VIEWER.set(None if employee_can(emp, "ho.view_all") else emp.id)
     CURRENT_CLIENT_ID.set(client.id)
     ACTING_EMPLOYEE.set(emp)
+    set_employee(emp)
     # In the phone app, staff change only what their app rights allow (the Master's access level is not held to them).
     app_limits.enforce(request, permissions_for(emp), app_limits.free_staff(emp.permission_role))
     return emp

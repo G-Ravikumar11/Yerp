@@ -27,7 +27,7 @@ const statusOf = (a: Activity) => (a.status || 'Not Started') as keyof typeof ST
 
 /** The project chart: the programme on a timeline, who is to do what by when, how far along it is, and what is running late. */
 export default function ChartPage() {
-  const { can } = useSession()
+  const { can, user } = useSession()
   const manage = can('workorders.manage')
   const [job, setJob] = useState(0)
   const [tab, setTab] = useState<Tab>('gantt')
@@ -144,7 +144,7 @@ export default function ChartPage() {
         </>
       )}
       <ActivityModal job={job} activity={editing && editing !== 'new' && editing !== 'milestone' ? editing : null} milestone={editing === 'milestone'} others={d?.activities ?? []} employees={d?.employees ?? []} teamScope={d?.team_scope} open={!!editing} onClose={() => setEditing(null)} />
-      {job > 0 && d && d.activities.length > 0 && <PrintReport schedule={d} company={{ name: identity.data?.name || 'Company', address: identity.data?.address || '', gstin: identity.data?.gstin || '', logo_url: identity.data?.logo_url || '' }} />}
+      {job > 0 && d && d.activities.length > 0 && <PrintReport schedule={d} preparedBy={user?.name ?? ''} company={{ name: identity.data?.name || 'Company', address: identity.data?.address || '', gstin: identity.data?.gstin || '', logo_url: identity.data?.logo_url || '' }} />}
       <LogoPrintModal open={askLogo} onClose={() => setAskLogo(false)} onPrint={(logo) => { setAskLogo(false); void printChart(logo) }} />
       {drawing && <BoqPickerModal job={job} onClose={() => setDrawing(false)} />}
       <ConfirmDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} title={`Delete ${removing?.name ?? (removing?.is_milestone ? 'this milestone' : 'this activity')}?`} description="Do you want to delete this? It cannot be undone." tone="danger" confirmLabel="Yes" cancelLabel="Cancel" loading={remove.isPending} onConfirm={() => { if (removing) remove.mutate(removing) }} />

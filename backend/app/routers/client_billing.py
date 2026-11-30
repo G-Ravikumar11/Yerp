@@ -16,6 +16,7 @@ from app.constants.client_billing import RA_EDITABLE, VO_TRANSITIONS
 from app.core.audit import log_audit
 from app.core.auth import refuse_ho_coordinator, require_erp_read, require_items_access, wo_actor
 from app.core.auth import refuse_colleague
+from app.services.document_authors import raised_line
 from app.services import approval_steps
 from app.core.currency import inr, money, qty3, unit_rate
 from app.core.notifications import notify
@@ -299,7 +300,7 @@ def ra_bill_xlsx(bill_id: int, request: Request, db: Session = Depends(get_read_
     return sheet_response(
         ["Item", "Description", "UOM", "Ordered", "Measured to date",
          "Previously billed", "This bill", "Rate", "Amount"],
-        rows, "ra_bill_%s.xlsx" % re.sub(r"[^A-Za-z0-9]+", "_", d["number"]),
+        rows, "ra_bill_%s.xlsx" % re.sub(r"[^A-Za-z0-9]+", "_", d["number"]), raised_by=raised_line(db, bill),
         preamble=[["Running Account Bill", "", "", "", "", "", "", "", client.company_name or ""],
                   ["No: " + d["number"] + "   (" + d["status"] + ")"],
                   ["Work order: " + d["work_order"]],

@@ -39,6 +39,7 @@ from app.core.auth import (
     wo_actor,
 )
 from app.core.auth import is_colleague, refuse_colleague
+from app.services.document_authors import raised_line
 from app.services import approval_steps
 from app.core.config import logger
 from app.core.currency import format_money_plain, inr, money, qty3, sheet_number, unit_rate
@@ -262,6 +263,7 @@ def wo_document_pdf(order_id: int, request: Request, db: Session = Depends(get_d
     if request.query_params.get("style") != "letter":
         return form_pdf_response(wo_form_spec(db, client, order), order.wo_number or "work_order")
     doc = wo_document_payload(db, client, order)
+    doc["raised_by"] = raised_line(db, order)
 
     from app.documents import wo_pdf
     if not wo_pdf.PDF_AVAILABLE:
@@ -308,7 +310,7 @@ def wo_boq_xlsx(order_id: int, request: Request, db: Session = Depends(get_db)):
     ]
     return sheet_response(
         ["Activity", "Item Code", "Description", "Material", "UOM", "Quantity", "Rate", "Amount"],
-        rows, "work_order_%s.xlsx" % re.sub(r"[^A-Za-z0-9]+", "_", doc["wo_number"]),
+        rows, "work_order_%s.xlsx" % re.sub(r"[^A-Za-z0-9]+", "_", doc["wo_number"]), raised_by=raised_line(db, order),
         preamble=preamble, closing=closing)
 
 
@@ -1677,7 +1679,7 @@ def contractor_registration_pdf(con_id: int, request: Request, db: Session = Dep
 def contractor_registration_xlsx(con_id: int, request: Request, db: Session = Depends(get_db)):
     client = require_erp_read(request, db)
     con = contractor_or_404(db, client.id, con_id)
-    data = sheet_forms.registration_workbook(registration_form_data(db, client, con), letterhead(db, client))
+    data = sheet_forms.registration_workbook(registration_form_data(db, client, con), letterhead(db, client), raised_line(db, con))
     name = re.sub(r"[^A-Za-z0-9]+", "_", "registration_%s" % (con.vendor_code or con.id)).strip("_")
     return Response(content=data,
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

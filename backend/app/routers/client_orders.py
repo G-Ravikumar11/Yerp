@@ -43,6 +43,7 @@ from app.services.approvals import (
     owner_label,
     start_approval,
 )
+from app.services.document_authors import raised_line
 from app.services.boq import boq_of_job
 from app.services.client_orders import budget_report, preload_work_orders
 from app.services.hr import employee_name
@@ -458,7 +459,7 @@ def erp_budget_report_xlsx(wo_id: int, request: Request, db: Session = Depends(g
         ["", "Margin", report["totals"]["margin"]],
     ]
     return sheet_response(BUDGET_REPORT_HEADERS, rows,
-                          "budget_entry_report_%s.xlsx" % wo.number,
+                          "budget_entry_report_%s.xlsx" % wo.number, raised_by=raised_line(db, wo),
                           preamble=preamble, closing=closing, branded="logo")
 
 
@@ -525,7 +526,7 @@ def erp_work_order_xlsx(wo_id: int, request: Request, db: Session = Depends(get_
 
     return sheet_response(
         ["FG Code", "Item Name", "Description", "UOM", "Qty", "Rate", "Amount"],
-        rows, "work_order_%s.xlsx" % re.sub(r"[^A-Za-z0-9]+", "_", wo.number or ""),
+        rows, "work_order_%s.xlsx" % re.sub(r"[^A-Za-z0-9]+", "_", wo.number or ""), raised_by=raised_line(db, wo),
         preamble=[["Work Order", "", "", "", "", "", client.company_name or ""],
                   ["No: " + (wo.number or "") + "   (" + (wo.status or "") + ")"],
                   ["Job: " + detail.get("job_name", "")],
@@ -583,7 +584,7 @@ def erp_work_order_statement_xlsx(wo_id: int, request: Request,
     closing = [(), ("Totals", "", "", "", "", o["revised_value"], "",
                     p["measured_value"], "", m["claimed"], "", m["measured_not_billed"])]
     return sheet_response(headers, rows,
-                          "statement_%s.xlsx" % (wo.number or "order").replace("/", "-"),
+                          "statement_%s.xlsx" % (wo.number or "order").replace("/", "-"), raised_by=raised_line(db, wo),
                           preamble=preamble, closing=closing)
 
 

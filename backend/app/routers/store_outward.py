@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from app.core.person import foot_sheets
 from app import models
 from app.core.audit import log_audit
 from app.core.permissions import permissions_for
@@ -396,6 +397,7 @@ def export_returnables(request: Request, project_id: int = 0, store_id: int = 0,
     for r in _returnable_rows(db, actor, project_id, store_id):
         ws.append([r["issue_number"], r["issue_date"], r["item_code"], r["item_name"], r["holder_name"], r["holder_type"], float(r["qty_outstanding"]), r["expected_return_date"], r["overdue_days"]])
     buf = io.BytesIO()
+    foot_sheets(wb)
     wb.save(buf)
     return Response(content=buf.getvalue(), media_type=XLSX, headers={"Content-Disposition": 'attachment; filename="returnables-out.xlsx"'})
 
@@ -669,6 +671,7 @@ def export_indents(request: Request, status: str = "", store_id: int = 0, projec
     for r in rows:
         ws.append([r.get(c, "") for c in cols])
     buf = io.BytesIO()
+    foot_sheets(wb)
     wb.save(buf)
     return Response(content=buf.getvalue(), media_type=XLSX, headers={"Content-Disposition": 'attachment; filename="outward-indents.xlsx"'})
 
@@ -864,6 +867,7 @@ def export_gate_passes(request: Request, status: str = "", store_id: int = 0, q:
     for r in rows:
         ws.append([r.get(c, "") for c in cols])
     buf = io.BytesIO()
+    foot_sheets(wb)
     wb.save(buf)
     return Response(content=buf.getvalue(), media_type=XLSX, headers={"Content-Disposition": 'attachment; filename="gate-passes.xlsx"'})
 
@@ -1016,6 +1020,7 @@ def export_documents(kind_key: str, request: Request, status: str = "", store_id
     for r in rows:
         ws.append([r.get(c, "") for c in cols])
     buf = io.BytesIO()
+    foot_sheets(wb)
     wb.save(buf)
     return Response(content=buf.getvalue(), media_type=XLSX, headers={"Content-Disposition": 'attachment; filename="outward-%s.xlsx"' % kind.key})
 

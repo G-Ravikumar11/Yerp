@@ -26,6 +26,7 @@ from app.core.sheets import sheet_response
 from app.documents import ecr, esic
 from app.documents import payslip as payslip_sheet
 from app.documents.letterhead import letterhead
+from app.services.document_authors import NOT_RECORDED, author_name
 from app.services import claim_reimbursement, payroll_exports, payroll_month, staff_advances
 from app.services.payouts import FORMATS
 from app.services.hr import ytd_totals
@@ -604,7 +605,8 @@ def download_payslip_pdf(ps_id: int, request: Request, db: Session = Depends(get
     client = require_payroll_editor(request, db)
     if not payslip_sheet.form_pdf.PDF_AVAILABLE:
         raise HTTPException(503, "The PDF library is not installed on this server; the Excel file is still available.")
-    p = payslip_payload(db, client, _payslip_or_404(db, client, ps_id))
+    ps = _payslip_or_404(db, client, ps_id)
+    p = dict(payslip_payload(db, client, ps), raised_by=payslip_raised_line(db, ps))
     return _download(payslip_sheet.pdf_bytes(p), "application/pdf", p["number"], "pdf")
 
 
@@ -612,8 +614,15 @@ def download_payslip_pdf(ps_id: int, request: Request, db: Session = Depends(get
 def download_payslip_xlsx(ps_id: int, request: Request, db: Session = Depends(get_read_db)):
     """The payslip as an Excel workbook, with every column of the sheet."""
     client = require_payroll_editor(request, db)
-    p = payslip_payload(db, client, _payslip_or_404(db, client, ps_id))
+    ps = _payslip_or_404(db, client, ps_id)
+    p = dict(payslip_payload(db, client, ps), raised_by=payslip_raised_line(db, ps))
     return _download(payslip_sheet.workbook(p), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", p["number"], "xlsx")
+
+
+def payslip_raised_line(db, ps):
+    """Who made the payslip; '' where nobody is on record, and the slip then says the company's payroll."""
+    name = author_name(db, ps)
+    return "" if name == NOT_RECORDED else "Raised by: %s" % name
 
 
 def payslip_payload(db, client, ps, light=False, row=None):
@@ -939,7 +948,7 @@ Best regards,
     # sent is what the company's records say, and nobody can attach a document of their own making.
     if not payslip_sheet.form_pdf.PDF_AVAILABLE:
         raise HTTPException(503, "The PDF library is not installed on this server, so the payslip cannot be attached.")
-    pdf_b64 = base64.b64encode(payslip_sheet.pdf_bytes(payslip_payload(db, client, ps))).decode("ascii")
+    pdf_b64 = base64.b64encode(payslip_sheet.pdf_bytes(dict(payslip_payload(db, client, ps), raised_by=payslip_raised_line(db, ps)))).decode("ascii")
     safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in (ps.number or "payslip"))
     pdf_filename = "Payslip_%s.pdf" % safe
 

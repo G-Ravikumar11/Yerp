@@ -21,6 +21,7 @@ arithmetic is the app's; nothing here decides a figure.
 import copy
 import io
 
+from app.core.person import foot_sheets
 from app.core import identity
 import re
 from datetime import date, datetime
@@ -206,7 +207,7 @@ def read_registration_forms(book):
     return out
 
 
-def registration_workbook(form, company=None):
+def registration_workbook(form, company=None, raised_by=""):
     """The registration form as its own workbook, laid out as the office's."""
     book = openpyxl.Workbook()
     ws = book.active
@@ -273,6 +274,7 @@ def registration_workbook(form, company=None):
         c = ws.cell(row=r, column=col, value=text)
         c.font = bold
     identity.add_logo(ws, company, "C1", height=48)
+    foot_sheets(book, raised_by, (company or {}).get("name") or "")
     stream = io.BytesIO()
     book.save(stream)
     return stream.getvalue()
@@ -694,7 +696,7 @@ MONEY = "#,##0.00"
 QTY = "#,##0.000"
 
 
-def ra_bill_workbook(cert, company=None):
+def ra_bill_workbook(cert, company=None, raised_by=""):
     """The bill as the three sheets it was always sent as: Top Sheet, AB-1, MB-1."""
     book = openpyxl.Workbook()
     st = _styles()
@@ -704,6 +706,7 @@ def ra_bill_workbook(cert, company=None):
     # The company's mark beside each sheet's head, outside the ruled table.
     for ws, column in zip(book.worksheets, ("I", "N", "L")):
         identity.add_logo(ws, company, "%s1" % column, height=48)
+    foot_sheets(book, raised_by, (company or {}).get("name") or "")
     stream = io.BytesIO()
     book.save(stream)
     return stream.getvalue()

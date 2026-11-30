@@ -7,6 +7,7 @@ allowance heads, professional tax) is left empty rather than filled in, for the 
 import io
 from datetime import datetime
 
+from app.core.person import foot_sheets
 from app.core.currency import amount_in_words
 from app.documents import form_pdf
 
@@ -114,6 +115,10 @@ def _cell(value):
     return "" if value is None else _figure(value) if isinstance(value, (int, float)) else str(value)
 
 
+def raised_line_of(p):
+    return p.get("raised_by") or "Raised by: %s" % (((p.get("company") or {}).get("name") or "").strip() + " payroll").strip()
+
+
 def pdf_spec(p):
     """The payslip described for the form engine: a six-column ruled sheet, the way the office's own is."""
     lay = layout(p)
@@ -150,7 +155,7 @@ def pdf_spec(p):
     if lay["notes"]:
         blocks.append({"type": "text", "text": lay["notes"]})
     blocks.append({"type": "text", "style": "small", "text": lay["note"]})
-    return {"title": "Payslip %s" % (p.get("number") or ""), "blocks": blocks,
+    return {"title": "Payslip %s" % (p.get("number") or ""), "blocks": blocks, "raised_by": raised_line_of(p),
             "footer": " ".join(x for x in [company.get("name"), company.get("phone")] if x)}
 
 
@@ -254,6 +259,7 @@ def workbook(p):
     sheet.page_setup.fitToWidth = 1
     sheet.sheet_properties.pageSetUpPr = openpyxl.worksheet.properties.PageSetupProperties(fitToPage=True)
     out = io.BytesIO()
+    foot_sheets(book, raised_line_of(p))
     book.save(out)
     return out.getvalue()
 
@@ -427,5 +433,6 @@ def register_workbook(payloads, company="", span=""):
             for cell in row:
                 cell.number_format = '#,##0.00;[Red]-#,##0.00;"-"'
     out = io.BytesIO()
+    foot_sheets(book)
     book.save(out)
     return out.getvalue()
