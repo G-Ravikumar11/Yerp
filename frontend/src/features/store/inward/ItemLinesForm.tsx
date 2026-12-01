@@ -57,7 +57,7 @@ export default function ItemLinesForm({ kind, doc }: { kind: 'client-supply' | '
         <div className="grid gap-3">
           {rows.map((r) => (
             <div key={r.key} className="grid gap-3 rounded-lg border border-border p-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_9rem_auto]">
-              <ItemPicker value={r.item} onChange={(item) => upd(r.key, { item, qty: { qty: '', uom: item?.base_uom ?? '' } })} />
+              <ItemPicker storeId={f.store_id} value={r.item} onChange={(item) => upd(r.key, { item, qty: { qty: '', uom: item?.base_uom ?? '' } })} />
               <UomQtyInput itemId={r.item?.id ?? null} value={r.qty} onChange={(qty) => upd(r.key, { qty })} />
               <Input aria-label="Rate per unit" inputMode="decimal" className="text-right" placeholder={`Rate / ${r.qty.uom || 'unit'}`} value={r.rate} onChange={(e) => upd(r.key, { rate: e.target.value })} />
               <Button type="button" variant="ghost" size="sm" aria-label="Remove line" disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}><Trash2 /></Button>

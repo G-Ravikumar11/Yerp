@@ -2,7 +2,7 @@ import { createElement, lazy, useState, type ComponentType } from 'react'
 
 /**
  * Every screen inside the app shell and the address it lives at. Each loads on its own, so opening
- * the Item Master does not download the work order builder. The sidebar's menu is in lib/nav.ts;
+ * the store does not download the work order builder. The sidebar's menu is in lib/nav.ts;
  * a menu item needs its screen listed here too.
  */
 export interface Screen {
@@ -40,6 +40,11 @@ export const REDIRECTS: { from: string; to: string }[] = [
   // The old store (/store/old/*) is removed: nothing answers or redirects there, so its addresses get the 404 page.
   // The Store Desk is the Store page now, the one entry in the menu.
   { from: '/store/desk', to: '/store' },
+  // One list per store: the item master, the item sheet and the stock register are all Items & Stock.
+  { from: '/store/item-sheet', to: '/store/items' },
+  { from: '/store/items/duplicates', to: '/store/items' },
+  { from: '/store/stock-register', to: '/store/items' },
+  { from: '/store/hub/masters/items', to: '/store/items' },
 ]
 
 export const SCREENS: Screen[] = [
@@ -50,10 +55,8 @@ export const SCREENS: Screen[] = [
   { path: '/projects/boq', Component: page(() => import('@/features/boq/BoqListPage')) },
   { path: '/projects/boq/rates', Component: page(() => import('@/features/boq/SiteRatesPage')) },
   { path: '/projects/boq/:id', Component: page(() => import('@/features/boq/BoqPage')) },
-  { path: '/store/items', Component: page(() => import('@/features/items/ItemMasterPage')) },
-  { path: '/store/item-sheet', Component: page(() => import('@/features/itemsheet/ItemSheetPage')) },
+  { path: '/store/items', Component: page(() => import('@/features/store/items/ItemsPage')) },
   { path: '/store/rate-contracts', Component: page(() => import('@/features/items/RateContractsPage')) },
-  { path: '/store/items/duplicates', Component: page(() => import('@/features/items/DuplicatesPage')) },
   { path: '/subcontractors/work-orders', Component: page(() => import('@/features/orders/OrdersPage')) },
   { path: '/subcontractors/measurement-book', Component: page(() => import('@/features/measurement/MeasurementBookPage')) },
   { path: '/settings', Component: page(() => import('@/features/settings/SettingsPage')) },
@@ -115,7 +118,6 @@ export const SCREENS: Screen[] = [
   { path: '/store/hub', Component: page(() => import('@/features/store/StorePage')) },
   { path: '/store', Component: page(() => import('@/features/store/registers/StoreDeskPage')) },
   { path: '/store/more', Component: page(() => import('@/features/store/registers/StoreMorePage')) },
-  { path: '/store/stock-register', Component: page(() => import('@/features/store/registers/StockRegisterPage')) },
   { path: '/store/issue/*', Component: page(() => import('@/features/store/registers/IssueSection')) },
   { path: '/store/receive/*', Component: page(() => import('@/features/store/registers/ReceiveSection')) },
   { path: '/store/low-stock', Component: page(() => import('@/features/store/registers/LowStockPage')) },

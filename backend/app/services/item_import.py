@@ -331,7 +331,7 @@ def _piece_weight_refusal(item, v):
     """A sheet that moves a steel item to Numbers cannot say what one piece weighs: refused for that row, with why, rather than leaving steel that cannot be weighed."""
     from app.services import steel_allowance as steel
     if v.get("units_of_measure") and steel.is_steel(item) and steel.is_piece_unit(v["units_of_measure"]) and steel.piece_weight(item) is None:
-        return "'%s' is steel and would be counted in Numbers, which needs its weight per piece: set Weight Per Piece (kg) in the item master first." % item.item_name
+        return "'%s' is steel and would be counted in Numbers, which needs its weight per piece: set the weight of one piece in Store > Items & Stock first." % item.item_name
     return ""
 
 

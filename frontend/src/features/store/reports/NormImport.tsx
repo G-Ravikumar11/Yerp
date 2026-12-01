@@ -55,7 +55,7 @@ export function NormImportDialog({ projectId, projectLabel, onClose }: { project
 
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} size="xl" title="Import material norms from Excel"
-      description={`Into ${projectLabel}. Each row is matched with this project's BOQ and the item master, and shown to you before anything is saved.`}
+      description={`Into ${projectLabel}. Each row is matched with this project's BOQ and the store items, and shown to you before anything is saved.`}
       footer={result ? <Button onClick={onClose}>Done</Button> : (
         <div className="flex w-full flex-wrap items-center justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>

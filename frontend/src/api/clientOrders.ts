@@ -83,7 +83,7 @@ export const jobOptionsQuery = (staff: boolean) => ({
 })
 export const useJobOptions = (staff: boolean) => useQuery(jobOptionsQuery(staff))
 
-/* --- Building an order from codes already in the item master ------------------ */
+/* --- Building an order from codes the company already has ------------------ */
 
 export interface BuildLine {
   code: string

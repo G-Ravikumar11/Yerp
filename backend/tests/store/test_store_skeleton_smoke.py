@@ -153,7 +153,7 @@ def test_every_store_route_answers(account, db):
         assert res.status_code == 200, (slice_, res.text)
         assert res.json() == {"slice": slice_, "items": []}
     assert tenant.get("/api/store/lookup/stores").json() == {"stores": []}
-    assert tenant.get("/api/store/lookup/items").json() == {"items": []}
+    assert tenant.get("/api/store/lookup/items").json() == {"items": [], "can_add": False}
     assert "GRN_IN" in tenant.get("/api/store/lookup/meta").json()["movement_types"]
 
 

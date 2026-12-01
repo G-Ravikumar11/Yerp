@@ -354,7 +354,7 @@ def bulk_update(db, client_id, items, body, who):
         # Steel moved to Numbers needs its weight per piece, which a change of many cannot give: say which ones, change none.
         need = [i for i in items if steel.is_steel(i) and steel.is_piece_unit(out["units_of_measure"]) and steel.piece_weight(i) is None]
         if need:
-            raise HTTPException(400, "%s %s steel counted in Numbers, so %s need a weight per piece: change %s one at a time in the item master and fill Weight Per Piece (kg) in."
+            raise HTTPException(400, "%s %s steel counted in Numbers, so %s need a weight per piece: change %s one at a time in Store > Items & Stock and fill Weight Per Piece (kg) in."
                                 % (", ".join("'%s' (item %d)" % (i.item_name, i.id) for i in need[:5]) + (" and %d more" % (len(need) - 5) if len(need) > 5 else ""),
                                    "is" if len(need) == 1 else "are", "it needs" if len(need) == 1 else "they", "it" if len(need) == 1 else "them"))
     for item in items:

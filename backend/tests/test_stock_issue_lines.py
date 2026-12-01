@@ -39,7 +39,7 @@ def test_a_note_that_would_open_empty_is_refused(tenant):
     stocked(tenant)
     res = tenant.post("/api/stock-issues", json={"lines": [{"item_code": "NOPE", "qty": 5}]})
     assert res.status_code == 400
-    assert "not in the item master" in res.json()["detail"]
+    assert "not one of the company's items" in res.json()["detail"]
 
 
 def test_a_line_with_no_quantity_is_named(tenant):

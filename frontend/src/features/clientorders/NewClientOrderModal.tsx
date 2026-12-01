@@ -19,7 +19,7 @@ const amount = (r: Row) => (r.qty && r.rate ? roundTo(r.qty * r.rate) : null)
 
 export function NewClientOrderModal({ open, onOpenChange, staff, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; staff: boolean; onCreated: (o: ClientOrder) => void }) {
   return (
-    <Modal open={open} onOpenChange={onOpenChange} size="xl" title="New client work order" description="Pick what is being sold from the item master, then its quantity and the rate the client agreed.">
+    <Modal open={open} onOpenChange={onOpenChange} size="xl" title="New client work order" description="Pick what is being sold from the BOQ items, then its quantity and the rate the client agreed.">
       {open && <Builder staff={staff} onClose={() => onOpenChange(false)} onCreated={onCreated} />}
     </Modal>
   )
@@ -39,7 +39,7 @@ function Builder({ staff, onClose, onCreated }: { staff: boolean; onClose: () =>
       {
         id: 'code',
         header: 'Item',
-        hint: 'From the item master',
+        hint: 'From the BOQ items',
         type: 'select',
         width: 280,
         pin: true,
@@ -83,9 +83,9 @@ function Builder({ staff, onClose, onCreated }: { staff: boolean; onClose: () =>
 
       {!master.isPending && fg.length === 0 ? (
         <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm">
-          Nothing to sell yet. Name what this order delivers first, with finished-goods codes in the{' '}
-          <Link to="/store/items" className="text-primary underline underline-offset-2">
-            Item Master
+          Nothing to sell yet. What an order delivers comes from a project&rsquo;s{' '}
+          <Link to="/projects/boq" className="text-primary underline underline-offset-2">
+            BOQ
           </Link>
           .
         </p>

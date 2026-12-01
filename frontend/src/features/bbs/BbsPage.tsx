@@ -19,7 +19,7 @@ interface Group { block: string; floor: string; element: string; bars: number; t
 interface Data { entries: Entry[]; elements: string[]; grades: string[]; shapes: Shape[]; summary: { entries: number; total_length_m: number; total_weight_kg: number; by_diameter: { diameter_mm: number; bars: number; total_length_m: number; total_weight_kg: number }[]; by_group: Group[] } }
 interface Figures { cutting_length_mm: number; total_length_m: number; unit_weight_kg_m: number; total_weight_kg: number }
 interface SteelRow { diameter_mm: number; bbs_kg: number; allowed_kg: number; issued_kg: number; wastage_kg: number; wastage_pct: number | null; status: 'OK' | 'OVER' | 'NOT_IN_BBS' }
-/** One steel item issued to the project, and how its weight was worked out: kg and MT as they are (MT x 1000), Numbers x the weight per piece in the item master. */
+/** One steel item issued to the project, and how its weight was worked out: kg and MT as they are (MT x 1000), Numbers x the weight per piece in Items & Stock. */
 interface SteelItem {
   item_id: number; item_code: string; item_name: string; diameter_mm: number; unit: string; quantity: number; weight_per_piece_kg: number | null; total_kg: number | null
   status: 'WEIGHED' | 'MISSING_WEIGHT_PER_PIECE' | 'UNSUPPORTED_UNIT' | 'WEIGHT_CALCULATION_ERROR'; reason: string
@@ -49,7 +49,7 @@ export default function BbsPage() {
   const q = useQuery({ queryKey: [...KEY, qs], queryFn: () => get<Data>(`/api/bbs?${qs}`) })
   const approve = useAction((ids: number[]) => post<{ message: string }>('/api/bbs/approve', { ids }), { invalidate: [KEY], success: (r) => r.message })
   const d = q.data
-  // Steel issued that cannot be weighed: approving the schedule waits until the item master is corrected (the server refuses it as well).
+  // Steel issued that cannot be weighed: approving the schedule waits until the item is corrected (the server refuses it as well).
   const blocked = !!useSteel(job).data?.blocked
   const drafts = (d?.entries ?? []).filter((e) => e.status !== 'Approved').map((e) => e.id)
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }))
@@ -206,7 +206,7 @@ const WEIGHT_STATUS: Record<SteelItem['status'], { label: string; tone: 'success
 /** The project's steel against its approved schedule: what it may draw with the allowance, what the store has issued, and the
  * wastage, diameter by diameter. Past the allowance, a store issue waits for the Master or an engineer who signs off the BBS.
  * Every steel item issued is shown with how its weight was worked out; one that cannot be weighed is never left out quietly: the check is
- * marked blocked and says which item, in which unit, needs what in the item master. */
+ * marked blocked and says which item, in which unit, needs what in Items & Stock. */
 function SteelCheck({ job }: { job: number }) {
   const { can } = useSession()
   const q = useSteel(job)
@@ -230,7 +230,7 @@ function SteelCheck({ job }: { job: number }) {
             {s.problems.map((p) => (
               <li key={`${p.item_id}-${p.unit}`}>
                 <span className="font-medium">{p.item_name}</span> <span className="text-xs">(item {p.item_id}, {p.item_code}, unit {p.unit || 'none'}, {fix(p.quantity, 0)} issued)</span>: {p.reason}{' '}
-                {can('items.manage') && <Link className="font-medium underline underline-offset-2" to={`/store/items?item=${p.item_id}`}>Open in the item master</Link>}
+                {can('items.manage') && <Link className="font-medium underline underline-offset-2" to={`/store/items?item=${p.item_id}`}>Open it in Items & Stock</Link>}
               </li>
             ))}
           </ul>

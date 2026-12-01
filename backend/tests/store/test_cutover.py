@@ -158,7 +158,7 @@ def test_cutover_refuses_what_the_hub_cannot_hold(account):
     # Counted into the old store under a code the Item Master does not have.
     ok(t.post("/api/stock/adjustments", json={"item_code": "NOT-A-CODE-" + tag, "counted": 5, "remarks": "found"}))
     preview = ok(t.get("/api/stock/cutover"))
-    assert any("Not in the Item Master" in p for p in preview["problems"])
+    assert any("Not in the store items" in p for p in preview["problems"])
     res = t.post("/api/stock/cutover", json={"cutover_date": TODAY, "stores": {"Main store": central["id"]}})
-    assert res.status_code == 409 and "Item Master" in res.json()["detail"]
+    assert res.status_code == 409 and "Items & Stock" in res.json()["detail"]
     assert ok(t.get("/api/stock/cutover", params={"brief": True}))["done"] is None

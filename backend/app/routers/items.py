@@ -500,7 +500,7 @@ async def erp_bom_analyse(request: Request, file: UploadFile = File(...),
             problems.append({"field": "rm_code", "message": "A material code is required", "fix": None})
         elif rm not in rm_master:
             problems.append({"field": "rm_code",
-                             "message": "Not in the item master. Add this raw material code first.",
+                             "message": "Not one of the company's items. Add this raw material in Store > Items & Stock first.",
                              "fix": None})
         if qty <= 0:
             problems.append({"field": "qty", "message": "Quantity must be more than zero", "fix": None})
@@ -682,7 +682,7 @@ def erp_items_xlsx(request: Request, kind: str = "", q: str = "",
           i.item_type or "", i.units_of_measure or "", i.hsn_code or "",
           i.item_tax_type or "", i.make or ""] for i in rows],
         "item_master.xlsx",
-        preamble=[["Item Master", "", "", "", "", "", "", "", client.company_name or ""],
+        preamble=[["Items", "", "", "", "", "", "", "", client.company_name or ""],
                   ["%d code(s)" % len(rows) +
                    (" - %s only" % kind.upper() if kind else "")],
                   []])

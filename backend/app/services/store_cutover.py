@@ -87,9 +87,9 @@ def preview(db, client_id):
             if a["on_hand"] < 0:
                 row["problem"] = "Shows %s %s: count it and correct it with an adjustment first." % (money(a["on_hand"]), row["uom"])
             elif item is None:
-                row["problem"] = "Not in the Item Master. Add item %s there first." % code
+                row["problem"] = "Not in the store items. Add item %s in Store > Items & Stock first." % code
             elif item.kind != "RM":
-                row["problem"] = "In the Item Master as %s, not as a stock material (RM)." % item.kind
+                row["problem"] = "Item kind %s, not a stock material (RM)." % item.kind
             else:
                 try:
                     convert_to_base(db, item.id, Decimal(str(row["on_hand"])), row["uom"] or base_uom_of(db, item))

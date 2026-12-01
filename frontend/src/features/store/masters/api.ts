@@ -51,7 +51,6 @@ export const mastersKeys = {
   stores: ['store', 'masters', 'stores'] as const,
   bins: (id: number) => ['store', 'masters', 'bins', id] as const,
   assignments: (id: number) => ['store', 'masters', 'assignments', id] as const,
-  items: (q: string, category: string, configured: string) => ['store', 'masters', 'items', q, category, configured] as const,
   employees: (q: string) => ['store', 'masters', 'employees', q] as const,
 }
 
@@ -66,11 +65,5 @@ export const useAssignments = (storeId: number) =>
   useQuery({ queryKey: mastersKeys.assignments(storeId), enabled: storeId > 0, queryFn: async () => (await storeGet<{ items: AssignRow[] }>('masters', `/stores/${storeId}/assignments`)).items })
 export const useEmployeeOptions = (q: string) =>
   useQuery({ queryKey: mastersKeys.employees(q), queryFn: async () => (await storeGet<{ items: EmployeeOption[] }>('masters', `/employees?q=${encodeURIComponent(q)}`)).items })
-export const useMasterItems = (q: string, category: string, configured: string) =>
-  useQuery({
-    queryKey: mastersKeys.items(q, category, configured),
-    queryFn: () => storeGet<{ total: number; items: ItemRow[] }>('masters', `/items?q=${encodeURIComponent(q)}&category=${category}&configured=${configured}&limit=200`),
-  })
-
 /** After a change to the masters, the pickers every other part of the Store module draws on are stale too. */
-export const mastersInvalidate = [['store', 'masters'], [...storeKeys.all, 'lookup']] as const
+export const mastersInvalidate = [['store', 'masters'], [...storeKeys.all, 'lookup'], [...storeKeys.all, 'items']] as const

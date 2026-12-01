@@ -38,7 +38,7 @@ export default function DocPage({ kindKey, base }: { kindKey?: OutwardKind; base
     ...(isIssue
       ? ([
           { id: 'qty', header: 'Issued', align: 'right', width: '9rem', cell: (l) => <div>{num(l.entry_qty)} {l.entry_uom}{l.entry_uom !== l.base_uom && <div className="text-xs text-muted-foreground">= {num(l.qty)} {l.base_uom}</div>}</div> },
-          { id: 'cost', header: 'Charged to', cell: (l) => l.boq_item || headLabel(l.cost_head) || '-' },
+          { id: 'cost', header: 'Charged to', cell: (l) => l.boq_item || headLabel(l.cost_head) || 'The project' },
           ...(doc.issue_type === 'SUBCONTRACTOR' ? ([{ id: 'rec', header: 'Recovery', align: 'right', width: '13rem', cell: (l) => (l.chargeable ? `${l.resolved_rate ? num(l.resolved_rate) : '-'}/${l.base_uom} ${l.recovery_basis === 'CONTRACT_RATE' ? 'contract' : 'avg cost'}${Number(l.handling_pct) ? ` + ${num(l.handling_pct)}%` : ''}` : 'Free of cost') }] as TableColumn<Line>[]) : []),
           { id: 'due', header: 'Back by', width: '8rem', hideBelow: 'md', cell: (l) => (l.returnable ? (l.expected_return_date ? dmy(l.expected_return_date) : <Badge>Returnable</Badge>) : '-') },
           ...(doc.status === 'POSTED' ? ([{ id: 'out', header: 'Still out', align: 'right', width: '8rem', cell: (l) => (l.outstanding === null ? '' : `${num(l.outstanding)} ${l.base_uom}`) }] as TableColumn<Line>[]) : []),

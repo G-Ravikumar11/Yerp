@@ -170,7 +170,7 @@ def validate_work_order_sheet(db, client_id, rows):
             fail("FG Code", "FG Code is required")
             continue
         if code not in master:
-            fail("FG Code", "Not in the item master. Upload this FG code first.")
+            fail("FG Code", "Not one of the company's items. Upload this FG code first.")
             continue
         if code in seen:
             fail("FG Code", f"Repeated on line {seen[code]}. Combine the quantities.")
@@ -224,7 +224,7 @@ def validate_bom_sheet(db, client_id, rows, wo):
             fail("FG Code", f"Not on {wo.number}. Only sold lines can be budgeted.")
             continue
         if rm not in rm_master:
-            fail("RM Code", "Not in the item master. Upload this RM code first.")
+            fail("RM Code", "Not one of the company's items. Add this material in Store > Items & Stock first.")
             continue
 
         qty, rate = money(row.get("qty") or 0), unit_rate(row.get("rate") or 0)

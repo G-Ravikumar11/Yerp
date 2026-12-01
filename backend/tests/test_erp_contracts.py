@@ -205,7 +205,7 @@ def test_an_unknown_rm_code_is_refused(tenant):
                     files={"file": ("b.csv", sheet(BOM_HEADER,
                            "CFG001,ZZNOPE,GHOST,10,Meters,5"), "text/csv")},
                     data={"work_order_id": wo["id"]}).json()
-    assert "Upload this RM code first" in r["errors"][0]["message"]
+    assert "Add this material in Store > Items & Stock first" in r["errors"][0]["message"]
 
 
 # --- Approval and job costing ----------------------------------------------

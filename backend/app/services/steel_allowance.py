@@ -40,7 +40,7 @@ APPROVE_RIGHT = "site.signoff"          # who signs off a bar bending schedule
 WEIGHED, MISSING_WEIGHT, UNSUPPORTED_UNIT, CALC_ERROR = "WEIGHED", "MISSING_WEIGHT_PER_PIECE", "UNSUPPORTED_UNIT", "WEIGHT_CALCULATION_ERROR"
 STATUS_LABEL = {WEIGHED: "Weighed", MISSING_WEIGHT: "Missing weight per piece", UNSUPPORTED_UNIT: "Unsupported unit", CALC_ERROR: "Weight calculation error"}
 MAX_PIECE_KG = Decimal("100000")        # one piece of steel above this is a slip of the pen, not a bar
-MISSING_TEXT = "Weight per piece is missing for this steel item. Update the item master to continue BBS weight validation."
+MISSING_TEXT = "Weight per piece is missing for this steel item. Set it in Store > Items & Stock to continue BBS weight validation."
 
 
 def allowance_pct(db, client_id) -> float:
@@ -122,9 +122,9 @@ def weigh(item, qty, uom):
         w = piece_weight(item)
         if w is None:
             raw = getattr(item, "weight_per_piece_kg", None)
-            return None, MISSING_WEIGHT, MISSING_TEXT if raw is None else "Weight per piece (%s kg) is not above zero. Update the item master to continue BBS weight validation." % raw
+            return None, MISSING_WEIGHT, MISSING_TEXT if raw is None else "Weight per piece (%s kg) is not above zero. Set it in Store > Items & Stock to continue BBS weight validation." % raw
         return q * w, WEIGHED, ""
-    return None, UNSUPPORTED_UNIT, "The unit %s cannot be turned into kilograms: use kg or MT, or Numbers with a weight per piece set in the item master." % (unit or "(none)")
+    return None, UNSUPPORTED_UNIT, "The unit %s cannot be turned into kilograms: use kg or MT, or Numbers with a weight per piece set in Store > Items & Stock." % (unit or "(none)")
 
 
 def kg_of(item, qty, uom):

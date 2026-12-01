@@ -179,7 +179,7 @@ def _check_sheet_rows(db, client_id, kind, rows):
         if kind == "po_lines":
             code = (r.get("item_code") or "").upper()
             if code and code not in master:
-                p.append("%s is not in the item master - it will go on as a line without a code" % code)
+                p.append("%s is not one of the company's items - it will go on as a line without a code" % code)
             if not (r.get("description") or code):
                 p.append("what is being bought?")
             if (r.get("qty") or 0) <= 0:

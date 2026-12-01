@@ -455,11 +455,6 @@ def test_a_colleague_takes_none_of_the_stores_master_decisions():
     master, mate = StoreActor(N(id=1), None, "M"), StoreActor(N(id=1), None, "C", colleague=True)
     assert master.master and not mate.master
     assert steel_allowance.may_approve(master) and not steel_allowance.may_approve(mate)
-    from app.routers.store_item_sheet import _master
-    from fastapi import HTTPException
-    _master(master)
-    with pytest.raises(HTTPException):
-        _master(mate)
 
 
 def test_a_deleted_contractors_route_goes_with_them(tenant, team):

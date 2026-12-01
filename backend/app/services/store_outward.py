@@ -236,8 +236,6 @@ def build_issue_lines(db, client_id, body, head, on_date, issue_id=None):
             raise HTTPException(400, "%s: the cost head must be one of: %s." % (label, ", ".join(c.value for c in CostHead)))
         if boq_id and head_name:
             raise HTTPException(400, "%s: charge it to a BOQ item or to a cost head, not both." % label)
-        if issue_type == SITE and not boq_id and not head_name:
-            raise HTTPException(400, "%s: say where the cost goes - a BOQ item or a cost head." % label)
         key = (item.id, boq_id, head_name, il_id)
         if key in seen:
             raise HTTPException(400, "%s: %s is on the issue twice for the same cost." % (label, item.item_name))

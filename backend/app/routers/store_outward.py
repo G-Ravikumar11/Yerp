@@ -34,6 +34,7 @@ from app.services import store_outward as svc
 from app.services.store_pages import page as store_page
 from app.services.store_batches import batches_on_hand
 from app.services.stock_ledger import assert_store_access
+from app.services.store_items import check_listed
 
 
 router = APIRouter(prefix="/api/store/outward", tags=["store-outward"])
@@ -588,8 +589,6 @@ def indent_dict(db, indent, detail=False):
                          "purpose": l.purpose or "", "reason": notes[l.id].reason or "" if l.id in notes else "", "substitute_for_line_id": notes[l.id].substitute_for_line_id if l.id in notes else None,
                          **_shortfall(l, done, spare, buying.get(l.id))}
                         for l in lines]
-        from app.services.item_sheet import indent_warnings
-        out["sheet_warnings"] = indent_warnings(db, indent, lines) if indent.status not in ("CANCELLED", "CLOSED") else []
         out["history"] = [{"action": h.action, "from": h.from_status, "to": h.to_status, "by": h.user_name, "at": h.at.isoformat(timespec="seconds") if h.at else "", "note": h.note or ""}
                           for h in db.query(DBStoreOutwardLog).filter(DBStoreOutwardLog.doc_type == INDENT, DBStoreOutwardLog.doc_id == indent.id).order_by(DBStoreOutwardLog.id).all()]
         out["issues"] = [{"id": i.id, "number": i.number, "status": i.status} for i in db.query(DBStoreIssue).filter(DBStoreIssue.indent_id == indent.id).order_by(DBStoreIssue.id).all()]
@@ -632,9 +631,7 @@ def _indent_values(db, actor, body):
         raise HTTPException(400, "The required-by date is before the indent date.")
     project, _wo = svc.check_indent_header(db, actor.client.id, body)
     lines = svc.build_indent_lines(db, actor.client.id, body.lines)
-    # A project with an approved Item sheet is asked for only what is on it.
-    from app.services.item_sheet import check_indent
-    check_indent(db, actor.client.id, project.id, [l["item"] for l in lines])
+    check_listed(db, store, [l["item"] for l in lines])          # a store is asked only for what is on its item list
     return store, on, needed, lines
 
 
@@ -745,9 +742,6 @@ def print_indent(indent_id: int, request: Request, db: Session = Depends(get_rea
 def submit_indent(indent_id: int, request: Request, db: Session = Depends(get_db)):
     actor = store_actor(request, db, "store.outward.create")
     indent = _indent_or_404(db, actor, indent_id)
-    # A draft written before the project's Item sheet was approved is held to it now.
-    from app.services.item_sheet import check_indent
-    check_indent(db, actor.client.id, indent.project_id, list(_items(db, [l.item_id for l in svc.indent_lines(db, indent)]).values()))
     svc.indent_submit(db, actor, indent)
     log_audit(db, actor.client.id, "store_indent_submitted", "store_doc", indent.id, indent.number, "", request=request, **_who(actor))
     db.commit()

@@ -31,13 +31,13 @@ export const storeKeys = {
   slice: (slice: StoreSlice) => ['store', slice] as const,
   meta: ['store', 'lookup', 'meta'] as const,
   stores: (projectId = 0) => ['store', 'lookup', 'stores', projectId] as const,
-  items: (q: string) => ['store', 'lookup', 'items', q] as const,
+  items: (q: string, storeId = 0) => ['store', 'lookup', 'items', q, storeId] as const,
   uoms: (itemId: number | null) => ['store', 'lookup', 'uoms', itemId] as const,
 }
 
 export interface StoreOption { id: number; code: string; name: string; type: StoreType; project_id: number | null }
 export interface UomOption { code: string; to_base_factor: number }
-export interface StoreItemOption { id: number; code: string; name: string; base_uom: string; uoms: UomOption[]; category: string | null; batch_tracked?: boolean }
+export interface StoreItemOption { id: number; code: string; name: string; base_uom: string; uoms: UomOption[]; category: string | null; batch_tracked?: boolean; stock?: string }
 export interface StoreMeta {
   movement_types: MovementType[]; doc_statuses: DocStatus[]; cost_heads: CostHead[]; store_types: StoreType[]
   item_categories: string[]; slices: StoreSlice[]; actions: StoreAction[]
@@ -54,11 +54,12 @@ export const useStoreOptions = (projectId = 0) =>
     queryKey: storeKeys.stores(projectId),
     queryFn: async () => (await get<{ stores: StoreOption[] }>(`/api/store/lookup/stores${projectId ? `?project_id=${projectId}` : ''}`)).stores ?? [],
   })
-export const useItemSearch = (q: string) =>
+/** Items by code or name. With a store, those on its item list, what it has of each, and whether this person may add to it. */
+export const useItemSearch = (q: string, storeId = 0) =>
   useQuery({
-    queryKey: storeKeys.items(q),
+    queryKey: storeKeys.items(q, storeId),
     placeholderData: keepPreviousData,
-    queryFn: async () => (await get<{ items: StoreItemOption[] }>(`/api/store/lookup/items?q=${encodeURIComponent(q)}`)).items ?? [],
+    queryFn: () => get<{ items: StoreItemOption[]; can_add?: boolean }>(`/api/store/lookup/items?q=${encodeURIComponent(q)}${storeId ? `&store_id=${storeId}` : ''}`),
   })
 export const useItemUoms = (itemId: number | null) =>
   useQuery({

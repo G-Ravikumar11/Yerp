@@ -380,7 +380,7 @@ PERMISSION_ROLES = [
     {
         "code": "stores", "label": "Stores", "rank": 2,
         "description": "Receives material against orders, issues it to site, "
-                       "transfers and adjusts stock, keeps the item master and the "
+                       "transfers and adjusts stock, keeps the item list and the "
                        "plant register.",
         "permissions": ["self.service", "bills.submit", "stores.receive",
                         "stores.manage", "items.manage",

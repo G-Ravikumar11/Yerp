@@ -1,4 +1,7 @@
-"""Material norms: what one unit of a BOQ work item uses up of each store material (1 cum of PCC M15: 4.4 bags of cement,
+"""REMOVED 1 Dec 2026 with the Item Master and the Item sheet: no screen or route reads or writes these tables now; they are
+declared so a database that has them keeps what was in them.
+
+Material norms: what one unit of a BOQ work item uses up of each store material (1 cum of PCC M15: 4.4 bags of cement,
 0.47 cum of sand ...), with the wastage allowed on top. Kept on the work item in the Item Master, so they serve every
 project; the Item sheet fills a BOQ line's materials from them. And, on the Item sheet, which work item a BOQ line is
 when its BOQ does not say. New tables, made by create_all at start-up."""

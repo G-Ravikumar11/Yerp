@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
 const item = (over: object) => ({ item_id: 1, item_code: 'ST-1', item_name: 'TMT 12 mm (loose)', diameter_mm: 12, unit: 'kg', quantity: 1000, weight_per_piece_kg: null, total_kg: 1000, status: 'WEIGHED', reason: '', ...over })
-const bad = item({ item_id: 9, item_code: 'ST-9', item_name: 'TMT 12 mm (old bars)', unit: 'nos', quantity: 50, total_kg: null, status: 'MISSING_WEIGHT_PER_PIECE', reason: 'Weight per piece is missing for this steel item. Update the item master to continue BBS weight validation.' })
+const bad = item({ item_id: 9, item_code: 'ST-9', item_name: 'TMT 12 mm (old bars)', unit: 'nos', quantity: 50, total_kg: null, status: 'MISSING_WEIGHT_PER_PIECE', reason: 'Weight per piece is missing for this steel item. Set it in Store > Items & Stock to continue BBS weight validation.' })
 const steel = {
   allowance_pct: 2, checked: true, blocked: true, unweighed: ['TMT 12 mm (old bars)'], problems: [bad],
   rows: [{ diameter_mm: 12, bbs_kg: 1066.7, allowed_kg: 1088, issued_kg: 2067, wastage_kg: 1000.3, wastage_pct: 93.8, status: 'OVER' }],
@@ -29,8 +29,8 @@ describe('BBS steel weights', () => {
     const alert = (await screen.findAllByRole('alert'))[0]
     expect(alert.textContent).toMatch(/Steel weight validation is blocked: 1 steel item/)
     expect(within(alert).getByText(/item 9, ST-9, unit nos/)).toBeTruthy()
-    expect(alert.textContent).toContain('Weight per piece is missing for this steel item. Update the item master to continue BBS weight validation.')
-    expect(within(alert).getByRole('link', { name: 'Open in the item master' }).getAttribute('href')).toBe('/store/items?item=9')
+    expect(alert.textContent).toContain('Weight per piece is missing for this steel item. Set it in Store > Items & Stock to continue BBS weight validation.')
+    expect(within(alert).getByRole('link', { name: 'Open it in Items & Stock' }).getAttribute('href')).toBe('/store/items?item=9')
     const table = screen.getByRole('table', { name: 'Steel items issued' })
     const bars = within(table).getByText('TMT 12 mm (bars)').closest('tr')!
     expect(within(bars).getByText('10.67 kg/piece')).toBeTruthy()

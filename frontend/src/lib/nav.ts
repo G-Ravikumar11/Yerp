@@ -22,18 +22,20 @@ const STORE_ANY = ['masters', 'enquiry', 'inward', 'outward', 'control', 'report
 /** The day's store work (receive, issue, stock, low stock), at the top of the Store page. */
 export const STORE_DESK_PERM = 'store.enquiry.view|store.inward.view|store.outward.view'
 
+/** Who opens the store's one list of items and what it has of each. */
+const ITEMS_PERM = STORE_DESK_PERM + '|store.masters.view|store.control.view|store.admin|items.manage'
+
 /** What the Store page offers below the day's work, each shown only to somebody with its right. One menu entry, Store,
  * opens them all: `block` is the heading it sits under there. */
 export type StoreSection = { label: string; path: string; perm: string; hint: string; block: 'purchase' | 'more' }
 export const STORE_SECTIONS: StoreSection[] = [
   { label: 'Enquiries & Comparison', path: '/store/enquiries', perm: 'purchase.manage', block: 'purchase', hint: 'Ask suppliers for quotes and compare them' },
   { label: 'Purchase Orders', path: '/store/purchase-orders', perm: 'purchase.manage|bills.view_all', block: 'purchase', hint: 'Orders to suppliers and what has arrived' },
-  { label: 'Item Sheet', path: '/store/item-sheet', perm: 'store.outward.view|store.inward.view|store.admin', block: 'purchase', hint: "Materials for every BOQ line; order, receive and issue them" },
+  { label: 'Items & Stock', path: '/store/items', perm: ITEMS_PERM, block: 'purchase', hint: "The store's one list: received, issued and in stock" },
   { label: 'Rate Contracts', path: '/store/rate-contracts', perm: 'purchase.manage', block: 'purchase', hint: 'Rates agreed with suppliers for the year' },
   { label: 'Invoice Tracker', path: '/store/invoice-tracker', perm: 'stores.receive|stores.manage|purchase.manage|bills.view_all', block: 'purchase', hint: "Suppliers' bills checked against what came" },
   // Every receipt, issue, transfer and count is in the Store Hub. The old store's screens are removed.
   { label: 'Full store (Hub)', path: '/store/hub', perm: STORE_ANY, block: 'more', hint: 'Transfers, counts, quality, returns, gate passes, reports' },
-  { label: 'Item Master', path: '/store/items', perm: 'items.manage', block: 'more', hint: 'Every material with its unit, code and rate' },
   { label: 'E-way Bills', path: '/store/eway', perm: 'accounts.manage|stores.manage|stores.receive|bills.view_all|store.inward.view|store.outward.view', block: 'more', hint: 'Goods on the road and their validity' },
 ]
 const STORE_OPENS = [STORE_DESK_PERM, ...STORE_SECTIONS.map((s) => s.perm)].join('|')
@@ -44,14 +46,12 @@ const STORE_OPENS = [STORE_DESK_PERM, ...STORE_SECTIONS.map((s) => s.perm)].join
  */
 export type StoreStep = { n: number; label: string; path: string; perm: string; say: string }
 export const STORE_STEPS: StoreStep[] = [
-  { n: 1, label: 'Items', path: '/store/items', perm: 'items.manage', say: 'Add every material you use: cement, sand, steel.' },
-  { n: 2, label: 'Item Sheet', path: '/store/item-sheet', perm: 'store.outward.view|store.inward.view|store.admin', say: 'List the materials each project needs.' },
-  { n: 3, label: 'Buy (Purchase Order)', path: '/store/purchase-orders', perm: 'purchase.manage|bills.view_all', say: 'Order material from the supplier.' },
-  { n: 4, label: 'Receive Material', path: '/store/receive', perm: 'store.inward.view|store.admin', say: 'Material came to the store? Enter it here.' },
-  { n: 5, label: 'Material Request', path: '/store/hub/outward/indent', perm: 'store.outward.view|store.admin', say: 'Site asks the store for material.' },
-  { n: 6, label: 'Issue Material', path: '/store/issue', perm: 'store.outward.view|store.admin', say: 'Give material to the site or contractor.' },
-  { n: 7, label: 'Return Material', path: '/store/hub/outward/returns', perm: 'store.outward.view|store.admin', say: 'Unused material came back to the store.' },
-  { n: 8, label: 'Stock', path: '/store/stock-register', perm: STORE_DESK_PERM + '|store.admin', say: 'See what is in the store now.' },
+  { n: 1, label: 'Items & Stock', path: '/store/items', perm: ITEMS_PERM, say: 'The store list: add material, see what came, went and is left.' },
+  { n: 2, label: 'Buy (Purchase Order)', path: '/store/purchase-orders', perm: 'purchase.manage|bills.view_all', say: 'Order material from the supplier.' },
+  { n: 3, label: 'Receive Material', path: '/store/receive', perm: 'store.inward.view|store.admin', say: 'Material came to the store? Enter it here.' },
+  { n: 4, label: 'Material Request', path: '/store/hub/outward/indent', perm: 'store.outward.view|store.admin', say: 'Site asks the store for material.' },
+  { n: 5, label: 'Issue Material', path: '/store/issue', perm: 'store.outward.view|store.admin', say: 'Give material to the site or contractor.' },
+  { n: 6, label: 'Return Material', path: '/store/hub/outward/returns', perm: 'store.outward.view|store.admin', say: 'Unused material came back to the store.' },
 ]
 /** The rest of the store, after the steps: less often, still one click from the menu. */
 export const STORE_MORE: { label: string; path: string; perm: string; say: string }[] = [
@@ -66,7 +66,7 @@ export const STORE_MORE: { label: string; path: string; perm: string; say: strin
   { label: 'Reports', path: '/store/hub/reports', perm: 'store.reports.view|store.admin', say: 'Stock, use and cost reports.' },
   { label: 'Supplier Bill Check', path: '/store/invoice-tracker', perm: 'stores.receive|stores.manage|purchase.manage|bills.view_all', say: "Check suppliers' bills against what came." },
   { label: 'E-way Bills', path: '/store/eway', perm: 'accounts.manage|stores.manage|stores.receive|bills.view_all|store.inward.view|store.outward.view', say: 'Goods on the road.' },
-  { label: 'Store Settings', path: '/store/hub/masters', perm: 'store.masters.view|store.admin', say: 'Stores, people in each store, item units.' },
+  { label: 'Store Settings', path: '/store/hub/masters', perm: 'store.masters.view|store.admin', say: 'Stores and the people in each store.' },
   { label: 'All Store Screens', path: '/store/hub', perm: STORE_ANY, say: 'Every store screen in one place.' },
 ]
 

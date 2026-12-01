@@ -238,7 +238,7 @@ export default function InvoiceTrackerPage() {
 
       {tab === 'stock' && (
         <div className="grid gap-6">
-          {!q.isPending && !t?.stock.length && <p className="rounded-xl border border-border p-8 text-center text-muted-foreground">No purchased materials in the item master yet.</p>}
+          {!q.isPending && !t?.stock.length && <p className="rounded-xl border border-border p-8 text-center text-muted-foreground">No purchased materials in the store items yet.</p>}
           {(t?.stock ?? []).map((g) => (
             <div key={g.category}>
               <h3 className="mb-2 text-base font-semibold">{g.category}</h3>

@@ -36,7 +36,7 @@ function BudgetForm({ id, onClose }: { id: number; onClose: () => void }) {
       <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm">
         There are no raw material codes to budget with.{' '}
         <Link to="/store/items" className="text-primary underline underline-offset-2">
-          Add some in the Item Master
+          Add some in Store &rsaquo; Items &amp; Stock
         </Link>{' '}
         first.
       </p>

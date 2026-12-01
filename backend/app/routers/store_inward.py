@@ -33,6 +33,7 @@ from app.models.store_inward import (
 from app.services import store_inward as svc
 from app.services.store_pages import page as store_page
 from app.services.store_batches import shelf_state
+from app.services.store_items import check_listed
 from app.services.stock_ledger import assert_store_access
 
 
@@ -414,6 +415,7 @@ def _grn_header(db, actor, body, grn=None):
         svc.check_gate_delivery(body, po)
         svc.gate_rates(db, actor.client.id, store.id, body.lines)
     lines = svc.build_grn_lines(db, actor.client.id, po, body.lines)
+    check_listed(db, store, [l["item"] for l in lines if l["po_line"] is None])       # an order's own material comes onto the list by being received
     svc.check_over_receipt(db, po, lines, exclude_grn=grn.id if grn else None)
     svc.open_date(db, actor.client.id, on)
     return store, on, po, supplier, project, challan_date, lines
@@ -524,7 +526,9 @@ def _supply_header(db, actor, body):
     if body.work_order_id and not db.query(models.DBWorkOrder.id).filter(models.DBWorkOrder.id == body.work_order_id, models.DBWorkOrder.client_id == actor.client.id,
                                                                          models.DBWorkOrder.job_id == body.project_id).first():
         raise HTTPException(400, "That work order is not one of this project's.")
-    return store, on, svc.build_supply_lines(db, actor.client.id, body.lines)
+    lines = svc.build_supply_lines(db, actor.client.id, body.lines)
+    check_listed(db, store, [l["item"] for l in lines])
+    return store, on, lines
 
 
 @router.post("/client-supply")

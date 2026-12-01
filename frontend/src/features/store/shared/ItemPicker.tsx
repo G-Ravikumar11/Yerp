@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Plus, Search, X } from 'lucide-react'
 import { Input } from '@/components/ui'
 import { scanCode, scanWhat, useItemSearch, useScanning, type StoreItemOption } from '@/api/store'
 import { ApiError } from '@/lib/api'
 import { toast } from '@/stores/toast'
 import { ScanButton } from './Scanner'
+
+// Loaded when somebody adds a material from here: most picking never does.
+const AddFromPicker = lazy(() => import('../items/AddFromPicker'))
 
 export interface ItemPickerProps {
   /** The chosen item, or null. Hold the whole option so the box can show its name without looking it up again. */
@@ -14,13 +17,13 @@ export interface ItemPickerProps {
   disabled?: boolean
   id?: string
   'aria-invalid'?: boolean
-  /** Offered at the foot of the list: add what was typed to the Item Master, where the person may (the Item sheet). */
-  onCreate?: (typed: string) => void
+  /** The store being worked in: only what is on its item list is offered, and somebody who may can add to it from here. */
+  storeId?: number | null
 }
 
 /** Type to find a stock item by code or name and pick it from the list - or scan its rack label or the maker's barcode with the
     camera. A handheld scanner types the code and presses Enter, which takes the item that has it. */
-export function ItemPicker({ value, onChange, placeholder = 'Search item code or name', disabled, id, onCreate, ...rest }: ItemPickerProps) {
+export function ItemPicker({ value, onChange, placeholder = 'Search item code or name', disabled, id, storeId, ...rest }: ItemPickerProps) {
   const [text, setText] = useState('')
   const [typed, setTyped] = useState('')
   const [open, setOpen] = useState(false)
@@ -36,7 +39,8 @@ export function ItemPicker({ value, onChange, placeholder = 'Search item code or
     document.addEventListener('mousedown', away)
     return () => document.removeEventListener('mousedown', away)
   }, [])
-  const q = useItemSearch(typed)
+  const q = useItemSearch(typed, storeId ?? 0)
+  const [adding, setAdding] = useState<string | null>(null)
   const scanning = useScanning()
   // A scanned code, or one typed and Entered: the item it belongs to, if any.
   const take = async (code: string, quiet = false) => {
@@ -99,8 +103,8 @@ export function ItemPicker({ value, onChange, placeholder = 'Search item code or
       </div>
       {scanning && !disabled && <ScanButton title="Scan the item" hint="The QR on its rack label, or the maker's barcode on the bag, can or box." onCode={(c) => void take(c)} />}
       {open && (
-        <ul role="listbox" className="absolute top-full z-30 mt-1 max-h-64 w-full overflow-auto rounded-md border border-input bg-popover py-1 text-sm shadow-md">
-          {(q.data ?? []).map((it) => (
+        <ul role="listbox" className="absolute top-full z-30 mt-1 max-h-64 w-full min-w-72 overflow-auto rounded-md border border-input bg-popover py-1 text-sm shadow-md">
+          {(q.data?.items ?? []).map((it) => (
             <li key={it.id} role="option" aria-selected={false}>
               <button
                 type="button"
@@ -114,29 +118,30 @@ export function ItemPicker({ value, onChange, placeholder = 'Search item code or
                 <span className="min-w-0 truncate">
                   <span className="font-mono text-xs text-muted-foreground">{it.code}</span> {it.name}
                 </span>
-                <span className="shrink-0 text-xs text-muted-foreground">{it.base_uom}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{it.stock === undefined ? it.base_uom : `${Number(it.stock).toLocaleString('en-IN')} ${it.base_uom} in stock`}</span>
               </button>
             </li>
           ))}
-          {!q.isFetching && !(q.data ?? []).length && <li className="px-3 py-2 text-muted-foreground">No item found</li>}
-          {onCreate && (
+          {!q.isFetching && !(q.data?.items ?? []).length && <li className="px-3 py-2 text-muted-foreground">{storeId ? "Not on this store's item list" : 'No item found'}</li>}
+          {q.data?.can_add && (
             <li role="option" aria-selected={false} className="border-t border-border">
               <button
                 type="button"
                 className="flex w-full items-center gap-2 px-3 py-2 text-left font-medium text-primary hover:bg-accent"
                 onClick={() => {
-                  onCreate(text.trim())
+                  setAdding(text.trim())
                   setOpen(false)
                   setText('')
                 }}
               >
                 <Plus className="size-4 shrink-0" />
-                {text.trim() ? `Add "${text.trim()}" to the Item Master` : 'Add a new material to the Item Master'}
+                {text.trim() ? `Add "${text.trim()}" to this store's list` : "Add a material to this store's list"}
               </button>
             </li>
           )}
         </ul>
       )}
+      {adding !== null && storeId ? <Suspense fallback={null}><AddFromPicker storeId={storeId} name={adding} onClose={() => setAdding(null)} onAdded={onChange} /></Suspense> : null}
     </div>
   )
 }

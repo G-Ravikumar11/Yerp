@@ -50,27 +50,27 @@ describe('the menu follows the portals a person holds', () => {
     expect(store(['store.view'])).toBe(false)                            // the portal, and nothing in it
   })
   it('keeps a store screen under Store in the path shown at the top', () => {
-    expect(trailFor('/store/purchase-orders').map((t) => t.label)).toEqual(['Home', 'Store', '3. Buy (Purchase Order)'])
+    expect(trailFor('/store/purchase-orders').map((t) => t.label)).toEqual(['Home', 'Store', '2. Buy (Purchase Order)'])
     expect(trailFor('/store/enquiries/4').map((t) => t.label)).toEqual(['Home', 'Store', 'Supplier Quotes', 'Details'])
-    expect(trailFor('/store/hub/outward/indent/7').map((t) => t.label)).toEqual(['Home', 'Store', '5. Material Request', 'Details'])
+    expect(trailFor('/store/hub/outward/indent/7').map((t) => t.label)).toEqual(['Home', 'Store', '4. Material Request', 'Details'])
     expect(trailFor('/store/hub/inward/grn').map((t) => t.label)).toEqual(['Home', 'Store', 'All Store Screens', 'Details'])
-    expect(trailFor('/store/receive').map((t) => t.label)).toEqual(['Home', 'Store', '4. Receive Material'])
+    expect(trailFor('/store/receive').map((t) => t.label)).toEqual(['Home', 'Store', '3. Receive Material'])
     expect(trailFor('/store').map((t) => t.label)).toEqual(['Home', 'Store', 'Store Home'])
   })
   it('lists the store work as numbered steps in the order it is done', () => {
     const store = visibleNav(() => true, false).find((e) => e.kind === 'group' && e.id === 'store')
     const labels = store && store.kind === 'group' ? store.items.map((i) => i.label) : []
-    expect(labels.slice(0, 9)).toEqual(['Store Home', '1. Items', '2. Item Sheet', '3. Buy (Purchase Order)', '4. Receive Material', '5. Material Request',
-      '6. Issue Material', '7. Return Material', '8. Stock'])
+    expect(labels.slice(0, 7)).toEqual(['Store Home', '1. Items & Stock', '2. Buy (Purchase Order)', '3. Receive Material', '4. Material Request',
+      '5. Issue Material', '6. Return Material'])
   })
   it('keeps the store menu short: the steps and More, the rest on the More page but still found by name', () => {
     const store = visibleNav(() => true, false).find((e) => e.kind === 'group' && e.id === 'store')
     const items = store && store.kind === 'group' ? store.items : []
-    expect(items.filter((i) => !i.hidden).map((i) => i.label)).toEqual(['Store Home', '1. Items', '2. Item Sheet', '3. Buy (Purchase Order)',
-      '4. Receive Material', '5. Material Request', '6. Issue Material', '7. Return Material', '8. Stock', 'More'])
+    expect(items.filter((i) => !i.hidden).map((i) => i.label)).toEqual(['Store Home', '1. Items & Stock', '2. Buy (Purchase Order)',
+      '3. Receive Material', '4. Material Request', '5. Issue Material', '6. Return Material', 'More'])
     expect(items.filter((i) => i.hidden).map((i) => i.label)).toContain('Low Stock')
     expect(itemFor(items, '/store/low-stock')?.hidden).toBe(true)
-    expect(itemFor(items, '/store/hub/outward/indent/7')?.label).toBe('5. Material Request')
+    expect(itemFor(items, '/store/hub/outward/indent/7')?.label).toBe('4. Material Request')
     expect(trailFor('/store/more').map((t) => t.label)).toEqual(['Home', 'Store', 'More'])
   })
   it('gives everybody the Feed, which holds the celebrations, whatever they hold and wherever they land', () => {

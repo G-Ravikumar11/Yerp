@@ -1,4 +1,7 @@
-"""Store - the project's Item sheet: under every line of the project's BOQ (grouped by its group code - RCC, PCC, Masonry
+"""REMOVED 1 Dec 2026: the store works from one item list per store now (models/store_items.py), not against the BOQ. No
+screen or route reads or writes these tables; they are declared so a database that has them keeps what was in them.
+
+Store - the project's Item sheet: under every line of the project's BOQ (grouped by its group code - RCC, PCC, Masonry
 ...), the store materials that line needs, each an item of the Item Master with its HSN and unit, and the quantity. Made
 in the app or uploaded from the Excel template; used only once the Master approves it. New tables, made by create_all at
 start-up."""

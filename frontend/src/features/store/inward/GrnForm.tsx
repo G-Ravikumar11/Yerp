@@ -151,7 +151,7 @@ export default function GrnForm({ doc, base = '/store/hub/inward/grn' }: { doc?:
                 </div>
               ) : <>
               <div>
-                {r.po_line_id || doc ? <><div className="text-sm font-medium">{r.label || r.item?.name}</div><div className="text-xs text-muted-foreground">{hintOf(r)}</div></> : <ItemPicker value={r.item} onChange={(item) => upd(r.key, { item, qty: { qty: '', uom: item?.base_uom ?? '' } })} />}
+                {r.po_line_id || doc ? <><div className="text-sm font-medium">{r.label || r.item?.name}</div><div className="text-xs text-muted-foreground">{hintOf(r)}</div></> : <ItemPicker storeId={f.store_id} value={r.item} onChange={(item) => upd(r.key, { item, qty: { qty: '', uom: item?.base_uom ?? '' } })} />}
               </div>
               <UomQtyInput itemId={r.item?.id ?? null} value={r.qty} onChange={(qty) => upd(r.key, { qty })} />
               <Input aria-label="Rate per unit" inputMode="decimal" placeholder={gate ? 'Rate (if known)' : `Rate / ${r.qty.uom || 'unit'}`} className="text-right" value={r.rate} onChange={(e) => upd(r.key, { rate: e.target.value })} />

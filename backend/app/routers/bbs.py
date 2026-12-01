@@ -323,7 +323,7 @@ def approve_entries(body: ApproveIn, request: Request, db: Session = Depends(get
     for job_id in dict.fromkeys(e.job_id for e in entries if e.status != "Approved"):
         bad = weight_problems(db, client.id, job_id)
         if bad:
-            raise HTTPException(409, "The schedule cannot be approved yet: steel issued to this project cannot be weighed. %s. Correct the item master, then approve."
+            raise HTTPException(409, "The schedule cannot be approved yet: steel issued to this project cannot be weighed. %s. Correct them in Store > Items & Stock, then approve."
                                 % "; ".join(problem_words(l) for l in bad[:4]))
     for e in entries:
         if e.status != "Approved":

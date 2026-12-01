@@ -254,7 +254,6 @@ def test_bad_issues_are_refused_in_words(account):
     c, p = w.item["cement"], w.item["plate"]
     bad = [
         ({"lines": []}, "at least one line"),
-        ({"lines": [{"item_id": c, "qty": "5", "uom": "bag"}]}, "where the cost goes"),
         ({"lines": [{"item_id": c, "qty": "5", "uom": "bag", "boq_item_id": w.boq[0], "cost_head": "SAFETY"}]}, "not both"),
         ({"lines": [{"item_id": c, "qty": "5", "uom": "bag", "cost_head": "LUNCH"}]}, "cost head must be"),
         ({"lines": [{"item_id": c, "qty": "5", "uom": "bag", "boq_item_id": w.other_boq}]}, "not one of this project"),

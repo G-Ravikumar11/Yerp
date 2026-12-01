@@ -69,7 +69,7 @@ function Form({ order, staff, onClose }: { order: PurchaseOrder | null; staff: b
       {
         id: 'item_code',
         header: 'Item',
-        hint: 'From the item master',
+        hint: 'From the store items',
         type: 'select',
         width: 230,
         pin: true,

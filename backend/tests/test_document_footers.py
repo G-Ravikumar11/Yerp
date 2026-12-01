@@ -292,9 +292,8 @@ def test_nothing_draws_a_pdf_outside_the_engines_that_put_the_line_in():
 
 
 def test_every_workbook_made_is_footed_unless_it_is_a_template_to_fill_in():
-    templates = {"services/item_norms.py", "services/item_sheet.py"}
     for p, t in _sources():
-        if "Workbook()" in t and p not in templates:
+        if "Workbook()" in t:
             assert "foot_sheets(" in t, p
 
 

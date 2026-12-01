@@ -46,7 +46,7 @@ export function BudgetLineModal({ job, row, overhead, contingency, onClose }: { 
   }
 
   const set = (n: number, patch: Partial<BudgetItem>) => setItems((all) => all.map((it, i) => (i === n ? { ...it, ...patch } : it)))
-  // A material picked from the item master brings its unit and the rate we last paid; both stay editable.
+  // A material picked from the store items brings its unit and the rate we last paid; both stay editable.
   const describe = (n: number, text: string) => {
     const hit = items[n].kind === 'MATERIAL' ? options.find((o) => `${o.name} (${o.code})` === text) : undefined
     if (hit) set(n, { description: hit.name, item_code: hit.code, uom: hit.uom, rate: hit.rate || items[n].rate })

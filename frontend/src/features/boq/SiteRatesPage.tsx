@@ -42,7 +42,7 @@ export default function SiteRatesPage() {
       <PageHeader
         eyebrow="Projects"
         title="Site item pricing"
-        description="Choose a client and site to see its BOQ items matched to the item master, and finalise the rate for each at that site. The item is shared between sites; the rate is this site's alone."
+        description="Choose a client and site to see its BOQ items matched to the company's work items, and finalise the rate for each at that site. The item is shared between sites; the rate is this site's alone."
       />
       <div className="mb-6 grid max-w-3xl gap-3 sm:grid-cols-2">
         <Select aria-label="Client" value={client} placeholder="All clients" options={clients.map((c) => ({ value: c, label: c }))}
@@ -253,7 +253,7 @@ function MapDialog({ siteId, row, onClose, invalidate }: { siteId: number; row: 
       </div>
       {mode === 'pick' ? (
         <div className="grid gap-3">
-          <Input aria-label="Search the item master" placeholder="Item code or name" value={text} onChange={(e) => setText(e.target.value)} autoFocus leading={<Search />} />
+          <Input aria-label="Search the work items" placeholder="Item code or name" value={text} onChange={(e) => setText(e.target.value)} autoFocus leading={<Search />} />
           <ul className="max-h-60 divide-y overflow-y-auto rounded-md border">
             {(found.data ?? []).map((i) => (
               <li key={i.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">

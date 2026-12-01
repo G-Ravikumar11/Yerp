@@ -6,9 +6,9 @@ import { Badge, Button, Field, Input, Select, Textarea } from '@/components/ui'
 import { useProjects, projectLabel } from '@/api/projects'
 import { useSession } from '@/lib/session'
 import { useAction } from '@/lib/mutate'
-import { storePost, storePut, useStoreMeta, type StoreItemOption } from '@/api/store'
+import { storePost, storePut, type StoreItemOption } from '@/api/store'
 import { ItemPicker, StorePicker, UomQtyInput } from '../shared'
-import { batchesKey, headLabel, num, outwardKeys, today, useBatches, type Batch, useBoqItems, useEmployees, useIndentPending, useOpenIndents, useOutwardSettings, useSubOrders, useSubcontractors, useWorkOrders, type Doc } from './api'
+import { batchesKey, num, outwardKeys, today, useBatches, type Batch, useEmployees, useIndentPending, useOpenIndents, useOutwardSettings, useSubOrders, useSubcontractors, useWorkOrders, type Doc } from './api'
 
 /** `batch` null: the batch to issue first, as the store recommends it (first in, first out). */
 interface Row { key: number; item: StoreItemOption | null; qty: { qty: string; uom: string }; target: string; chargeable: boolean; basis: string; rate: string; handling: string; due: string; indentLine: number; batch: string | null; fefoReason: string }
@@ -18,7 +18,7 @@ const isReturnable = (i: StoreItemOption | null) => i?.category === 'RETURNABLE'
 
 /**
  * An issue: material out of a store. A site issue is made against an approved indent (its lines are filled in for you) or, for someone with the
- * direct-issue right, on its own; it is charged to a BOQ item or a cost head and says who received the material. A subcontractor issue names the
+ * direct-issue right, on its own; it says the project, what it is used for and who received it - nothing is charged to a BOQ item. A subcontractor issue names the
  * subcontract work order and whether each line is free of cost or recovered at the contract rate or the average cost, plus handling.
  */
 /** `base`: the list it returns to - the Store Hub's issues unless opened from Store > Issue. */
@@ -28,7 +28,6 @@ export default function IssueForm({ doc, base = '/store/hub/outward/issue' }: { 
   const { can } = useSession()
   const direct = !doc && params.get('direct') === '1'
   const canDirect = can('store.outward.direct_issue')
-  const meta = useStoreMeta()
   const projects = useProjects()
   const subs = useSubcontractors()
   const emps = useEmployees()
@@ -40,7 +39,6 @@ export default function IssueForm({ doc, base = '/store/hub/outward/issue' }: { 
     received_by_type: doc?.received_by_type || 'PERSON', received_by_employee_id: doc?.received_by_employee_id ?? 0, received_by_name: doc?.received_by_name ?? '', purpose: doc?.purpose ?? '', remarks: doc?.remarks ?? '',
   })
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }))
-  const boq = useBoqItems(f.project_id)
   const orders = useWorkOrders(f.project_id)
   const subOrders = useSubOrders(f.subcontractor_id, f.project_id)
   const pending = useIndentPending(f.indent_id)
@@ -82,11 +80,10 @@ export default function IssueForm({ doc, base = '/store/hub/outward/issue' }: { 
     { invalidate: [[...outwardKeys.all], ['store', 'enquiry'], ['store', 'lookup']], success: (d) => (d.held_for_steel || d.held_for_allowance ? (d.message ?? `${d.number} sent for approval`) : direct ? `Issued and posted - ${d.number}` : `Saved as draft - ${d.number}`), onSuccess: (d) => nav(`${base}/${d.id}`) },
   )
   const needsIndent = !sub && !f.indent_id && !canDirect
-  const costOk = sub || filled.every((r) => r.target)
   const whoOk = f.received_by_type === 'PERSON' && f.received_by_employee_id > 0 ? true : !!f.received_by_name.trim()
   const orderOk = !sub || (f.subcontractor_id > 0 && f.subcontract_order_id > 0)
   const rateOk = filled.every((r) => !(sub && r.chargeable) || (r.basis || settings.data?.default_recovery_basis) !== 'CONTRACT_RATE' || Number(r.rate) > 0)
-  const ready = f.store_id > 0 && f.project_id > 0 && filled.length > 0 && costOk && whoOk && orderOk && rateOk && !needsIndent
+  const ready = f.store_id > 0 && f.project_id > 0 && filled.length > 0 && whoOk && orderOk && rateOk && !needsIndent
   const openIndents = (indents.data ?? []).filter((i) => !f.store_id || i.store_id === f.store_id)
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate() }} className="grid gap-5">
@@ -105,7 +102,7 @@ export default function IssueForm({ doc, base = '/store/hub/outward/issue' }: { 
           </Field>
         )}
         <Field label="Project" htmlFor="i-proj"><Select id="i-proj" value={f.project_id || ''} placeholder="Choose a project" onChange={(e) => { set('project_id', Number(e.target.value) || 0); set('work_order_id', 0); setRows((rs) => rs.map((r) => ({ ...r, target: r.target.startsWith('boq:') ? '' : r.target }))) }} options={(projects.data ?? []).map((p) => ({ value: p.id, label: projectLabel(p) }))} /></Field>
-        {/* The client's order is the BOQ (each line is charged to a BOQ item below); an old client work order is offered only where the project has one. */}
+        {/* An old client work order is offered only where the project has one. */}
         {(orders.data?.length || f.work_order_id) ? <Field label="Work order" htmlFor="i-wo"><Select id="i-wo" value={f.work_order_id || ''} placeholder="None" disabled={!f.project_id} onChange={(e) => set('work_order_id', Number(e.target.value) || 0)} options={(orders.data ?? []).map((w) => ({ value: w.id, label: `${w.number}${w.status === 'Closed' ? ' (closed)' : ''}` }))} /></Field> : null}
         {sub && <Field label="Subcontractor" htmlFor="i-sub"><Select id="i-sub" value={f.subcontractor_id || ''} placeholder="Choose a subcontractor" onChange={(e) => setF((x) => ({ ...x, subcontractor_id: Number(e.target.value) || 0, subcontract_order_id: 0 }))} options={(subs.data ?? []).map((s) => ({ value: s.id, label: s.name }))} /></Field>}
         {sub && <Field label="Subcontract work order" htmlFor="i-sworder"><Select id="i-sworder" value={f.subcontract_order_id || ''} placeholder="Choose the order" disabled={!f.subcontractor_id} onChange={(e) => set('subcontract_order_id', Number(e.target.value) || 0)} options={(subOrders.data ?? []).map((o) => ({ value: o.id, label: `${o.number}${o.subject ? ' - ' + o.subject : ''}` }))} /></Field>}
@@ -117,20 +114,18 @@ export default function IssueForm({ doc, base = '/store/hub/outward/issue' }: { 
       </div>
       <section aria-labelledby="i-lines">
         <h3 id="i-lines" className="mb-2 border-b pb-1 text-sm font-semibold">Material</h3>
-        {!sub && <p className="mb-3 text-xs text-muted-foreground">For each material, say which work it is for.</p>}
+        <p className="mb-3 text-xs text-muted-foreground">Pick from this store&rsquo;s item list.{!f.store_id && ' Choose the store first.'}</p>
         <div className="grid gap-3">
           {rows.map((r) => (
-            <div key={r.key} className="grid gap-3 rounded-lg border border-border p-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_auto]">
+            <div key={r.key} className="grid gap-3 rounded-lg border border-border p-3 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1.1fr)_auto]">
               <div>
-                {r.indentLine ? <div><div className="text-sm font-medium">{r.item?.name}</div><div className="text-xs text-muted-foreground">from the request</div></div> : <ItemPicker value={r.item} onChange={(item) => upd(r.key, { item, qty: { qty: '', uom: item?.base_uom ?? '' }, due: '' })} />}
+                {r.indentLine ? <div><div className="text-sm font-medium">{r.item?.name}</div><div className="text-xs text-muted-foreground">from the request</div></div> : <ItemPicker storeId={f.store_id} value={r.item} onChange={(item) => upd(r.key, { item, qty: { qty: '', uom: item?.base_uom ?? '' }, due: '' })} />}
               </div>
               <UomQtyInput itemId={r.item?.id ?? null} value={r.qty} onChange={(qty) => upd(r.key, { qty })} />
-              <Select aria-label="For which work" value={r.target} placeholder={sub ? 'For which work (optional)' : 'For which work...'} onChange={(e) => upd(r.key, { target: e.target.value })}
-                options={[...(boq.data ?? []).map((b) => ({ value: `boq:${b.id}`, label: `BOQ ${b.item_no} ${b.description}`.slice(0, 70) })), ...(meta.data?.cost_heads ?? []).map((h) => ({ value: `head:${h}`, label: `Cost head: ${headLabel(h)}` }))]} />
               <Button type="button" variant="ghost" size="sm" aria-label="Remove line" disabled={rows.length === 1 || !!r.indentLine} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}><Trash2 /></Button>
               {r.item && f.store_id > 0 && <BatchPicker storeId={f.store_id} itemId={r.item.id} on={f.issue_date} value={r.batch} onChange={(batch) => upd(r.key, { batch })} reason={r.fefoReason} onReason={(fefoReason) => upd(r.key, { fefoReason })} />}
               {(sub || isReturnable(r.item)) && (
-                <div className="flex flex-wrap items-center gap-4 lg:col-span-4">
+                <div className="flex flex-wrap items-center gap-4 lg:col-span-3">
                   {isReturnable(r.item) && <label className="flex items-center gap-2 text-sm">Must come back by <Input type="date" className="h-9 w-40" min={f.issue_date} value={r.due} onChange={(e) => upd(r.key, { due: e.target.value })} /></label>}
                   {sub && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={r.chargeable} onChange={(e) => upd(r.key, { chargeable: e.target.checked, handling: e.target.checked && !r.handling ? String(Number(settings.data?.subcon_handling_pct ?? 0)) : r.handling })} /> Recover from the subcontractor's bill (otherwise free of cost)</label>}
                   {sub && r.chargeable && (
@@ -172,7 +167,7 @@ function BatchPicker({ storeId, itemId, on, value, onChange, reason, onReason }:
   const earlier = chosen && lots.find((b) => b.batch_no !== chosen.batch_no && b.expiry_date && !b.on_hold && b.state !== 'EXPIRED' && (!chosen.expiry_date || b.expiry_date < chosen.expiry_date))
   const label = (b: Batch) => `${b.batch_no} - ${num(b.qty)} left${b.expiry_date ? `, expires ${dmy(b.expiry_date)}` : ''}${b.state === 'EXPIRED' ? ' (expired)' : ''}${b.on_hold ? ' (ON HOLD)' : ''}`
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm lg:col-span-4">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm lg:col-span-3">
       <label className="flex items-center gap-2">Batch
         <Select aria-label="Batch" className="h-9 min-w-64" value={chosen?.batch_no ?? ''} placeholder="Any batch" onChange={(e) => onChange(e.target.value)}
           options={lots.map((b) => ({ value: b.batch_no, label: label(b), disabled: b.state === 'EXPIRED' || b.on_hold }))} />

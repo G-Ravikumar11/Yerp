@@ -58,7 +58,7 @@ def test_every_steel_quantity_becomes_kilograms_in_one_place_or_is_said_not_to(u
     assert st == status and (got is None) == (kg is None) and (kg is None or got == D(kg))
     assert bool(why) == (status != steel.WEIGHED)
     if status == steel.MISSING_WEIGHT:
-        assert "Weight per piece" in why and "item master" in why
+        assert "Weight per piece" in why and "Items & Stock" in why
 
 
 def test_a_weight_per_piece_is_cleaned_to_four_places_and_refused_when_it_makes_no_sense():
@@ -145,7 +145,7 @@ def test_steel_in_numbers_with_no_weight_is_listed_for_correction_and_never_give
         s.commit()
         old_id = old.id
     listed = tenant.get("/api/items/steel-weights/missing").json()["items"]
-    assert [i["id"] for i in listed] == [old_id] and "Update the item master" in listed[0]["reason"]
+    assert [i["id"] for i in listed] == [old_id] and "Set it in Store > Items & Stock" in listed[0]["reason"]
     assert detail(tenant, old_id)["weight_per_piece_kg"] is None and detail(tenant, old_id)["weight_status"] == "MISSING"        # flagged, not invented
     assert tenant.put("/api/items/%d" % old_id, json=body(name="TMT Fe500D 25 mm", weight_per_piece_kg=33.5)).status_code == 200
     assert tenant.get("/api/items/steel-weights/missing").json()["items"] == []
@@ -216,7 +216,7 @@ def test_steel_that_cannot_be_weighed_blocks_the_check_and_the_approval_until_it
     assert rec["blocked"] is True and rec["unweighed"] == ["TMT Fe500D 12 mm (old bars)"]
     [p] = rec["problems"]
     assert (p["item_id"], p["item_name"], p["unit"], p["status"], p["quantity"]) == (legacy, "TMT Fe500D 12 mm (old bars)", "nos", "MISSING_WEIGHT_PER_PIECE", 50)
-    assert "Update the item master" in p["reason"]
+    assert "Set it in Store > Items & Stock" in p["reason"]
     assert rec["items"][0]["total_kg"] is None and rec["rows"] == []                                              # not shown as weighed; no weight invented
     with database.SessionLocal() as s:
         entry = s.query(models.DBBbsEntry).filter(models.DBBbsEntry.job_id == w.project, models.DBBbsEntry.status == "Draft").one()

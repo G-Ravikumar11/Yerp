@@ -166,7 +166,7 @@ async def erp_wo_analyse(request: Request, file: UploadFile = File(...),
             # The gate: an unknown code cannot be priced, delivered or costed.
             near = [c for c in master if c.startswith(code[:3])][:1]
             problems.append({"field": "code",
-                             "message": "Not in the item master. Add this finished goods code first.",
+                             "message": "Not one of the company's items. Add this finished goods code first.",
                              "fix": near[0] if near else None})
         elif code in seen:
             problems.append({"field": "code",
@@ -183,7 +183,7 @@ async def erp_wo_analyse(request: Request, file: UploadFile = File(...),
         if item and not (row.get("description") or "").strip():
             row["description"] = item.description or item.item_name
             repairs.append({"line": line, "field": "description", "from": "",
-                            "to": row["description"], "note": "taken from the item master"})
+                            "to": row["description"], "note": "taken from the item"})
 
         lines.append({"_line": line, "code": code,
                       "item_name": item.item_name if item else (row.get("item_name") or ""),
@@ -659,11 +659,6 @@ def raise_po_from_bom(wo_id: int, body: RaisePoIn, request: Request,
             order_id=order.id, description=r["item_name"] or r["item_code"],
             item_code=r["item_code"], uom=r["uom"],
             qty=r["to_buy"], price=r["rate"], tax_rate="18%"))
-    # The project's approved Item sheet holds here too: items off it are refused, buying past it is flagged.
-    from app.services.item_sheet import check_order_lines
-    flags = check_order_lines(db, client.id, order, [{"item_code": r["item_code"], "qty": r["to_buy"], "uom": r["uom"]} for r in rows])
-    if flags:
-        order.rate_flags = json.dumps(flags)
     log_audit(db, client.id, "po_raised_from_bom", "purchase_order", order.id,
               order.number or "", "%s - %d line(s) - %s"
               % (wo.number, len(rows), inr(amount)), request)

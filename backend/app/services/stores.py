@@ -292,7 +292,7 @@ def _replace_issue_lines(db, client_id, issue, lines):
             models.DBItem.client_id == client_id,
             models.DBItem.item_code == code).first()
         if not item:
-            refused.append("%s is not in the item master" % code)
+            refused.append("%s is not one of the company's items" % code)
             continue
         # Priced from the store, not typed in: an issue is a transfer of value
         # out of stock, and letting somebody name the rate makes the store and

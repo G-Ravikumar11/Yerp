@@ -1,9 +1,9 @@
 import { Link } from 'react-router-dom'
-import { ArrowDownToLine, ArrowUpFromLine, ClipboardList, Boxes, Package, RotateCcw, ShoppingCart, Undo2, type LucideIcon } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Boxes, Package, RotateCcw, ShoppingCart, Undo2, type LucideIcon } from 'lucide-react'
 import { STORE_MORE, STORE_STEPS } from '@/lib/nav'
 import { useSession } from '@/lib/session'
 
-const ICONS: Record<number, LucideIcon> = { 1: Package, 2: ClipboardList, 3: ShoppingCart, 4: ArrowDownToLine, 5: Undo2, 6: ArrowUpFromLine, 7: RotateCcw, 8: Boxes }
+const ICONS: Record<number, LucideIcon> = { 1: Boxes, 2: ShoppingCart, 3: ArrowDownToLine, 4: Undo2, 5: ArrowUpFromLine, 6: RotateCcw }
 
 /**
  * The store's work as numbered steps, in the order it is done, in plain words: big cards a person who reads little English can

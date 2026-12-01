@@ -9,7 +9,7 @@ import { useAction } from '@/lib/mutate'
 import { storeDelete, storePerm, storePost, storePut, type StoreItemOption } from '@/api/store'
 import { ItemPicker, StorePicker, UomQtyInput } from '../shared'
 import { EnquiryFromLines } from '../reports/RaiseEnquiry'
-import { dmy, num, outwardKeys, qs, today, useBoqItems, useIndent, useIndents, useWorkOrders, type Indent, type IndentLine } from './api'
+import { dmy, num, outwardKeys, qs, today, useIndent, useIndents, type Indent, type IndentLine } from './api'
 
 const TONE = { DRAFT: 'neutral', SUBMITTED: 'info', OPEN: 'warning', PARTIAL: 'warning', CLOSED: 'success', CANCELLED: 'danger' } as const
 const LABEL = { DRAFT: 'Draft', SUBMITTED: 'Waiting for approval', OPEN: 'Open', PARTIAL: 'Partly issued', CLOSED: 'Closed', CANCELLED: 'Cancelled' } as const
@@ -60,8 +60,6 @@ export function IndentForm({ indent }: { indent?: Indent }) {
   const projects = useProjects()
   const [f, setF] = useState({ store_id: indent?.store_id ?? 0, indent_date: indent?.date || today(), required_by: indent?.required_by ?? '', project_id: indent?.project_id ?? 0, work_order_id: indent?.work_order_id ?? 0, boq_item_id: indent?.boq_item_id ?? 0, activity: indent?.activity ?? '', remarks: indent?.remarks ?? '' })
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }))
-  const orders = useWorkOrders(f.project_id)
-  const boq = useBoqItems(f.project_id)
   const [rows, setRows] = useState<Row[]>(() => ((indent?.lines ?? []).length
     ? (indent?.lines ?? []).map((l) => ({ key: seq++, item: { id: l.item_id, code: l.item_code, name: l.item_name, base_uom: l.base_uom, uoms: [], category: null }, qty: { qty: String(Number(l.entry_qty)), uom: l.entry_uom }, purpose: l.purpose }))
     : [{ key: seq++, item: null, qty: { qty: '', uom: '' }, purpose: '' }]))
@@ -74,7 +72,7 @@ export function IndentForm({ indent }: { indent?: Indent }) {
     },
     { invalidate: [[...outwardKeys.all], ['store', 'enquiry']], success: (d) => `Saved as draft - ${d.number}`, onSuccess: (d) => nav(`/store/hub/outward/indent/${d.id}`) },
   )
-  const ready = f.store_id > 0 && f.project_id > 0 && filled.length > 0 && !!(f.work_order_id || f.boq_item_id || f.activity.trim())
+  const ready = f.store_id > 0 && f.project_id > 0 && filled.length > 0 && !!(f.activity.trim() || f.work_order_id || f.boq_item_id)
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate() }} className="grid gap-5">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -82,9 +80,7 @@ export function IndentForm({ indent }: { indent?: Indent }) {
         <Field label="Date" htmlFor="ix-date"><Input id="ix-date" type="date" max={today()} value={f.indent_date} onChange={(e) => set('indent_date', e.target.value)} /></Field>
         <Field label="Needed by" htmlFor="ix-need"><Input id="ix-need" type="date" min={f.indent_date} value={f.required_by} onChange={(e) => set('required_by', e.target.value)} /></Field>
         <Field label="Project" htmlFor="ix-proj"><Select id="ix-proj" value={f.project_id || ''} placeholder="Choose a project" onChange={(e) => setF((x) => ({ ...x, project_id: Number(e.target.value) || 0, work_order_id: 0, boq_item_id: 0 }))} options={(projects.data ?? []).map((p) => ({ value: p.id, label: projectLabel(p) }))} /></Field>
-        <Field label="Work order" htmlFor="ix-wo"><Select id="ix-wo" value={f.work_order_id || ''} placeholder="None" disabled={!f.project_id} onChange={(e) => set('work_order_id', Number(e.target.value) || 0)} options={(orders.data ?? []).map((w) => ({ value: w.id, label: w.number }))} /></Field>
-        <Field label="BOQ work" htmlFor="ix-boq" hint="Material given for this request is counted against this work."><Select id="ix-boq" value={f.boq_item_id || ''} placeholder="None" disabled={!f.project_id} onChange={(e) => set('boq_item_id', Number(e.target.value) || 0)} options={(boq.data ?? []).map((b) => ({ value: b.id, label: `${b.item_no} ${b.description}`.slice(0, 70) }))} /></Field>
-        <Field label="Work" htmlFor="ix-act" hint="Write the work if there is no work order or BOQ work." className="sm:col-span-2"><Input id="ix-act" value={f.activity} onChange={(e) => set('activity', e.target.value)} placeholder="Columns, block 2" maxLength={200} /></Field>
+        <Field label="Used for" htmlFor="ix-act" hint="What the material is needed for." className="sm:col-span-2"><Input id="ix-act" value={f.activity} onChange={(e) => set('activity', e.target.value)} placeholder="Columns, block 2" maxLength={200} /></Field>
         <Field label="Remarks" htmlFor="ix-rem"><Textarea id="ix-rem" rows={1} value={f.remarks} onChange={(e) => set('remarks', e.target.value)} /></Field>
       </div>
       <section aria-labelledby="ix-lines">
@@ -92,7 +88,7 @@ export function IndentForm({ indent }: { indent?: Indent }) {
         <div className="grid gap-3">
           {rows.map((r) => (
             <div key={r.key} className="grid gap-3 rounded-lg border border-border p-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_auto]">
-              <ItemPicker value={r.item} onChange={(item) => upd(r.key, { item, qty: { qty: '', uom: item?.base_uom ?? '' } })} />
+              <ItemPicker storeId={f.store_id} value={r.item} onChange={(item) => upd(r.key, { item, qty: { qty: '', uom: item?.base_uom ?? '' } })} />
               <UomQtyInput itemId={r.item?.id ?? null} value={r.qty} onChange={(qty) => upd(r.key, { qty })} />
               <Input aria-label="Used for" placeholder="What it is for" value={r.purpose} onChange={(e) => upd(r.key, { purpose: e.target.value })} />
               <Button type="button" variant="ghost" size="sm" aria-label="Remove line" disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}><Trash2 /></Button>
@@ -140,8 +136,8 @@ export function IndentPage() {
     { id: 'buying', header: 'Being bought', width: '11rem', hideBelow: 'sm', cell: (l: IndentLine) => ((l.bought_on ?? []).length ? <div><div className="text-[13px]">on {(l.bought_on ?? []).join(' / ')}</div>{Number(l.on_order ?? 0) > 0 && <div className="text-xs text-muted-foreground">{num(l.on_order)} {l.base_uom} coming</div>}</div> : <span className="text-muted-foreground">-</span>) },
     { id: 'why', header: 'Purpose', hideBelow: 'md', cell: (l) => <div>{l.purpose || '-'}{l.reason && <div className="text-xs text-warning">{l.substitute_for_line_id ? 'Substituted: ' : 'Reduced: '}{l.reason}</div>}</div> },
   ]
-  const facts: [string, string][] = [['Store', `${d.store_code} - ${d.store_name}`], ['Raised', `${dmy(d.date)} by ${d.requested_by}`], ['Needed by', d.required_by ? dmy(d.required_by) : '-'], ['Project', d.project], ['Work order', d.work_order || '-'],
-    ['BOQ item', d.boq_item || '-'], ['Activity', d.activity || '-'], ['Approved', d.approved_by ? `${d.approved_by} on ${dmy(d.approved_at)}${d.approver_remarks ? ' - ' + d.approver_remarks : ''}` : '-'], ['Remarks', d.remarks || '-']]
+  const facts: [string, string][] = [['Store', `${d.store_code} - ${d.store_name}`], ['Raised', `${dmy(d.date)} by ${d.requested_by}`], ['Needed by', d.required_by ? dmy(d.required_by) : '-'], ['Project', d.project], ['Used for', d.activity || d.boq_item || d.work_order || '-'],
+    ['Approved', d.approved_by ? `${d.approved_by} on ${dmy(d.approved_at)}${d.approver_remarks ? ' - ' + d.approver_remarks : ''}` : '-'], ['Remarks', d.remarks || '-']]
   return (
     <div>
       {back}
@@ -160,13 +156,6 @@ export function IndentPage() {
       {d.status === 'CANCELLED' && <p role="status" className="mb-4 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">Cancelled: {d.cancel_reason}.</p>}
       {d.short_closed && <p role="status" className="mb-4 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">Closed short: {d.cancel_reason}.</p>}
       {short.length > 0 && <p role="status" className="mb-4 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">{d.store_code} cannot fill {short.length === 1 ? '1 line' : `${short.length} lines`} from what it holds{can('purchase.manage') ? ' - press Buy the short items to raise a purchase enquiry for the rest.' : '. Ask purchasing to buy the rest.'}</p>}
-      {(d.sheet_warnings ?? []).length > 0 && (
-        <div role="status" className="mb-4 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
-          <p className="font-medium">More than the project's approved Item sheet - check before approving</p>
-          <ul className="mt-1 list-disc pl-5">{(d.sheet_warnings ?? []).map((w, i) => <li key={i}>{w}</li>)}</ul>
-          <Link className="mt-1 inline-block font-medium underline" to={`/store/item-sheet?job=${d.project_id}`}>Open the project's Item sheet</Link>
-        </div>
-      )}
       {d.status === 'SUBMITTED' && <p role="status" className="mb-4 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">Waiting for the project manager. They can reduce the quantities when they approve.</p>}
       <dl className="mb-5 grid gap-x-6 gap-y-2 rounded-xl border border-border bg-card p-4 text-sm sm:grid-cols-2 lg:grid-cols-3">{facts.map(([k, v]) => <div key={k}><dt className="text-xs uppercase tracking-wide text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
       <DataTable label="Materials asked for" rows={d.lines ?? []} columns={columns} rowKey={(l) => l.id} />

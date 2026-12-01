@@ -14,7 +14,7 @@ interface Row { item_code: string; description: string; uom: string; qty: number
 const blank = (): Row => ({ item_code: '', description: '', uom: '', qty: null })
 
 /**
- * A new enquiry, or an open one put right. The items come from the item master (or are typed, for something not in
+ * A new enquiry, or an open one put right. The items come from the stores' item lists (or are typed, for something not in
  * it); the BOQ's budget can fill them instead. Once a supplier has quoted, the items stay as they were priced.
  */
 export function EnquiryFormModal({ open, statement, onClose, onSaved }: { open: boolean; statement?: Statement | null; onClose: () => void; onSaved: (id: number) => void }) {
@@ -46,7 +46,7 @@ function Form({ statement, onClose, onSaved }: { statement: Statement | null; on
 
   const columns = useMemo<Column<Row>[]>(() => [
     {
-      id: 'item_code', header: 'Item', hint: 'From the item master', type: 'select', width: 260, pin: true,
+      id: 'item_code', header: 'Item', hint: 'From the store items', type: 'select', width: 260, pin: true,
       options: (rm.data?.items ?? []).map((i) => ({ value: i.item_code, label: `${i.item_code} - ${i.item_name}` })),
       // Choosing an item brings its name and unit, unless they were already typed.
       set: (row, v) => {
@@ -115,7 +115,7 @@ function Form({ statement, onClose, onSaved }: { statement: Statement | null; on
           <div>
             <div className="mb-2 flex items-baseline justify-between gap-3">
               <p className="text-sm font-medium">Items</p>
-              <p className="text-xs text-muted-foreground">{locked ? '' : 'Pick from the item master or type. Paste rows straight from Excel.'}</p>
+              <p className="text-xs text-muted-foreground">{locked ? '' : 'Pick from the store items or type. Paste rows straight from Excel.'}</p>
             </div>
             {locked ? (
               <div className="overflow-hidden rounded-lg border border-border">

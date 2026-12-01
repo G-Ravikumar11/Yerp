@@ -1,55 +1,12 @@
 import { useState } from 'react'
-import { Badge, Button, Field, Input, Modal, Select } from '@/components/ui'
-import { DataTable, type TableColumn } from '@/components/data/DataTable'
-import { useSession } from '@/lib/session'
+import { Button, Field, Input, Modal, Select } from '@/components/ui'
 import { useAction } from '@/lib/mutate'
-import { storeDelete, storePerm, storePut, useScanning, useStoreMeta } from '@/api/store'
+import { storeDelete, storePut, useScanning, useStoreMeta } from '@/api/store'
 import { ScanButton } from '../shared'
-import { mastersInvalidate, useMasterItems, type ItemRow, type ItemSettings } from './api'
+import { mastersInvalidate, type ItemRow, type ItemSettings } from './api'
 
-/** Store > Masters > Item settings: how the store treats each stock item - its unit, its limits and the units it can be counted in. */
-export default function ItemSettingsPage() {
-  const { can } = useSession()
-  const [q, setQ] = useState('')
-  const [category, setCategory] = useState('')
-  const [configured, setConfigured] = useState('all')
-  const items = useMasterItems(q, category, configured)
-  const meta = useStoreMeta()
-  const [editing, setEditing] = useState<ItemRow | null>(null)
-  const canEdit = can(storePerm('masters', 'create'))
-
-  const columns: TableColumn<ItemRow>[] = [
-    { id: 'code', header: 'Code', width: '9rem', sort: (i) => i.code, cell: (i) => <span className="font-mono text-[13px]">{i.code}</span> },
-    { id: 'name', header: 'Item', sort: (i) => i.name, cell: (i) => <span className="font-medium">{i.name}</span> },
-    { id: 'cat', header: 'Category', width: '8rem', hideBelow: 'sm', cell: (i) => (i.configured ? <Badge>{i.settings.category}</Badge> : <span className="text-muted-foreground">-</span>) },
-    { id: 'uom', header: 'Base unit', width: '6rem', cell: (i) => i.settings.base_uom || '-' },
-    { id: 'conv', header: 'Also counted in', hideBelow: 'md', cell: (i) => (i.conversions.length ? i.conversions.map((c) => `${c.uom} (${Number(c.to_base_factor)})`).join(', ') : '-') },
-    { id: 'reorder', header: 'Reorder at', align: 'right', width: '7rem', hideBelow: 'lg', cell: (i) => Number(i.settings.reorder_level) || '-' },
-    { id: 'held', header: 'On hand', align: 'right', width: '7rem', sort: (i) => Number(i.on_hand), cell: (i) => Number(i.on_hand).toLocaleString('en-IN') },
-    { id: 'state', header: '', width: '8rem', cell: (i) => (i.configured ? <Badge tone="success" dot>Set up</Badge> : <Badge tone="warning" dot>Defaults</Badge>) },
-  ]
-
-  return (
-    <div>
-      <div className="mb-4 flex flex-wrap items-end gap-3">
-        <Field label="Search" htmlFor="is-q" className="w-56"><Input id="is-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Item code or name" /></Field>
-        <Field label="Category" htmlFor="is-cat" className="w-44">
-          <Select id="is-cat" value={category} placeholder="Any category" onChange={(e) => setCategory(e.target.value)} options={(meta.data?.item_categories ?? []).map((c) => ({ value: c, label: c }))} />
-        </Field>
-        <Field label="Settings" htmlFor="is-cfg" className="w-44">
-          <Select id="is-cfg" value={configured} onChange={(e) => setConfigured(e.target.value)} options={[{ value: 'all', label: 'All items' }, { value: 'yes', label: 'Set up' }, { value: 'no', label: 'Still on defaults' }]} />
-        </Field>
-      </div>
-      <p className="mb-3 text-xs text-muted-foreground">Items come from the item master. An item on defaults is counted in its own unit as a consumable until you set it up here.</p>
-      {items.isError ? <p role="alert" className="text-sm text-danger">Could not load the items.</p> : (
-        <DataTable label="Item settings" rows={items.data?.items ?? []} loading={items.isPending} columns={columns} rowKey={(i) => i.id} onRowClick={setEditing} empty="No stock items match." />
-      )}
-      {editing && <ItemModal key={editing.id} item={editing} canEdit={canEdit} onClose={() => setEditing(null)} />}
-    </div>
-  )
-}
-
-function ItemModal({ item, canEdit, onClose }: { item: ItemRow; canEdit: boolean; onClose: () => void }) {
+/** How the stores treat one item: the unit it is counted in, its limits, the other units it comes in, quality check and batches. */
+export function ItemSettingsModal({ item, canEdit, onClose }: { item: ItemRow; canEdit: boolean; onClose: () => void }) {
   const meta = useStoreMeta()
   const [s, setS] = useState<ItemSettings>(item.settings)
   const [conv, setConv] = useState(item.conversions)
@@ -74,7 +31,7 @@ function ItemModal({ item, canEdit, onClose }: { item: ItemRow; canEdit: boolean
     onSuccess: (_r, uom) => setConv((c) => c.filter((x) => x.uom !== uom)),
   })
   return (
-    <Modal open onOpenChange={(o) => !o && onClose()} size="lg" title={item.name} description={`${item.code}. In the item master it is counted in ${item.item_uom || 'no unit'}. ${Number(item.on_hand).toLocaleString('en-IN')} on hand in the stores you can see.`}>
+    <Modal open onOpenChange={(o) => !o && onClose()} size="lg" title={item.name} description={`${item.code}. Counted in ${item.item_uom || 'no unit'}. ${Number(item.on_hand).toLocaleString('en-IN')} on hand in the stores you can see.`}>
       <form onSubmit={(e) => { e.preventDefault(); if (canEdit) save.mutate() }}>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Category" htmlFor="im-cat">
@@ -82,7 +39,7 @@ function ItemModal({ item, canEdit, onClose }: { item: ItemRow; canEdit: boolean
           </Field>
           <Field label="Base unit" htmlFor="im-base" hint="Stock is counted and valued in this. It cannot change once stock has moved."><Input id="im-base" disabled={!canEdit} value={s.base_uom} onChange={(e) => set('base_uom', e.target.value)} maxLength={20} /></Field>
           <Field label="Over-receipt tolerance %" htmlFor="im-tol" hint="How far over the order a delivery may be."><Input id="im-tol" inputMode="decimal" disabled={!canEdit} value={s.over_receipt_tolerance_pct} onChange={(e) => set('over_receipt_tolerance_pct', e.target.value)} /></Field>
-          <Field label="Reorder level" htmlFor="im-reorder" hint="The item's one reorder level: the Item Master shows and changes the same figure."><Input id="im-reorder" inputMode="decimal" disabled={!canEdit} value={s.reorder_level} onChange={(e) => set('reorder_level', e.target.value)} /></Field>
+          <Field label="Reorder level" htmlFor="im-reorder" hint="For every store that has no minimum of its own on its list."><Input id="im-reorder" inputMode="decimal" disabled={!canEdit} value={s.reorder_level} onChange={(e) => set('reorder_level', e.target.value)} /></Field>
           <Field label="Minimum" htmlFor="im-min"><Input id="im-min" inputMode="decimal" disabled={!canEdit} value={s.min_qty} onChange={(e) => set('min_qty', e.target.value)} /></Field>
           <Field label="Maximum" htmlFor="im-max" hint="Zero means no maximum."><Input id="im-max" inputMode="decimal" disabled={!canEdit} value={s.max_qty} onChange={(e) => set('max_qty', e.target.value)} /></Field>
           {scanning && <Field label="Maker's barcode" htmlFor="im-barcode" className="sm:col-span-3" hint="The barcode printed on the bag, can or box - admixture, adhesive, paint, fittings. Scanning it then finds this item. Leave empty for loose material.">

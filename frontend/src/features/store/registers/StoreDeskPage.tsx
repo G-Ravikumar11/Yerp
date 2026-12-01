@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowDownToLine, ArrowUpFromLine, Boxes, TriangleAlert } from 'lucide-react'
 import { STORE_DESK_PERM } from '@/lib/nav'
@@ -6,23 +5,19 @@ import { StoreMore, StoreSteps } from './StoreSteps'
 import { Stat, StatGrid, Tabs } from '@/components/ui'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { useSession } from '@/lib/session'
-import { storePerm, useStoreOptions } from '@/api/store'
+import { storePerm } from '@/api/store'
 import { StorePicker } from '../shared'
 import { inLakhs, isLow, useIssues, useReceipts, useStock } from './api'
-import { StockRegister } from './StockRegisterPage'
+import { StockRegister } from './StockRegister'
+import { StoreItems } from '../items/StoreItems'
+import { useMyStore } from './myStore'
 import { ReceiveList } from './ReceiveRegisterPage'
 import { IssueList } from './IssueRegisterPage'
 import { LowStockList } from './LowStockPage'
 
 type Tab = 'stock' | 'received' | 'issued' | 'low'
 const TABS: Tab[] = ['stock', 'received', 'issued', 'low']
-const KEPT = 'store-desk-store'
 const today = () => new Date().toISOString().slice(0, 10)
-
-/** The store this person last worked in, kept on this device. */
-function rememberedStore() {
-  try { return Number(localStorage.getItem(KEPT) || 0) } catch { return 0 }
-}
 
 /**
  * The Store page, the menu's one Store entry. At the top the Store Desk: the whole day's store work on one page, for people who should not have to hunt through menus.
@@ -48,15 +43,7 @@ function StoreDesk() {
   const [params, setParams] = useSearchParams()
   const tab = (TABS.includes(params.get('tab') as Tab) ? params.get('tab') : 'stock') as Tab
   const setTab = (t: Tab) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', t); return n }, { replace: true })
-  const stores = useStoreOptions(0)
-  const [storeId, setStoreId] = useState(rememberedStore)
-  // Only one store to work in: it is the one, without asking.
-  useEffect(() => {
-    const mine = stores.data ?? []
-    if (mine.length === 1 && storeId !== mine[0].id) setStoreId(mine[0].id)
-    if (storeId && mine.length && !mine.some((s) => s.id === storeId)) setStoreId(0)
-  }, [stores.data, storeId])
-  useEffect(() => { try { localStorage.setItem(KEPT, String(storeId)) } catch { /* private window */ } }, [storeId])
+  const [storeId, setStoreId] = useMyStore()
 
   const stock = useStock({ store_id: storeId, category: '' })
   const lowAll = useStock({ store_id: storeId, category: '', include_zero: true })
@@ -100,13 +87,13 @@ function StoreDesk() {
       </StatGrid>
       <div className="mb-4">
         <Tabs size="lg" label="Store lists" value={tab} onChange={setTab} items={[
-          { value: 'stock', label: 'Stock', count: items },
+          { value: 'stock', label: 'Items & stock', count: items },
           { value: 'received', label: 'Received', count: received.data?.items.length },
           { value: 'issued', label: 'Issued', count: issued.data?.items.length },
           { value: 'low', label: 'Low stock', count: low },
         ]} />
       </div>
-      {tab === 'stock' && <StockRegister embedded storeId={storeId} />}
+      {tab === 'stock' && (storeId ? <StoreItems key={storeId} storeId={storeId} stats={false} /> : <StockRegister />)}
       {tab === 'received' && <ReceiveList storeId={storeId} />}
       {tab === 'issued' && <IssueList storeId={storeId} />}
       {tab === 'low' && <LowStockList storeId={storeId} />}
