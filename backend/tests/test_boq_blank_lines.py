@@ -182,7 +182,7 @@ def test_a_boq_heading_kept_by_a_line_typed_in_under_it_and_the_headings_above_i
 def test_a_heading_added_up_as_one_line_keeps_the_headings_above_it():
     rows = rows_of(H("CONCRETE"), H("Basement"), "Footings")
     heads, path, place = boq_outline(rows)
-    got = arrange_schedule([{"item_description": "Basement - all", "boq_key": "k1", "boq_parts": [{"key": "k2", "qty": 1}]}], heads, path, place)
+    got = arrange_schedule([], heads, path, place, bring=[{"item_description": "Basement - all", "boq_key": "k1", "boq_parts": [{"key": "k2", "qty": 1}]}])
     assert names(got) == ["CONCRETE", "Basement - all"]
 
 

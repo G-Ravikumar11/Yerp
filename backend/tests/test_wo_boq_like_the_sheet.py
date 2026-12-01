@@ -38,9 +38,9 @@ def sheet_boq(tenant):
     return jid, boq, {l["description"]: l for l in lines}
 
 
-def pull(tenant, order, current=(), lines=(), groups=()):
+def pull(tenant, order, current=(), lines=(), groups=(), leave_out=()):
     res = tenant.post("/api/wo/orders/%d/boq-lines" % order["id"],
-                      json={"lines": list(lines), "groups": list(groups), "current": list(current)})
+                      json={"lines": list(lines), "groups": list(groups), "current": list(current), "leave_out": list(leave_out)})
     assert res.status_code == 200, res.text
     return res.json()
 
@@ -178,16 +178,16 @@ def test_a_main_heading_added_up_takes_its_own_number_beside_the_headings(tenant
 
 # --- the schedule kept like the sheet ----------------------------------------------------------------------------------
 
-def test_arranging_puts_in_missing_headings_and_numbers_again_on_request(tenant):
+def test_arranging_orders_and_numbers_the_lines_and_brings_no_heading(tenant):
     _, _, by = sheet_boq(tenant)
     order = draft(tenant, job_id=job_of_key(by["Footings"]["key"]))
     loose = [{"item_description": "Shuttering to columns", "boq_key": by["Shuttering to columns"]["key"], "activity_no": "9", "quantity": 1, "unit_rate": 1},
              {"item_description": "Footings", "boq_key": by["Footings"]["key"], "activity_no": "", "quantity": 1, "unit_rate": 1}]
     res = tenant.post("/api/wo/orders/%d/schedule/arrange" % order["id"], json={"rows": loose})
     rows = [(r["activity_no"], r["item_description"]) for r in res.json()["rows"]]
-    assert rows == [("1", "PLAIN CEMENT CONCRETE"), ("1.1", "Footings"), ("2", "SHUTTERING"), ("9", "Shuttering to columns")]
+    assert rows == [("1", "Footings"), ("9", "Shuttering to columns")]
     again = tenant.post("/api/wo/orders/%d/schedule/arrange" % order["id"], json={"rows": res.json()["rows"], "renumber": True}).json()["rows"]
-    assert [r["activity_no"] for r in again] == ["1", "1.1", "2", "2.1"]
+    assert [r["activity_no"] for r in again] == ["1", "2"]
 
 
 def test_the_printed_order_and_its_workbook_carry_the_headings_and_grades(tenant):
@@ -223,7 +223,7 @@ def test_a_line_with_no_grade_takes_the_one_its_heading_names(tenant):
     # A line already on a schedule without its grade gets it when the schedule is arranged.
     bare = [dict(rows[1], material="")]
     arranged = tenant.post("/api/wo/orders/%d/schedule/arrange" % order["id"], json={"rows": bare}).json()["rows"]
-    assert arranged[1]["material"] == "M10"
+    assert arranged[0]["material"] == "M10"
 
 
 def test_lines_already_on_the_schedule_are_made_cumulative_and_split_back(tenant):

@@ -86,10 +86,11 @@ from app.services.boq_outline import (
     arrange_schedule,
     blended_rate,
     boq_current_lines,
-    boq_outline,
     header_row,
+    headings_over,
     line_materials,
     make_cumulative,
+    order_outline,
     rate_suggestions,
     split_cumulative,
     schedule_row_out,
@@ -1037,7 +1038,7 @@ async def wo_import_boq(order_id: int, request: Request, file: UploadFile = File
     # its headings with their grades, as if they had been picked from it; anything not on the BOQ stays as it came.
     every = boq_current_lines(db, client.id, order.job_id)
     if any(l.kind in BOQ_PRICED for l in every):
-        heads, path, place = boq_outline(every)
+        heads, path, place = order_outline(every)
         priced = [SimpleNamespace(item_code=l["item_code"], item_description=l["item_description"], boq_key="",
                                   is_header=False, boq_parts="", line=l) for l in lines if not l.get("is_header")]
         boq_tie_subcontract_lines(db, client.id, order.job_id, priced)
@@ -1048,7 +1049,7 @@ async def wo_import_boq(order_id: int, request: Request, file: UploadFile = File
         # The sheet's own headings give way to the BOQ's when its lines are all on the BOQ.
         keep = lines if len(tied) < len(lines) - len(sheet_heads) else [l for l in lines if not l.get("is_header")]
         lines = [dict(l, total_amount=money((l.get("quantity") or 0) * (l.get("unit_rate") or 0)))
-                 for l in arrange_schedule(keep, heads, path, place, materials=line_materials(every, heads, path))]
+                 for l in arrange_schedule([], heads, path, place, bring=keep, materials=line_materials(every, heads, path))]
         for l in lines:
             l.setdefault("budget_id", None)
             l.setdefault("cost_centre", "")
@@ -1985,13 +1986,14 @@ def wo_add_boq_lines(order_id: int, body: dict, request: Request, db: Session = 
     wanted = body.get("lines") or []
     groups = body.get("groups") or []
     every = boq_current_lines(db, client.id, order.job_id)
-    heads, path, place = boq_outline(every)
+    heads, path, place = order_outline(every)
     grade_of = line_materials(every, heads, path)
     found = {l.key: l for l in every if l.kind in BOQ_PRICED}
     keys = {str(w.get("key") or "") for w in wanted} | {str(p.get("key") or "") for g in groups for p in (g.get("parts") or [])}
     given = boq_given_to_contractors(db, client.id, keys)
     suggest = rate_suggestions(db, client.id, order.job_id, keys)
     out, warn = [], []
+    leave_out = {str(h) for h in body.get("leave_out") or []}   # headings the person said not to bring
 
     def check(l, qty):
         total = (given.get(l.key) or {"qty": 0.0})["qty"] + qty
@@ -2043,24 +2045,24 @@ def wo_add_boq_lines(order_id: int, body: dict, request: Request, db: Session = 
 
     above = []
     for r in out:
-        for h in (heads[r["boq_key"]]["path"] if r["boq_parts"] and r["boq_key"] in heads else path.get(r["boq_key"], [])):
-            if h not in above:
+        for h in headings_over(r, heads, path):
+            if h not in above and h not in leave_out:
                 above.append(h)
     reply = {"lines": out, "headings": [header_row(heads, h) for h in sorted(above, key=lambda k: place[k])], "warnings": warn}
     if isinstance(body.get("current"), list):
-        reply["rows"] = [schedule_row_out(r) for r in arrange_schedule(list(body["current"]) + out, heads, path, place,
-                                                                       materials=grade_of)]
+        reply["rows"] = [schedule_row_out(r) for r in arrange_schedule(list(body["current"]), heads, path, place, bring=out,
+                                                                       leave_out=leave_out, materials=grade_of)]
     return reply
 
 
 @router.post("/api/wo/orders/{order_id}/schedule/arrange")
 def wo_arrange_schedule(order_id: int, body: dict, request: Request, db: Session = Depends(get_db)):
-    """The schedule on screen laid out like the BOQ: in the sheet's order, every line under its headings (put in where
-    they are missing), and numbered - the blank numbers, or all of them with `renumber`. Nothing is saved."""
+    """The schedule on screen laid out like the BOQ: in the sheet's order, every line under the headings that are on it,
+    and numbered - the blank numbers, or all of them with `renumber`. It adds no line and no heading. Nothing is saved."""
     client, _, _ = wo_actor(request, db)
     order = wo_or_404(db, client.id, order_id)
     every = boq_current_lines(db, client.id, order.job_id)
-    heads, path, place = boq_outline(every)
+    heads, path, place = order_outline(every)
     rows = arrange_schedule(list(body.get("rows") or []), heads, path, place, renumber=bool(body.get("renumber")),
                             materials=line_materials(every, heads, path))
     return {"rows": [schedule_row_out(r) for r in rows]}
@@ -2074,10 +2076,10 @@ def wo_cumulative_schedule(order_id: int, body: dict, request: Request, db: Sess
     client, _, _ = wo_actor(request, db)
     order = wo_or_404(db, client.id, order_id)
     every = boq_current_lines(db, client.id, order.job_id)
-    heads, path, place = boq_outline(every)
+    heads, path, place = order_outline(every)
     materials = line_materials(every, heads, path)
     rows = list(body.get("rows") or [])
-    if body.get("split"):
+    if body.get("split"):                                       # the lines put back come with the headings over them
         rows = split_cumulative(rows, {l.key: l for l in every if l.kind in BOQ_PRICED}, materials)
     else:
         rows = make_cumulative(arrange_schedule(rows, heads, path, place, materials=materials), heads, path,

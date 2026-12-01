@@ -109,7 +109,15 @@ export const toPayload = (rows: LineRow[]): Partial<OrderItem>[] =>
 
 const amount = (r: LineRow) => (r.is_header || !r.quantity || !r.unit_rate ? null : roundTo(r.quantity * r.unit_rate))
 
-/** What each heading adds up to, as the sheet would show it: the lines under it, down to the next heading as high as it. */
+const DOTTED = /^\d+(\.\d+)*$/
+/** A BOQ line numbered as high as the heading (3 after heading 2) stands beside it: its own heading was left out. */
+const beside = (heading: LineRow, r: LineRow) =>
+  !!(r.boq_key || r.boq_parts?.length) &&
+  DOTTED.test(heading.activity_no) &&
+  DOTTED.test(r.activity_no) &&
+  r.activity_no.split('.').length <= heading.activity_no.split('.').length
+
+/** What each heading adds up to, as the sheet would show it: the lines under it, down to the next heading - or line - as high as it. */
 export function headingTotals(rows: LineRow[]): (number | null)[] {
   return rows.map((r, i) => {
     if (!r.is_header) return null
@@ -117,7 +125,7 @@ export function headingTotals(rows: LineRow[]): (number | null)[] {
     let sum = 0
     for (let j = i + 1; j < rows.length; j++) {
       const o = rows[j]
-      if (o.is_header && (o.heading_level || 1) <= level) break
+      if (o.is_header ? (o.heading_level || 1) <= level : beside(r, o)) break
       sum += amount(o) ?? 0
     }
     return roundTo(sum)
@@ -307,7 +315,7 @@ export function ScheduleTab({
               size="sm"
               loading={arrange.isPending}
               disabled={!rows.some((r) => r.item_description.trim())}
-              title="Put the lines in the BOQ's order under their headings, add any heading that is missing, and number them all"
+              title="Put the lines in the BOQ's order under their headings and number them all. It adds no line and no heading."
               onClick={() => arrange.mutate()}
             >
               <ListOrdered /> Arrange &amp; number

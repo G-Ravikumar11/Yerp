@@ -56,7 +56,7 @@ from app.services.boq import (
     bv_start_chain,
     bv_write_lines,
 )
-from app.services.boq_outline import boq_outline, line_materials, rate_suggestions
+from app.services.boq_outline import line_materials, order_outline, rate_suggestions
 from app.services.crm import estimate_or_404
 from app.services.projects import job_or_404
 from app.services.subcontract_billing import past_tense, sub_bill_step_name
@@ -365,7 +365,7 @@ def boq_available(boq_id: int, request: Request, db: Session = Depends(get_db)):
     lines = db.query(models.DBBoqLine).filter(models.DBBoqLine.revision_id == rev.id).order_by(
         models.DBBoqLine.display_order, models.DBBoqLine.id).all()
     # Every heading over a line, main and sub, with the text written under it; and a contractor rate to start from.
-    heads, path, _place = boq_outline(lines)
+    heads, path, _place = order_outline(lines)
     grades = line_materials(lines, heads, path)
     suggest = rate_suggestions(db, client.id, boq.job_id, {l.key for l in lines if l.kind in BOQ_PRICED})
     # The client's rate is the selling price: beside a contractor rate it is the margin, so only those who see the budget

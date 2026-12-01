@@ -93,9 +93,17 @@ export function BoqPicker({
   const [level, setLevel] = useState(0)
   const [keepGrades, setKeepGrades] = useState(true)
   const [gpicks, setGpicks] = useState<Record<string, string>>({})
-  // Opened from "Add BOQ headings" it starts on the headings; from "Add from the project BOQ", line by line.
+  // Headings over what is ticked that were unticked: they do not come down with the lines.
+  const [leaveOut, setLeaveOut] = useState<Set<string>>(new Set())
+  // Opened from "Add BOQ headings" it starts on the headings; from "Add from the project BOQ", line by line. Nothing is
+  // ticked when it opens: a tick left from a time it was cancelled would come down with lines it was never ticked with.
   useEffect(() => {
-    if (open) setMode(startMode)
+    if (!open) return
+    setMode(startMode)
+    setPicks({})
+    setGpicks({})
+    setLeaveOut(new Set())
+    setOnlyTicked(false)
   }, [open, startMode])
 
   const lines = useMemo(() => avail.data?.lines ?? [], [avail.data])
@@ -188,6 +196,10 @@ export function BoqPicker({
   const gvalue = gticked.reduce((n, g) => n + g.left * (Number(gpicks[g.id]) || 0), 0)
   const headings = mode === 'headings'
   const count = ticked.length + gticked.length
+  // The headings that come down with what is ticked, in the sheet's order - one already on the schedule is there anyway.
+  const onSchedule = new Set(current.filter((r) => r.is_header && r.boq_key).map((r) => r.boq_key))
+  const above = new Set([...ticked.flatMap(([k]) => lines.find((l) => l.key === k)?.path ?? []), ...gticked.flatMap((g) => heads.get(g.headingKey)?.path ?? [])])
+  const coming = [...heads.values()].filter((h) => above.has(h.key!) && !onSchedule.has(h.key!))
   // Ticked lines with no budget: the order cannot be sent for approval until each is budgeted (labour + plant & other).
   const unbudgeted = new Set([
     ...ticked.map(([k]) => k).filter((k) => !lines.find((l) => l.key === k)?.budgeted),
@@ -207,6 +219,7 @@ export function BoqPicker({
           parts: g.lines.map((l) => ({ key: l.key!, quantity: l.left ?? 0 })),
         })),
         current,
+        [...leaveOut],
       ),
     {
       onSuccess: (r) => {
@@ -282,7 +295,7 @@ export function BoqPicker({
             ) : headings ? (
               'Tick the headings this contractor is to do. Each becomes one line, under its main heading.'
             ) : (
-              'Tick the BOQ lines this contractor is to do. Their headings come with them.'
+              'Tick the BOQ lines this contractor is to do. The headings that come with them are shown above the list.'
             )}
           </div>
           <div className="flex gap-2">
@@ -325,6 +338,34 @@ export function BoqPicker({
               <Select aria-label="How much is given" value={left} onChange={(e) => setLeft(e.target.value as Left)} options={LEFT_FILTERS} />
             )}
           </div>
+
+          {coming.length > 0 && (
+            <fieldset className="rounded-lg border border-border px-3 pb-2 pt-1">
+              <legend className="px-1 text-[13px] font-medium">Headings that come with them</legend>
+              <p className="mb-1 text-[12px] text-muted-foreground">Only these and the lines you ticked are added. Untick a heading to leave it out.</p>
+              <div className="flex max-h-24 flex-col gap-1 overflow-y-auto">
+                {coming.map((h) => (
+                  <label key={h.key} className="flex items-start gap-2 text-[13px]" style={{ paddingLeft: `${(h.level ?? 0) * 1.25}rem` }}>
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      aria-label={`Bring the heading ${h.description}`}
+                      checked={!leaveOut.has(h.key!)}
+                      onChange={(e) =>
+                        setLeaveOut((s) => {
+                          const n = new Set(s)
+                          if (e.target.checked) n.delete(h.key!)
+                          else n.add(h.key!)
+                          return n
+                        })
+                      }
+                    />
+                    <span>{`${h.item_no || ''} ${h.description}`.trim()}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
 
           {headings ? (
             <>
@@ -472,7 +513,7 @@ export function BoqPicker({
                             <td colSpan={9} className="px-2 py-1.5" style={{ paddingLeft: `${0.5 + (l.level ?? 0) * 1.25}rem` }}>
                               <span className={cn('font-semibold', (l.level ?? 0) > 0 && 'text-[12.5px]')}>{`${l.item_no || ''} ${l.description}`.trim()}</span>
                               {l.notes && (
-                                <span className="mt-0.5 line-clamp-2 block text-xs italic text-muted-foreground" title={l.notes}>
+                                <span className="mt-0.5 line-clamp-2 text-xs italic text-muted-foreground" title={l.notes}>
                                   {l.notes}
                                 </span>
                               )}

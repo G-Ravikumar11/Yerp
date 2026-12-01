@@ -28,12 +28,13 @@ vi.mock('@/lib/api', async (orig) => ({
 
 import { BoqPicker } from './BoqPicker'
 
-const mount = (startMode: 'lines' | 'headings' = 'lines') =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <BoqPicker orderId={5} jobId={8} open onOpenChange={() => {}} onAdd={() => {}} current={[]} startMode={startMode} />
-    </QueryClientProvider>,
-  )
+const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const picker = (qc: QueryClient, startMode: 'lines' | 'headings' = 'lines', open = true, current: { is_header: boolean; boq_key: string }[] = []) => (
+  <QueryClientProvider client={qc}>
+    <BoqPicker orderId={5} jobId={8} open={open} onOpenChange={() => {}} onAdd={() => {}} current={current} startMode={startMode} />
+  </QueryClientProvider>
+)
+const mount = (startMode: 'lines' | 'headings' = 'lines') => render(picker(client(), startMode))
 
 describe('Building a work order from the BOQ, as the sheet reads', () => {
   it('shows every heading - main and sub - with its text, each line with its grade, and fills the rate in', async () => {
@@ -70,6 +71,40 @@ describe('Building a work order from the BOQ, as the sheet reads', () => {
   })
 })
 
+describe('Only what is ticked comes down', () => {
+  const bring = (name: string) => screen.queryByRole('checkbox', { name: `Bring the heading ${name}` }) as HTMLInputElement | null
+  it('shows the headings that come with the lines, and leaves out one that is unticked', async () => {
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('checkbox', { name: 'Take Tower Columns(Found to Plinth)' }))
+    expect(bring('REINFORCED CEMENT CONCRETE')!.checked).toBe(true)
+    expect(bring('Basement-02(Grade Slab Lvl)')!.checked).toBe(true)
+    expect(bring('PLAIN CEMENT CONCRETE')).toBeNull()                                     // nothing under it is ticked
+    await user.click(bring('REINFORCED CEMENT CONCRETE')!)
+    await user.click(screen.getByRole('button', { name: /Add 1 line to the work order/ }))
+    const body = post.mock.calls.at(-1)![1] as { lines: { key: string }[]; leave_out?: string[] }
+    expect(body.lines.map((l) => l.key)).toEqual(['t'])
+    expect(body.leave_out).toEqual(['rcc'])
+  })
+  it('does not ask again about a heading that is already on the schedule', async () => {
+    const user = userEvent.setup()
+    render(picker(client(), 'lines', true, [{ is_header: true, boq_key: 'rcc' }]))
+    await user.click(await screen.findByRole('checkbox', { name: 'Take Tower Columns(Found to Plinth)' }))
+    expect(bring('REINFORCED CEMENT CONCRETE')).toBeNull()
+    expect(bring('Basement-02(Grade Slab Lvl)')).toBeTruthy()
+  })
+  it('has nothing ticked when it is opened again after being cancelled', async () => {
+    const user = userEvent.setup()
+    const qc = client()
+    const { rerender } = render(picker(qc))
+    await user.click(await screen.findByRole('checkbox', { name: 'Take Footings' }))
+    rerender(picker(qc, 'lines', false))
+    rerender(picker(qc, 'lines', true))
+    expect(((await screen.findByRole('checkbox', { name: 'Take Footings' })) as HTMLInputElement).checked).toBe(false)
+    expect((screen.getByRole('button', { name: /to the work order/ }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
 describe('A heading shows what the lines under it add up to', () => {
   const row = (over: Partial<LineRow>): LineRow => ({
     activity_no: '', item_code: '', item_description: 'x', technical_spec: '', uom: 'cum', quantity: null, unit_rate: null, tolerance_percent: null,
@@ -86,5 +121,14 @@ describe('A heading shows what the lines under it add up to', () => {
       row({ quantity: 1, unit_rate: 7 }),
     ]
     expect(headingTotals(rows)).toEqual([1100, 1000, null, 100, null, 7, null])
+  })
+  it('and down to a BOQ line that stands beside it, its own heading left out', () => {
+    const rows = [
+      row({ is_header: true, heading_level: 1, activity_no: '2' }),
+      row({ quantity: 10, unit_rate: 100, activity_no: '2.1', boq_key: 'a' }),
+      row({ quantity: 1, unit_rate: 5, activity_no: '2' }),                                // typed in by hand: whatever its number, it is under the heading
+      row({ quantity: 3, unit_rate: 600, activity_no: '3', boq_key: 'c' }),
+    ]
+    expect(headingTotals(rows)).toEqual([1005, null, null, null])
   })
 })

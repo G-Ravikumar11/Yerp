@@ -232,11 +232,14 @@ export const pullBoqLines = (
   lines: { key: string; quantity: number; rate?: number }[],
   groups: BoqGroupPick[] = [],
   current?: Partial<ScheduleRow>[],
+  /** Headings over them that are not to come down with them. */
+  leaveOut: string[] = [],
 ) =>
   post<{ lines: ScheduleRow[]; headings: ScheduleRow[]; rows?: ScheduleRow[]; warnings: string[] }>(`/api/wo/orders/${orderId}/boq-lines`, {
     lines,
     groups,
     ...(current ? { current } : {}),
+    ...(leaveOut.length ? { leave_out: leaveOut } : {}),
   })
 
 /**
