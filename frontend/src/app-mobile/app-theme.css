@@ -197,3 +197,16 @@ html.app-ui select:focus-visible {
 html.app-ui input.outline-none:focus-visible {
   box-shadow: none;
 }
+
+/*
+ * Nothing on a screen may be wider than the screen. A page laid out as a plain `grid` has one column that grows to fit its
+ * widest content, so a wide table or preview inside it made the whole column wider than the phone: the tiles and text ran
+ * off the right edge, and the table inside could not scroll because its box had grown with it. A grid's children may shrink
+ * below their content (a table then scrolls inside its own card, as it always did on the website). In the base layer, so
+ * a screen that sets its own minimum width (min-w-*) still wins.
+ */
+@layer base {
+  html.app-ui main .grid > * {
+    min-width: 0;
+  }
+}

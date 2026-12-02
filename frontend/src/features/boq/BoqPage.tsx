@@ -426,7 +426,9 @@ function SummaryView({ summary, loading, gst, onGst }: { summary?: BoqSummary; l
   const money = (v?: number) => formatINR(v ?? 0)
   const left = summary?.rate_only_items ?? 0
   return (
-    <div className="grid gap-5">
+    // grid-cols-1 (not a bare grid): the one column may be no wider than the screen, so the table inside scrolls sideways
+    // by itself. A bare grid column grows to its widest content, which pushed the tiles and the table off the phone's edge.
+    <div className="grid grid-cols-1 gap-5">
       <StatGrid>
         <Stat label="Total" value={compactINR(summary?.total)} loading={loading} />
         <Stat label={`GST @${summary?.gst_percent ?? gst}%`} value={compactINR(summary?.gst)} loading={loading} />

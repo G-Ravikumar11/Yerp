@@ -20,7 +20,7 @@ export function Tabs<V extends string>({ items, value, onChange, label, size = '
   const id = useId()
   const lg = size === 'lg'
   const list = (
-    <div role="tablist" aria-label={label} className={cn('flex gap-1 overflow-x-auto bg-muted', lg ? 'w-fit rounded-xl p-1' : 'rounded-xl p-1')}>
+    <div role="tablist" aria-label={label} className={cn('flex gap-1 overflow-x-auto bg-muted', lg ? 'w-fit max-w-full rounded-xl p-1' : 'rounded-xl p-1')}>
       {items.map((t) => {
         const on = t.value === value
         return (
