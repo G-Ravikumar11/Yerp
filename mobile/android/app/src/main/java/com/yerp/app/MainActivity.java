@@ -18,7 +18,9 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(PushGuardPlugin.class);
+        registerPlugin(ShellColorsPlugin.class);
         super.onCreate(savedInstanceState);
+        ShellColorsPlugin.applyLast(this);
         YerpApplication.record(this);
         // The app's pages are served from https://localhost and the API from Railway, so the sign-in cookie is a
         // third-party cookie to the WebView. Android drops those by default, which would sign everyone straight out.

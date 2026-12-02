@@ -62,7 +62,7 @@ html.app-ui {
   --app-grad: linear-gradient(135deg, #d0463c 0%, #e2685d 100%);
   --app-dark: linear-gradient(170deg, #2b1d1f 0%, #171213 100%);
   --app-amber: #f5c542;
-  --app-glass: #ffffff;
+  --app-glass: #f1efea;
   --app-card-shadow: 0 1px 2px rgb(17 19 24 / 0.04), 0 14px 24px -18px rgb(17 19 24 / 0.28);
   --app-bar-shadow: 0 -1px 0 rgb(17 19 24 / 0.06);
   --shadow-card: var(--app-card-shadow);
@@ -104,7 +104,7 @@ html.app-ui.dark {
 
   --app-grad: linear-gradient(135deg, #d0463c 0%, #e8695e 100%);
   --app-dark: linear-gradient(170deg, #2e2022 0%, #1a1415 100%);
-  --app-glass: #181415;
+  --app-glass: #121011;
   --app-card-shadow: none;
   --app-bar-shadow: 0 -1px 0 rgb(255 255 255 / 0.06);
 }
@@ -185,4 +185,15 @@ html.app-ui.dark .chart-glow .recharts-bar-rectangle path {
 }
 html.app-ui ::selection {
   background: color-mix(in srgb, var(--primary) 25%, transparent);
+}
+
+/* The page's own glow around a field being typed in is blue; here it is the red, and the pill search boxes (which draw their own
+   outline round the whole pill) get none inside it. */
+html.app-ui input:focus-visible,
+html.app-ui textarea:focus-visible,
+html.app-ui select:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+html.app-ui input.outline-none:focus-visible {
+  box-shadow: none;
 }

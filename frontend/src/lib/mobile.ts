@@ -65,6 +65,8 @@ export async function initMobile() {
   })
 }
 
+const ShellColors = registerPlugin<{ paint(o: { color: string; dark: boolean }): Promise<void> }>('ShellColors')
+
 let barDark: boolean | null = null
 
 /** The phone's status bar in the page's colours: the app's paper in light, near-black in dark. */
@@ -72,8 +74,14 @@ async function paintStatusBar() {
   const dark = document.documentElement.classList.contains('dark')
   if (dark === barDark) return
   barDark = dark
+  const paper = dark ? '#121011' : '#f1efea'
   await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light })
-  if (Capacitor.getPlatform() === 'android') await StatusBar.setBackgroundColor({ color: dark ? '#121011' : '#f1efea' })
+  if (Capacitor.getPlatform() === 'android') {
+    await StatusBar.setBackgroundColor({ color: paper }).catch(() => undefined)
+    // What is behind the page (under the status bar and the gesture bar) is the window itself on newer Androids; builds from
+    // before this plugin existed refuse the call, which is fine.
+    await ShellColors.paint({ color: paper, dark }).catch(() => undefined)
+  }
 }
 
 let screensGood = false
