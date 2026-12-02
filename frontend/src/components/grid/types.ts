@@ -96,15 +96,16 @@ export interface DataGridProps<T> {
   /** Show at least this many rows, padding with blanks. */
   minRows?: number
   /**
-   * A button at the end of every row that takes the whole row out, and the rows under it move up into its place.
+   * Buttons at the end of every row: one puts an empty row under it (for a sub-item), one takes the whole row out and
+   * the rows under it move up into its place.
    * On wherever the sheet can be edited; off for a sheet whose rows are fixed (the rows of a document being read in).
    */
   deleteRows?: boolean
   /**
-   * What the rows become once rows have been deleted (numbered again, say). It is part of the same change, so one
-   * Ctrl+Z puts back both the rows and what they were before.
+   * What the rows become after any change made in the sheet (numbered again, say). It is part of the same change,
+   * so one Ctrl+Z puts back both the rows and what they were before. Not called for undo and redo.
    */
-  afterDelete?: (rows: T[]) => T[]
+  adjust?: (rows: T[], info: ChangeInfo) => T[]
   readOnly?: boolean
   /** Visible height of the body in pixels before it scrolls. */
   maxHeight?: number

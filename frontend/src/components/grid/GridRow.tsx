@@ -1,12 +1,12 @@
 import { memo } from 'react'
-import { AlertCircle, Trash2 } from 'lucide-react'
+import { AlertCircle, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { displayValue, getValue, isReadOnly } from './model'
 import type { Column } from './types'
 
 export const ROW_NUMBER_WIDTH = 52
-/** The column at the end with each row's delete button. */
-export const DELETE_WIDTH = 40
+/** The column at the end with each row's buttons: a row under it, and delete. */
+export const DELETE_WIDTH = 68
 
 export interface Layout {
   widths: number[]
@@ -38,6 +38,7 @@ export interface Handlers {
   rowHeaderDown: (r: number, e: React.MouseEvent) => void
   toggle: (r: number, c: number) => void
   deleteRow: (r: number) => void
+  insertBelow: (r: number) => void
 }
 
 export const cellId = (gridId: string, r: number, c: number) => `${gridId}-r${r}c${c}`
@@ -172,7 +173,19 @@ function GridRowImpl<T>({
         )
       })}
       {layout.deletes && (
-        <div role="gridcell" style={{ width: DELETE_WIDTH }} className="sticky right-0 z-10 flex shrink-0 items-center justify-center border-b border-l border-border bg-surface">
+        <div role="gridcell" style={{ width: DELETE_WIDTH }} className="sticky right-0 z-10 flex shrink-0 items-center justify-center gap-0.5 border-b border-l border-border bg-surface">
+          {real && (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={`Add a row under row ${index + 1}`}
+              title="Add an empty row under this one (Ctrl+Enter), for a sub-item"
+              onClick={() => handlers.insertBelow(index)}
+              className="rounded-md p-1.5 text-subtle hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Plus className="size-3.5" />
+            </button>
+          )}
           {real && (
             <button
               type="button"

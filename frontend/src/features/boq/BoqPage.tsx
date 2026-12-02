@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { Download, FileUp, GitBranch, Plus, Save, ShoppingCart } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
-import { DataGrid, type Column } from '@/components/grid'
+import { DataGrid, GridHelp, type Column } from '@/components/grid'
 import { DataTable, type TableColumn } from '@/components/data/DataTable'
 import { Badge, Button, Field, Input, Modal, Stat, StatGrid, Tabs, Textarea } from '@/components/ui'
 import {
@@ -267,6 +267,7 @@ export default function BoqPage() {
                 <Save /> Save the BOQ
               </Button>
               {dirty && <Badge tone="warning">Unsaved changes</Badge>}
+              <GridHelp />
               <span className="text-xs text-muted-foreground">Paste lines straight from Excel (Item No., Group code, Description, Unit, Qty, Rate). A line with no quantity or rate is saved as a heading.</span>
             </div>
           )}

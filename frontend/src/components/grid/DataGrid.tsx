@@ -82,7 +82,7 @@ export function DataGrid<T>({
   minRows = 0,
   readOnly = false,
   deleteRows = true,
-  afterDelete,
+  adjust,
   maxHeight = 560,
   rowHeight = 38,
   rowClassName,
@@ -204,8 +204,9 @@ export function DataGrid<T>({
     h.past.push(rows)
     if (h.past.length > HISTORY_LIMIT) h.past.shift()
     h.future = []
-    h.last = next
-    onRowsChange(next, info)
+    const out = adjust ? adjust(next, info) : next
+    h.last = out
+    onRowsChange(out, info)
   }
 
   const undo = () => {
@@ -392,8 +393,7 @@ export function DataGrid<T>({
 
   const removeRows = () => {
     if (readOnly || range.r0 >= rows.length) return
-    const kept = rows.filter((_, i) => i < range.r0 || i > range.r1)
-    const next = afterDelete ? afterDelete(kept) : kept
+    const next = rows.filter((_, i) => i < range.r0 || i > range.r1)
     apply(next, { kind: 'delete', range }, `${Math.min(range.r1, rows.length - 1) - range.r0 + 1} row(s) removed`)
     setSel((s) => ({ anchor: { r: range.r0, c: s.anchor.c }, active: { r: range.r0, c: s.active.c } }))
   }
@@ -402,10 +402,23 @@ export function DataGrid<T>({
   const deleteRow = (r: number) => {
     if (!deletes || r >= rows.length) return
     setEdit(null)
-    const kept = rows.filter((_, i) => i !== r)
-    apply(afterDelete ? afterDelete(kept) : kept, { kind: 'delete', range: { r0: r, r1: r, c0: 0, c1: lastCol } }, `Row ${r + 1} deleted - Ctrl+Z brings it back`)
+    apply(rows.filter((_, i) => i !== r), { kind: 'delete', range: { r0: r, r1: r, c0: 0, c1: lastCol } }, `Row ${r + 1} deleted - Ctrl+Z brings it back`)
     const up = (cell: Cell) => ({ r: cell.r > r ? cell.r - 1 : cell.r, c: cell.c })
     setSel((s) => ({ anchor: up(s.anchor), active: up(s.active) }))
+    focusGrid()
+  }
+
+  /** An empty row straight under row r - a sub-item under its line - with the cursor in it, ready to type. */
+  const insertBelow = (r: number) => {
+    if (!deletes || r >= rows.length) return
+    setEdit(null)
+    const next = rows.slice()
+    next.splice(r + 1, 0, newRowRef.current())
+    apply(next, { kind: 'insert', range: { r0: r + 1, r1: r + 1, c0: 0, c1: lastCol } }, `Row added under row ${r + 1} - type in it, or Ctrl+Z to take it back`)
+    // The cursor waits in the column that must be filled (the description), else where it was.
+    const c = columns.findIndex((col) => col.required && !isReadOnly(col, next[r + 1], r + 1))
+    const at = { r: r + 1, c: c >= 0 ? c : sel.active.c }
+    setSel({ anchor: at, active: at })
     focusGrid()
   }
 
@@ -460,6 +473,9 @@ export function DataGrid<T>({
       // Off either end, Tab carries on out of the sheet rather than trapping the keyboard.
       if (next) select(next)
       else handled = false
+    } else if (key === 'Enter' && mod && !e.shiftKey) {
+      if (readOnly) handled = false
+      else insertBelow(active.r)
     } else if (key === 'Enter') {
       select({ r: active.r + (e.shiftKey ? -1 : 1), c: active.c })
     } else if (key === 'Home') {
@@ -548,6 +564,7 @@ export function DataGrid<T>({
     },
     toggle,
     deleteRow,
+    insertBelow,
   }
 
   const startEditAt = (r: number, c: number) => {
@@ -567,6 +584,7 @@ export function DataGrid<T>({
       rowHeaderDown: (...a) => handlers.current.rowHeaderDown(...a),
       toggle: (...a) => handlers.current.toggle(...a),
       deleteRow: (...a) => handlers.current.deleteRow(...a),
+      insertBelow: (...a) => handlers.current.insertBelow(...a),
     }),
     [],
   )
@@ -691,7 +709,7 @@ export function DataGrid<T>({
                 </div>
               )
             })}
-            {deletes && <div role="columnheader" aria-label="Delete row" style={{ width: DELETE_WIDTH }} className="sticky right-0 z-10 shrink-0 border-b border-l border-border bg-surface" />}
+            {deletes && <div role="columnheader" aria-label="Add or delete a row" style={{ width: DELETE_WIDTH }} className="sticky right-0 z-10 shrink-0 border-b border-l border-border bg-surface" />}
           </div>
 
           <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>

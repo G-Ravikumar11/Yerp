@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
  * A small (i) button: press it and a few lines say what this screen or tab is for. It closes on a second press,
  * on Escape, and on a click anywhere else.
  */
-export function InfoTip({ title, children, align = 'left', className }: { title: string; children: React.ReactNode; align?: 'left' | 'right'; className?: string }) {
+export function InfoTip({ title, children, align = 'left', className, wide = false }: { title: string; children: React.ReactNode; align?: 'left' | 'right'; className?: string; wide?: boolean }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLSpanElement>(null)
   const id = useId()
@@ -31,9 +31,9 @@ export function InfoTip({ title, children, align = 'left', className }: { title:
         <Info className="size-4" />
       </button>
       {open && (
-        <div id={id} role="note" className={cn('absolute top-full z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover p-3 text-left shadow-lift animate-pop', align === 'right' ? 'right-0' : 'left-0')}>
+        <div id={id} role="note" className={cn('absolute top-full z-40 mt-2 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover p-3 text-left shadow-lift animate-pop', wide ? 'w-96' : 'w-72', align === 'right' ? 'right-0' : 'left-0')}>
           <p className="text-[13px] font-semibold text-foreground">{title}</p>
-          <p className="mt-1 text-[13px] leading-snug text-muted-foreground">{children}</p>
+          <div className="mt-1 text-[13px] leading-snug text-muted-foreground">{children}</div>
         </div>
       )}
     </span>

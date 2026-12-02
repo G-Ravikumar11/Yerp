@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { FileUp, Landmark, Layers, ListOrdered, ListTree, Merge, Sigma, Split } from 'lucide-react'
-import { DataGrid, type Column } from '@/components/grid'
+import { DataGrid, GridHelp, type Column } from '@/components/grid'
+import type { ChangeInfo } from '@/components/grid/types'
 import { Badge, Button, ConfirmDialog, Field, Modal, Select } from '@/components/ui'
 import { chargeBudget, importSchedule, orderKeys, type Order, type OrderItem, type Vocabulary } from '@/api/orders'
 import { arrangeSchedule, cumulativeSchedule, type ScheduleRow } from '@/api/boq'
@@ -142,6 +143,16 @@ export function renumber(rows: LineRow[]): LineRow[] {
     open.push({ was, now: level })
     return { ...r, activity_no, heading_level: level }
   })
+}
+
+/**
+ * What the sheet does by itself after a change: rows deleted, or a line given its words with no Activity No., and the
+ * schedule is numbered again. Any other change - a number being typed, say - is left as it is.
+ */
+export function numberAfter(rows: LineRow[], info: ChangeInfo): LineRow[] {
+  if (info.kind === 'delete') return renumber(rows)
+  const needs = rows.some((r) => !r.is_header && r.item_description.trim() && !r.activity_no.trim())
+  return needs ? renumber(rows) : rows
 }
 
 /** What each heading adds up to, as the sheet would show it: the lines under it, down to the next heading - or line - as high as it. */
@@ -307,8 +318,16 @@ export function ScheduleTab({
     onSuccess: (r) => onRows(r.rows.map((x) => fromServer(x, onlyBudget))),
   })
 
+  // An order that was signed keeps its lines as signed: more lines go on a revision, which is approved again.
+  const locked = disabled && ['APPROVED', 'EXECUTED'].includes(order.status)
   return (
     <div>
+      {locked && (
+        <p role="note" className="mb-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-[13px]">
+          This order is approved, so its lines are locked as they were signed. To add a line or a sub-item, press <b>Amend</b> at the top: a revision opens with
+          every line, you add to it, and it goes for approval. This order stays in use until the revision is approved.
+        </p>
+      )}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {!disabled && (
           <>
@@ -404,6 +423,7 @@ export function ScheduleTab({
           </Badge>
         )}
         {dirty && !disabled && <Badge tone="warning">Unsaved changes</Badge>}
+        {!disabled && <GridHelp numbered />}
       </div>
 
       {budgets.length > 0 && (
@@ -421,7 +441,7 @@ export function ScheduleTab({
         columns={columns}
         rows={rows}
         onRowsChange={(next) => onRows(next)}
-        afterDelete={renumber}
+        adjust={numberAfter}
         newRow={blankLine}
         readOnly={disabled}
         autoGrow={!disabled}

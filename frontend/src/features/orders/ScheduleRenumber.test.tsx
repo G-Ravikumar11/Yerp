@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui'
 import type { Order } from '@/api/orders'
-import { renumber, ScheduleTab, type LineRow } from './ScheduleTab'
+import { numberAfter, renumber, ScheduleTab, type LineRow } from './ScheduleTab'
 
 const row = (activity_no: string, item_description: string, over: Partial<LineRow> = {}): LineRow => ({
   activity_no, item_code: '', item_description, technical_spec: '', uom: 'sft', quantity: 10, unit_rate: 5, tolerance_percent: null, budget_id: '',
@@ -55,13 +55,27 @@ describe('numbered again after a delete', () => {
   })
 })
 
-const ORDER = { id: 5, job_id: 8, on_boq: true, budgets: [] } as unknown as Order
+describe('a new line gets its number', () => {
+  const typed = (rows: LineRow[]) => numberAfter(rows, { kind: 'edit' })
+  it('when it is given words and has no number, and the lines after it move on one', () => {
+    const rows = [...ICONICA.slice(0, 4), row('', 'B4 28th Floor - part A'), ...ICONICA.slice(4)]
+    expect(numbers(typed(rows)).slice(3, 7)).toEqual(['1.1.1.1 B4 28th Floor', '1.1.1.2 B4 28th Floor - part A', '1.1.1.3 B4 29th Floor', '1.1.2 WING - B5'])
+  })
+  it('not while it is still empty, nor when a number is typed by hand', () => {
+    const empty = [...ICONICA.slice(0, 4), row('', '', { boq_key: '' }), ...ICONICA.slice(4)]
+    expect(typed(empty)).toBe(empty)
+    const own = ICONICA.map((r) => (r.item_description === 'Skilled - CARPENTER' ? { ...r, activity_no: '7' } : r))
+    expect(typed(own)).toBe(own)
+  })
+})
 
-function Screen() {
+const ORDER = { id: 5, job_id: 8, on_boq: true, budgets: [], status: 'DRAFT' } as unknown as Order
+
+function Screen({ disabled = false, status = 'DRAFT' }: { disabled?: boolean; status?: string }) {
   const [rows, setRows] = useState(ICONICA)
   return (
     <QueryClientProvider client={new QueryClient()}><TooltipProvider><MemoryRouter>
-      <ScheduleTab order={ORDER} rows={rows} onRows={setRows} disabled={false} vocab={undefined} onCostCentre={() => {}} dirty onCharged={() => {}} />
+      <ScheduleTab order={{ ...ORDER, status } as Order} rows={rows} onRows={setRows} disabled={disabled} vocab={undefined} onCostCentre={() => {}} dirty onCharged={() => {}} />
       <output aria-label="numbers">{rows.map((r) => r.activity_no).join(' ')}</output>
     </MemoryRouter></TooltipProvider></QueryClientProvider>
   )
@@ -77,6 +91,22 @@ describe('the schedule tab', () => {
     expect(out.textContent).toBe('1 1.1 1.1.1 1.1.2 1.1.3 1.1.3.1 1.1.3.2 2 3')
     await user.keyboard('{Control>}z{/Control}')
     expect(out.textContent).toBe(before)
+  })
+  it('puts a sub-item under a line, numbers it when its words are typed, and says how in the (i)', async () => {
+    const user = userEvent.setup()
+    render(<Screen />)
+    const out = screen.getByRole('status', { name: 'numbers' })
+    await user.click(within(screen.getByRole('grid')).getByRole('button', { name: 'Add a row under row 4' }))
+    expect(out.textContent).toBe('1 1.1 1.1.1 1.1.1.1  1.1.1.2 1.1.2 1.1.2.1 1.1.2.2 2 3')
+    await user.keyboard('Part A{Enter}')
+    expect(out.textContent).toBe('1 1.1 1.1.1 1.1.1.1 1.1.1.2 1.1.1.3 1.1.2 1.1.2.1 1.1.2.2 2 3')
+    await user.click(screen.getByRole('button', { name: 'About Adding and removing lines' }))
+    expect(screen.getByRole('note').textContent).toMatch(/Ctrl\+Enter/)
+  })
+  it('on an approved order says the lines are locked and how to add one: Amend', () => {
+    render(<Screen disabled status="APPROVED" />)
+    expect(screen.getByRole('note').textContent).toMatch(/press Amend/)
+    expect(screen.queryByRole('button', { name: /Add a row under/ })).toBeNull()
   })
   it('does the same when rows are taken out from the keyboard (Ctrl+-)', async () => {
     const user = userEvent.setup()

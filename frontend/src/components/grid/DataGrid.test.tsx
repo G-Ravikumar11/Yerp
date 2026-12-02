@@ -412,6 +412,62 @@ describe('the delete button at the end of a row', () => {
   })
 })
 
+describe('a row put under another', () => {
+  const descs = () => latest.map((r) => r.desc)
+  const plus = (n: number) => screen.queryByRole('button', { name: `Add a row under row ${n}` })
+
+  it('opens an empty row straight under the one pressed, with the cursor in the column to fill', async () => {
+    const user = await start({ initial: [line({ desc: 'a' }), line({ desc: 'b' }), line({ desc: 'c' })] })
+    await user.click(cell(2, 3))
+    await user.click(plus(1)!)
+    expect(descs()).toEqual(['a', '', 'b', 'c'])
+    expect(changes.at(-1)).toMatchObject({ kind: 'insert', range: { r0: 1, r1: 1 } })
+    expect(active()).toEqual([1, 0])
+    expect(grid()).toHaveFocus()
+    await user.keyboard('a.1{Enter}')
+    expect(descs()).toEqual(['a', 'a.1', 'b', 'c'])
+  })
+
+  it('does the same from the keyboard with Ctrl+Enter, under the row the cursor is on', async () => {
+    const user = await start({ initial: [line({ desc: 'a' }), line({ desc: 'b' })] })
+    await user.keyboard('{ArrowDown}{Control>}{Enter}{/Control}')
+    expect(descs()).toEqual(['a', 'b', ''])
+    expect(active()).toEqual([2, 0])
+    await user.keyboard('{ArrowUp}{ArrowUp}{Control>}{Enter}{/Control}x{Enter}')
+    expect(descs()).toEqual(['a', 'x', 'b', ''])
+  })
+
+  it('is taken back by one Ctrl+Z, and plain Enter still only moves down', async () => {
+    const user = await start({ initial: [line({ desc: 'a' }), line({ desc: 'b' })] })
+    await user.click(plus(1)!)
+    await user.keyboard('{Control>}z{/Control}')
+    expect(descs()).toEqual(['a', 'b'])
+    await user.keyboard('{Enter}')
+    expect(descs()).toEqual(['a', 'b'])
+  })
+
+  it('is not offered on the empty row waiting at the bottom, nor on a sheet that is only read', async () => {
+    const { unmount } = render(<Harness initial={[line({ desc: 'a' })]} />)
+    expect(plus(1)).toBeTruthy()
+    expect(plus(2)).toBeNull()
+    unmount()
+    const user = userEvent.setup()
+    render(<Harness initial={[line({ desc: 'a' })]} readOnly />)
+    expect(plus(1)).toBeNull()
+    await user.click(cell(0, 0))
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(latest).toHaveLength(1)
+  })
+
+  it('is not done from the keyboard where the screen keeps its rows fixed', async () => {
+    const user = userEvent.setup()
+    render(<Harness initial={[line({ desc: 'a' })]} deleteRows={false} />)
+    await user.click(cell(0, 0))
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(latest).toHaveLength(1)
+  })
+})
+
 describe('problems', () => {
   it('flags a bad value, counts it, and jumps to it', async () => {
     const user = await start({ initial: [line({ desc: 'ok', qty: 1 }), line({ desc: 'bad', qty: -3 })] })
