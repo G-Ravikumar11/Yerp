@@ -3,12 +3,14 @@ import { ArrowRight, Bell, BookOpen, ChevronRight, FileCheck2, Grid2x2, ListChec
 import { useInbox } from '@/api/approvals'
 import { attentionHref, useAttention } from '@/api/dashboard'
 import { useDayPlan } from '@/api/schedule'
+import { useStories } from '@/api/stories'
 import { Skeleton } from '@/components/ui'
 import { today } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import { cn, compactINR } from '@/lib/utils'
 import { ClockPanel } from './ClockPanel'
 import { letters, useCurrentSite, useSite } from './site'
+import { SiteCards } from './SiteCards'
 import { StoriesRow } from './Stories'
 import { Label, Pill, redBtn, roundBtn, Sheet } from './ui'
 
@@ -18,9 +20,6 @@ const greeting = () => {
 }
 
 const COLOURS = ['#d0463c', '#3b63c4', '#1f9d55', '#b7791f', '#8a4bb8', '#1d8197']
-
-/** The photo behind the card at the top of Home. */
-const HERO = `${import.meta.env.BASE_URL}site/img/sites/giddaluru-c2.jpg`
 
 function Ring({ percent }: { percent: number }) {
   const p = Math.max(0, Math.min(100, Math.round(percent)))
@@ -62,6 +61,7 @@ export default function TodayPage() {
   const plan = useDayPlan(site?.id ?? 0, today())
   const attention = useAttention()
   const inbox = useInbox()
+  const stories = useStories()
   if (isLoading) return <Skeleton className="mt-4 h-64 w-full rounded-2xl" />
   if (user?.headOffice) return <Navigate to="/ho" replace />
 
@@ -72,6 +72,8 @@ export default function TodayPage() {
   const items = (attention.data?.items ?? []).slice(0, 3)
   const waiting = inbox.data?.mine ?? 0
   const waitingValue = (inbox.data?.items ?? []).filter((i) => i.mine).reduce((n, i) => n + (i.amount || 0), 0)
+  // Each site's card shows the newest photo its diary has in the row, or the standard one until it has any.
+  const cards = list.map((p) => ({ id: p.id, name: p.name, cover: stories.data?.sites.find((x) => x.job_id === p.id)?.stories.at(-1)?.thumb_url }))
   const quick = QUICK.filter((q) => !q.perm || can(q.perm))
 
   return (
@@ -95,22 +97,8 @@ export default function TodayPage() {
       {/* The sites' photos from their diaries, as stories. */}
       <StoriesRow />
 
-      {/* Today at a glance: a photo card that says what most needs doing, and the day's figures under it. */}
-      <div className="relative h-[188px] overflow-hidden rounded-[22px] bg-[image:var(--app-dark)] shadow-[0_18px_30px_-18px_rgb(0_0_0/0.55)]">
-        <img src={HERO} alt="" className="absolute inset-0 size-full object-cover" />
-        <span className="absolute inset-0 bg-gradient-to-b from-black/5 via-black/25 to-black/80" aria-hidden />
-        <div className="absolute inset-x-4 bottom-[62px] text-white">
-          <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#ffb4a8]">
-            {waiting > 0 ? `${waiting} ${waiting === 1 ? 'approval' : 'approvals'}${waitingValue > 0 ? ` · ${compactINR(waitingValue)}` : ''}` : 'Today on site'}
-          </div>
-          <div className="mt-1 truncate font-[family-name:var(--font-display)] text-[19px] font-bold leading-tight">
-            {waiting > 0 ? 'Clear them so work can move' : site ? site.name : 'All quiet: nothing waits on you'}
-          </div>
-        </div>
-        <Link to={waiting > 0 ? '/approvals' : site ? `/projects/programme?job=${site.id}` : '/projects'} className={cn(redBtn, 'absolute bottom-3.5 left-4 h-10 px-4 text-[13.5px]')}>
-          {waiting > 0 ? 'Review' : 'Open today'} <ArrowRight className="size-4" />
-        </Link>
-      </div>
+      {/* Today at a glance: a photo card for each site (swipe sideways), and the day's figures under it. */}
+      <SiteCards sites={cards} currentId={site?.id} onPick={set} waiting={waiting} waitingValue={waitingValue} />
       <div className="mt-3 grid grid-cols-3 gap-2">
         <Figure big={tasks.length ? `${done}/${tasks.length}` : `${Math.round(percent)}%`} label={tasks.length ? 'Tasks done' : 'Work done'} />
         <Figure big={list.length} label="Sites active" />

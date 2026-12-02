@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { AlertTriangle, BookOpen, ClipboardCheck, ListChecks, MapPin, PackageCheck, Receipt, Ruler, Wallet, X, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, BookOpen, Camera, ClipboardCheck, ListChecks, MapPin, PackageCheck, Receipt, Ruler, Wallet, X, type LucideIcon } from 'lucide-react'
 import { useSiteCash } from '@/api/sitecash'
 import { useSession } from '@/lib/session'
+import { FeedSheet } from './FeedSheet'
 import { useCurrentSite } from './site'
 
 /**
@@ -10,8 +12,10 @@ import { useCurrentSite } from './site'
  * (and, for the diary, the measurement book, the goods receipt and the cash box, on today's form). A tile appears only for
  * someone who may do it.
  */
-export const TILES: { label: string; hint: string; to: (site: number) => string; perm?: string; icon: LucideIcon; needsBox?: boolean; staffOnly?: boolean }[] = [
+export const TILES: { label: string; hint: string; to: (site: number) => string; perm?: string; icon: LucideIcon; needsBox?: boolean; staffOnly?: boolean; feed?: boolean }[] = [
   { label: 'Site diary', hint: 'Labour, weather, photos', to: (s) => `/projects/diary?job=${s}&today=1`, perm: 'site.record', icon: BookOpen },
+  // Opens its own sheet (photos and a line, posted into today's diary); `to` is where the diary itself is.
+  { label: 'Feed', hint: 'Post a photo of the site', to: (s) => `/projects/diary?job=${s}&today=1`, perm: 'site.record', icon: Camera, feed: true },
   { label: 'Tasks', hint: 'Tick what got done', to: (s) => `/projects/programme?job=${s}`, icon: ListChecks },
   { label: 'Measurement', hint: 'No × L × B × D', to: (s) => `/subcontractors/measurement-book?site=${s}&add=1`, perm: 'site.record', icon: Ruler },
   { label: 'Goods in', hint: 'Material at the gate', to: (s) => `/store/hub/inward/grn/new?project=${s}`, perm: 'store.inward.create', icon: PackageCheck },
@@ -22,7 +26,7 @@ export const TILES: { label: string; hint: string; to: (site: number) => string;
 ]
 
 /** The tiles themselves. Kept apart so the cash boxes are looked up only while the sheet is open, not every time the app starts. */
-function Tiles({ onClose }: { onClose: () => void }) {
+function Tiles({ onClose, onFeed }: { onClose: () => void; onFeed: () => void }) {
   const go = useNavigate()
   const { can, user } = useSession()
   const { site } = useCurrentSite()
@@ -32,8 +36,8 @@ function Tiles({ onClose }: { onClose: () => void }) {
   const wide = tiles.length > 8 ? 'md:grid-cols-6 [@media(max-height:480px)]:grid-cols-6' : 'md:grid-cols-8 [@media(max-height:480px)]:grid-cols-8'
   return (
     <div className={`grid grid-cols-4 gap-x-2 gap-y-4 ${wide}`}>
-      {tiles.map(({ label, hint, to, icon: Icon }) => (
-        <button key={label} type="button" title={hint} onClick={() => { onClose(); go(to(site?.id ?? 0)) }} className="flex flex-col items-center gap-2 text-center active:scale-95">
+      {tiles.map(({ label, hint, to, icon: Icon, feed }) => (
+        <button key={label} type="button" title={hint} onClick={() => { onClose(); if (feed) onFeed(); else go(to(site?.id ?? 0)) }} className="flex flex-col items-center gap-2 text-center active:scale-95">
           <span className="grid size-[58px] place-items-center rounded-[18px] border border-white/12 bg-white/[0.06] text-[#ff8a7d]"><Icon className="size-6" strokeWidth={1.9} /></span>
           <span className="text-[12px] font-semibold leading-tight text-[#f1e9ea]">{label}</span>
         </button>
@@ -46,7 +50,10 @@ function Tiles({ onClose }: { onClose: () => void }) {
 export function AddSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { site } = useCurrentSite()
   const name = site?.name
+  const [feed, setFeed] = useState(false)
   return (
+    <>
+    <FeedSheet open={feed} onClose={() => setFeed(false)} />
     <AnimatePresence>
       {open && (
         <>
@@ -74,10 +81,11 @@ export function AddSheet({ open, onClose }: { open: boolean; onClose: () => void
               <MapPin className="size-5 shrink-0 text-[#ff8a7d]" />
               <span className="min-w-0 leading-tight"><b className="block truncate text-[14px] font-semibold">{name ?? 'No site chosen'}</b><span className="text-[12px] text-[#b9aeb0]">{name ? 'Change the site on Home' : 'Pick a site on Home first'}</span></span>
             </div>
-            <Tiles onClose={onClose} />
+            <Tiles onClose={onClose} onFeed={() => setFeed(true)} />
           </motion.div>
         </>
       )}
     </AnimatePresence>
+    </>
   )
 }
