@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { isMine, useOffline } from '@/stores/offline'
 import { type Theme, useUI } from '@/stores/ui'
 import { ConfirmDialog } from '@/components/ui'
+import { AboutApp } from './AboutApp'
 import { Label, LargeTitle, Sheet } from './ui'
 
 const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
@@ -164,6 +165,8 @@ export default function MorePage() {
           </button>
         ))}
       </div>
+
+      <AboutApp />
 
       <button type="button" onClick={() => (unsent ? setAsking(true) : void signOut())} className="mt-6 flex h-[52px] w-full items-center justify-center gap-2 rounded-full border border-[color-mix(in_srgb,var(--primary)_30%,var(--border))] bg-card text-[15px] font-bold text-primary active:opacity-80">
         <LogOut className="size-[18px]" />Sign out
