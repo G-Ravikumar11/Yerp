@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { cn } from '@/lib/utils'
 import { CellEditor, type Move } from './CellEditor'
-import { buildLayout, cellId, GridRow, ROW_NUMBER_WIDTH, type Handlers } from './GridRow'
+import { buildLayout, cellId, DELETE_WIDTH, GridRow, ROW_NUMBER_WIDTH, type Handlers } from './GridRow'
 import {
   clamp,
   clearRange,
@@ -81,6 +81,7 @@ export function DataGrid<T>({
   autoGrow = true,
   minRows = 0,
   readOnly = false,
+  deleteRows = true,
   maxHeight = 560,
   rowHeight = 38,
   rowClassName,
@@ -127,7 +128,8 @@ export function DataGrid<T>({
     return out
   }, [rows, viewLength])
 
-  const layout = useMemo(() => buildLayout(columns), [columns])
+  const deletes = deleteRows && !readOnly
+  const layout = useMemo(() => buildLayout(columns, deletes), [columns, deletes])
   const errors = useMemo(() => validateRows(columns, rows), [columns, rows])
   const issueCount = useMemo(() => {
     let n = 0
@@ -394,6 +396,16 @@ export function DataGrid<T>({
     setSel((s) => ({ anchor: { r: range.r0, c: s.anchor.c }, active: { r: range.r0, c: s.active.c } }))
   }
 
+  /** One row out, from its button: the rows under it move up into its place, and the cursor stays where it was. */
+  const deleteRow = (r: number) => {
+    if (!deletes || r >= rows.length) return
+    setEdit(null)
+    apply(rows.filter((_, i) => i !== r), { kind: 'delete', range: { r0: r, r1: r, c0: 0, c1: lastCol } }, `Row ${r + 1} deleted - Ctrl+Z brings it back`)
+    const up = (cell: Cell) => ({ r: cell.r > r ? cell.r - 1 : cell.r, c: cell.c })
+    setSel((s) => ({ anchor: up(s.anchor), active: up(s.active) }))
+    focusGrid()
+  }
+
   const insertRows = () => {
     if (readOnly) return
     const count = range.r1 - range.r0 + 1
@@ -532,6 +544,7 @@ export function DataGrid<T>({
       setSel((s) => ({ anchor: e.shiftKey ? s.anchor : { r, c: 0 }, active: { r, c: lastCol } }))
     },
     toggle,
+    deleteRow,
   }
 
   const startEditAt = (r: number, c: number) => {
@@ -550,6 +563,7 @@ export function DataGrid<T>({
       cellDouble: (...a) => handlers.current.cellDouble(...a),
       rowHeaderDown: (...a) => handlers.current.rowHeaderDown(...a),
       toggle: (...a) => handlers.current.toggle(...a),
+      deleteRow: (...a) => handlers.current.deleteRow(...a),
     }),
     [],
   )
@@ -674,6 +688,7 @@ export function DataGrid<T>({
                 </div>
               )
             })}
+            {deletes && <div role="columnheader" aria-label="Delete row" style={{ width: DELETE_WIDTH }} className="sticky right-0 z-10 shrink-0 border-b border-l border-border bg-surface" />}
           </div>
 
           <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
@@ -701,6 +716,7 @@ export function DataGrid<T>({
                   errors={errors.get(r)}
                   blank={blankCheck(view[r], r)}
                   promptRow={r === firstBlank}
+                  real={r < rows.length}
                   className={rowClassName?.(view[r], r)}
                   handlers={stable}
                 />
@@ -724,6 +740,7 @@ export function DataGrid<T>({
                   {summaries[c]}
                 </div>
               ))}
+              {deletes && <div style={{ width: DELETE_WIDTH }} className="sticky right-0 z-10 shrink-0 border-l border-border bg-surface" />}
             </div>
           )}
         </div>

@@ -95,6 +95,11 @@ export interface DataGridProps<T> {
   autoGrow?: boolean
   /** Show at least this many rows, padding with blanks. */
   minRows?: number
+  /**
+   * A button at the end of every row that takes the whole row out, and the rows under it move up into its place.
+   * On wherever the sheet can be edited; off for a sheet whose rows are fixed (the rows of a document being read in).
+   */
+  deleteRows?: boolean
   readOnly?: boolean
   /** Visible height of the body in pixels before it scrolls. */
   maxHeight?: number

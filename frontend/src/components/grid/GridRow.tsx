@@ -1,10 +1,12 @@
 import { memo } from 'react'
-import { AlertCircle } from 'lucide-react'
+import { AlertCircle, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { displayValue, getValue, isReadOnly } from './model'
 import type { Column } from './types'
 
 export const ROW_NUMBER_WIDTH = 52
+/** The column at the end with each row's delete button. */
+export const DELETE_WIDTH = 40
 
 export interface Layout {
   widths: number[]
@@ -13,9 +15,11 @@ export interface Layout {
   total: number
   /** Everything that stays put on the left, for scroll padding. */
   pinned: number
+  /** Each row ends with its delete button. */
+  deletes: boolean
 }
 
-export function buildLayout<T>(columns: readonly Column<T>[]): Layout {
+export function buildLayout<T>(columns: readonly Column<T>[], deletes = false): Layout {
   const widths = columns.map((c) => c.width ?? (c.type === 'number' ? 120 : c.type === 'date' ? 130 : c.type === 'select' ? 140 : c.type === 'checkbox' ? 84 : 220))
   let pinned = ROW_NUMBER_WIDTH
   const pinLeft = columns.map((c, i) => {
@@ -24,7 +28,7 @@ export function buildLayout<T>(columns: readonly Column<T>[]): Layout {
     pinned += widths[i]
     return left
   })
-  return { widths, pinLeft, total: ROW_NUMBER_WIDTH + widths.reduce((a, b) => a + b, 0), pinned }
+  return { widths, pinLeft, total: ROW_NUMBER_WIDTH + widths.reduce((a, b) => a + b, 0) + (deletes ? DELETE_WIDTH : 0), pinned, deletes }
 }
 
 export interface Handlers {
@@ -33,6 +37,7 @@ export interface Handlers {
   cellDouble: (r: number, c: number) => void
   rowHeaderDown: (r: number, e: React.MouseEvent) => void
   toggle: (r: number, c: number) => void
+  deleteRow: (r: number) => void
 }
 
 export const cellId = (gridId: string, r: number, c: number) => `${gridId}-r${r}c${c}`
@@ -58,6 +63,8 @@ interface RowProps<T> {
   blank: boolean
   /** The first empty row is prompted; the rest stay quiet. */
   promptRow: boolean
+  /** One of the sheet's rows, not the empty one waiting under them: it can be deleted. */
+  real: boolean
   className?: string
   handlers: Handlers
 }
@@ -80,6 +87,7 @@ function GridRowImpl<T>({
   errors,
   blank,
   promptRow,
+  real,
   className,
   handlers,
 }: RowProps<T>) {
@@ -163,6 +171,22 @@ function GridRowImpl<T>({
           </div>
         )
       })}
+      {layout.deletes && (
+        <div role="gridcell" style={{ width: DELETE_WIDTH }} className="sticky right-0 z-10 flex shrink-0 items-center justify-center border-b border-l border-border bg-surface">
+          {real && (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={`Delete row ${index + 1}`}
+              title="Delete this row. The rows under it move up."
+              onClick={() => handlers.deleteRow(index)}
+              className="rounded-md p-1.5 text-subtle hover:bg-danger-soft hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
 }

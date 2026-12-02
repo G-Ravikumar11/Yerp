@@ -21,7 +21,7 @@ const columns: Column<Line>[] = [
 let latest: Line[] = []
 let changes: ChangeInfo[] = []
 
-function Harness({ initial = [], readOnly = false, minRows = 0 }: { initial?: Line[]; readOnly?: boolean; minRows?: number }) {
+function Harness({ initial = [], readOnly = false, minRows = 0, deleteRows }: { initial?: Line[]; readOnly?: boolean; minRows?: number; deleteRows?: boolean }) {
   const [rows, setRows] = useState<Line[]>(initial)
   latest = rows
   return (
@@ -37,6 +37,7 @@ function Harness({ initial = [], readOnly = false, minRows = 0 }: { initial?: Li
       newRow={blank}
       readOnly={readOnly}
       minRows={minRows}
+      deleteRows={deleteRows}
     />
   )
 }
@@ -332,6 +333,82 @@ describe('rows', () => {
     await user.keyboard('{Control>}{Shift>}+{/Shift}{/Control}')
     expect(latest).toHaveLength(3)
     expect(latest[1].desc).toBe('')
+  })
+})
+
+describe('the delete button at the end of a row', () => {
+  const descs = () => latest.map((r) => r.desc)
+  const bin = (n: number) => screen.queryByRole('button', { name: `Delete row ${n}` })
+
+  it('is on every row of the sheet and not on the empty row waiting under it', async () => {
+    await start({ initial: [line({ desc: 'a' }), line({ desc: 'b' })] })
+    expect(dataRows()).toHaveLength(3)
+    expect(bin(1)).toBeTruthy()
+    expect(bin(2)).toBeTruthy()
+    expect(bin(3)).toBeNull()
+  })
+
+  it('takes the whole row out and the rows under it move up into its place', async () => {
+    const user = await start({ initial: [line({ desc: 'a', qty: 1 }), line({ desc: 'b', qty: 2 }), line({ desc: 'c', qty: 3 }), line({ desc: 'd', qty: 4 })] })
+    await user.click(bin(2)!)
+    expect(descs()).toEqual(['a', 'c', 'd'])
+    expect(latest.map((r) => r.qty)).toEqual([1, 3, 4])
+    expect(changes.at(-1)).toMatchObject({ kind: 'delete', range: { r0: 1, r1: 1 } })
+    expect(screen.getByRole('status')).toHaveTextContent('Row 2 deleted')
+    expect(cell(1, 0)).toHaveTextContent('c')
+  })
+
+  it('closes the gap a row cleared with Backspace leaves, so nothing empty is left in the middle', async () => {
+    const user = await start({ initial: [line({ desc: 'a' }), line({ desc: 'b' }), line({ desc: 'c' })] })
+    await user.keyboard('{ArrowDown}{Shift>} {/Shift}{Backspace}')
+    expect(descs()).toEqual(['a', '', 'c'])
+    await user.click(bin(2)!)
+    expect(descs()).toEqual(['a', 'c'])
+    expect(latest.every((r) => r.desc)).toBe(true)
+  })
+
+  it('closes a box left open on another row, so its words never land on the row that moved up', async () => {
+    const user = await start({ initial: [line({ desc: 'a' }), line({ desc: 'b' }), line({ desc: 'c' })] })
+    await user.keyboard('{ArrowDown}{ArrowDown}{F2}')
+    expect(screen.getByRole('textbox')).toBeTruthy()
+    fireEvent.click(bin(1)!)
+    expect(descs()).toEqual(['b', 'c'])
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('is taken back by Ctrl+Z', async () => {
+    const user = await start({ initial: [line({ desc: 'a' }), line({ desc: 'b' }), line({ desc: 'c' })] })
+    await user.click(bin(1)!)
+    expect(descs()).toEqual(['b', 'c'])
+    await user.keyboard('{Control>}z{/Control}')
+    expect(descs()).toEqual(['a', 'b', 'c'])
+  })
+
+  it('keeps the cursor on the same line of work when a row above it goes', async () => {
+    const user = await start({ initial: [line({ desc: 'a' }), line({ desc: 'b' }), line({ desc: 'c' })] })
+    await user.click(cell(2, 0))
+    await user.click(bin(1)!)
+    expect(active()).toEqual([1, 0])
+    expect(cell(1, 0)).toHaveTextContent('c')
+    expect(grid()).toHaveFocus()
+  })
+
+  it('drops what was being typed rather than putting it on another row', async () => {
+    const user = await start({ initial: [line({ desc: 'a' }), line({ desc: 'b' })] })
+    await user.keyboard('{ArrowDown}xyz')
+    await user.click(bin(2)!)
+    expect(descs()).toEqual(['a'])
+  })
+
+  it('is not there on a sheet that is only read, nor where the screen keeps its rows fixed', async () => {
+    render(<Harness initial={[line({ desc: 'a' })]} readOnly />)
+    expect(bin(1)).toBeNull()
+    expect(screen.queryByRole('columnheader', { name: 'Delete row' })).toBeNull()
+  })
+
+  it('can be turned off', async () => {
+    render(<Harness initial={[line({ desc: 'a' })]} deleteRows={false} />)
+    expect(bin(1)).toBeNull()
   })
 })
 
