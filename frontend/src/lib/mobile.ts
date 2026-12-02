@@ -12,6 +12,7 @@ import { installDownloads } from '@/lib/download'
 import { useFileSheet } from '@/stores/fileSheet'
 import { queryClient } from '@/lib/query'
 import { toast } from '@/stores/toast'
+import { useOtaStatus } from '@/stores/otaStatus'
 import { useUpdatePrompt } from '@/stores/updatePrompt'
 
 /**
@@ -114,47 +115,83 @@ async function checkForWebUpdate() {
   // screens are downloaded twice.
   if (checkingWeb) return
   checkingWeb = true
+  const note = useOtaStatus.getState().set
+  note({ step: 'checking', detail: 'Checking for new screens...' })
   try {
-    const [{ build }, latest, now, listed] = await Promise.all([
+    const [info, latest, now, listed] = await Promise.all([
       App.getInfo(),
       api<{ version: number; zip_url?: string; checksum?: string; min_native?: number }>('/api/app/web/latest', { quiet: true }),
       CapacitorUpdater.current(),
       CapacitorUpdater.list(),
     ])
+    const build = info.build
     const running = Math.max(BAKED_WEB, Number(now.bundle.version) || 0)
     const { zip_url: url, checksum } = latest
+    note({
+      appVersion: info.version,
+      build: Number(build) || 0,
+      running,
+      latest: latest.version ?? 0,
+      bundles: listed.bundles.map((x) => `${x.version} ${x.status}`),
+    })
+    if (!url || !checksum) return note({ step: 'failed', detail: 'The server has no new screens published (no download address).', at: Date.now() })
     // The updater will not take a download it cannot check against the fingerprint the release was published with.
-    if (!url || !checksum || latest.version <= running || latest.version === offeredWeb) return
-    if ((Number(build) || 0) < (latest.min_native ?? 0)) return
+    if (latest.version <= running) return note({ step: 'current', detail: `You have the newest screens (${running}).`, at: Date.now() })
+    // Offered already this run (and put off with Later): not offered again until the app is opened afresh.
+    if (latest.version === offeredWeb) return note({ step: 'ready', detail: `Screens ${latest.version} are downloaded and wait for your tap on Update, or the next time the app is opened.`, at: Date.now() })
+    if ((Number(build) || 0) < (latest.min_native ?? 0)) {
+      return note({ step: 'blocked', detail: `These screens (${latest.version}) need a newer app than ${info.version}. Install the newest APK once.`, at: Date.now() })
+    }
     // Only ever our own releases, over https.
-    if (!url.startsWith('https://github.com/')) return
+    if (!url.startsWith('https://github.com/')) return note({ step: 'failed', detail: 'The download address is not one of ours, so it was not used.', at: Date.now() })
 
     const version = String(latest.version)
     const have = listed.bundles.find((b) => b.version === version)
     // One that already failed on this phone is not tried again; the next build replaces it.
-    if (have?.status === 'error') return
-    const bundle = have ?? (await CapacitorUpdater.download({ url, version, checksum }))
+    if (have?.status === 'error') return note({ step: 'failed', detail: `Screens ${version} were downloaded but the phone could not use them. The next build replaces them.`, at: Date.now() })
+    let bundle = have
+    if (!bundle) {
+      note({ step: 'downloading', detail: `Downloading screens ${version}...` })
+      bundle = await CapacitorUpdater.download({ url, version, checksum })
+    }
     await CapacitorUpdater.next({ id: bundle.id })
     offeredWeb = latest.version
+    const bundleId = bundle.id
+    note({ step: 'ready', detail: `Screens ${version} are downloaded. Tap Update to use them now, or they start the next time the app is opened.`, at: Date.now() })
     useUpdatePrompt.getState().show({
       title: 'Update ready',
       message: 'The latest improvements to Y ERP have been downloaded. Tap Update to start using them.',
       confirmLabel: 'Update',
-      onConfirm: () => CapacitorUpdater.set({ id: bundle.id }),
+      onConfirm: () => CapacitorUpdater.set({ id: bundleId }),
     })
 
     // Older downloads are no longer needed.
     for (const old of listed.bundles) {
-      if (old.id !== bundle.id && old.id !== now.bundle.id && (Number(old.version) || 0) < latest.version) {
+      if (old.id !== bundleId && old.id !== now.bundle.id && (Number(old.version) || 0) < latest.version) {
         void CapacitorUpdater.delete({ id: old.id }).catch(() => undefined)
       }
     }
   } catch (err) {
-    // No signal, an APK from before this existed, or the server has nothing published: try again next time.
+    // No signal, an APK from before this existed, or the server has nothing published: try again next time, and say why.
     console.warn('Checking for new screens did not complete:', err)
+    const why = err instanceof Error ? err.message : typeof err === 'string' ? err : 'unknown error'
+    note({ step: 'failed', detail: `The check did not finish: ${why}`, at: Date.now() })
   } finally {
     checkingWeb = false
   }
+}
+
+/** Asks again quietly (the Menu does this as it opens): refreshes what is shown there, and does not offer again what was put off with Later. */
+export async function refreshWebStatus() {
+  if (!Capacitor.isNativePlatform()) return
+  await checkForWebUpdate()
+}
+
+/** The Menu's "Check for updates": asks again now, and offers the screens again even if they were put off with Later. */
+export async function checkWebNow() {
+  if (!Capacitor.isNativePlatform()) return
+  offeredWeb = 0
+  await checkForWebUpdate()
 }
 
 let offered = 0
