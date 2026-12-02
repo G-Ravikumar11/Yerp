@@ -82,6 +82,7 @@ export function DataGrid<T>({
   minRows = 0,
   readOnly = false,
   deleteRows = true,
+  afterDelete,
   maxHeight = 560,
   rowHeight = 38,
   rowClassName,
@@ -391,7 +392,8 @@ export function DataGrid<T>({
 
   const removeRows = () => {
     if (readOnly || range.r0 >= rows.length) return
-    const next = rows.filter((_, i) => i < range.r0 || i > range.r1)
+    const kept = rows.filter((_, i) => i < range.r0 || i > range.r1)
+    const next = afterDelete ? afterDelete(kept) : kept
     apply(next, { kind: 'delete', range }, `${Math.min(range.r1, rows.length - 1) - range.r0 + 1} row(s) removed`)
     setSel((s) => ({ anchor: { r: range.r0, c: s.anchor.c }, active: { r: range.r0, c: s.active.c } }))
   }
@@ -400,7 +402,8 @@ export function DataGrid<T>({
   const deleteRow = (r: number) => {
     if (!deletes || r >= rows.length) return
     setEdit(null)
-    apply(rows.filter((_, i) => i !== r), { kind: 'delete', range: { r0: r, r1: r, c0: 0, c1: lastCol } }, `Row ${r + 1} deleted - Ctrl+Z brings it back`)
+    const kept = rows.filter((_, i) => i !== r)
+    apply(afterDelete ? afterDelete(kept) : kept, { kind: 'delete', range: { r0: r, r1: r, c0: 0, c1: lastCol } }, `Row ${r + 1} deleted - Ctrl+Z brings it back`)
     const up = (cell: Cell) => ({ r: cell.r > r ? cell.r - 1 : cell.r, c: cell.c })
     setSel((s) => ({ anchor: up(s.anchor), active: up(s.active) }))
     focusGrid()

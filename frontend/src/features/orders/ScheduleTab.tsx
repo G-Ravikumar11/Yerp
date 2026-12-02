@@ -117,6 +117,33 @@ const beside = (heading: LineRow, r: LineRow) =>
   DOTTED.test(r.activity_no) &&
   r.activity_no.split('.').length <= heading.activity_no.split('.').length
 
+const depthOf = (no: string) => (DOTTED.test(no.trim()) ? no.trim().split('.').length : 0)
+
+/**
+ * The schedule numbered again after rows were deleted, the way Arrange & number would, without asking the server and
+ * without moving a row. Each keeps its place among the headings still there: a heading its level, a line the depth its
+ * number gave it, counted against the headings over it - so where a heading was deleted, what was under it moves up
+ * one, and headings that were side by side stay side by side. A heading's level follows, so what it adds up to stays
+ * right. A line with no number of its own goes under the heading over it. An empty row is left as it is.
+ */
+export function renumber(rows: LineRow[]): LineRow[] {
+  let counts: number[] = []
+  let open: { was: number; now: number }[] = []                  // the headings over this point: their old and new levels
+  return rows.map((r) => {
+    if (!r.is_header && !r.item_description.trim()) return r
+    const was = r.is_header ? Math.max(1, r.heading_level || 1) : depthOf(r.activity_no)
+    if (was) open = open.filter((h) => h.was < was)
+    const level = (open.length ? open[open.length - 1].now : 0) + 1
+    counts = counts.slice(0, level)
+    while (counts.length < level) counts.push(0)
+    counts[level - 1] += 1
+    const activity_no = counts.join('.')
+    if (!r.is_header) return { ...r, activity_no }
+    open.push({ was, now: level })
+    return { ...r, activity_no, heading_level: level }
+  })
+}
+
 /** What each heading adds up to, as the sheet would show it: the lines under it, down to the next heading - or line - as high as it. */
 export function headingTotals(rows: LineRow[]): (number | null)[] {
   return rows.map((r, i) => {
@@ -394,6 +421,7 @@ export function ScheduleTab({
         columns={columns}
         rows={rows}
         onRowsChange={(next) => onRows(next)}
+        afterDelete={renumber}
         newRow={blankLine}
         readOnly={disabled}
         autoGrow={!disabled}

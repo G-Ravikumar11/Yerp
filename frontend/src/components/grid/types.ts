@@ -100,6 +100,11 @@ export interface DataGridProps<T> {
    * On wherever the sheet can be edited; off for a sheet whose rows are fixed (the rows of a document being read in).
    */
   deleteRows?: boolean
+  /**
+   * What the rows become once rows have been deleted (numbered again, say). It is part of the same change, so one
+   * Ctrl+Z puts back both the rows and what they were before.
+   */
+  afterDelete?: (rows: T[]) => T[]
   readOnly?: boolean
   /** Visible height of the body in pixels before it scrolls. */
   maxHeight?: number
