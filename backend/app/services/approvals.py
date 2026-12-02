@@ -1048,6 +1048,11 @@ def approval_inbox(db, client, emp):
                 raised_by=j.raised_by_name or "", since=j.raised_at or "", what=(j.narration or "")[:200],
                 view="journal", pdf="/api/journals/%d/voucher.pdf" % j.id, waiting_on="the Master"))
 
+    # 7. Phones waiting to be approved for clock-in: the Master's alone.
+    if emp is None:
+        from app.services import device_clock
+        items += device_clock.inbox_rows(db, client.id, _row)
+
     items.sort(key=lambda r: (not r["mine"], r["since"] or ""))
     return items
 

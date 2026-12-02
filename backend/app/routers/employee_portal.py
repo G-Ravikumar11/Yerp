@@ -59,6 +59,7 @@ from app.services.employee_portal import (
     target_hours_for,
     working_days_between,
 )
+from app.services import device_clock
 from app.services.hr import employee_name, request_to_dict, resolve_employee_job_id, with_request_links
 from app.services.holidays import custom_holidays
 from app.services.invoicing import bill_gst_split, check_bill_lines, refuse_duplicate_bill
@@ -323,6 +324,11 @@ def employee_clock_in(request: Request, body: dict = None, db: Session = Depends
     check_type = "manual"
     settings = attendance_settings_for(db, client_id)
     me = db.query(models.DBEmployee).filter(models.DBEmployee.id == emp_id, models.DBEmployee.client_id == client_id).first()
+    # Signed by the person's approved phone, or turned away. When it is signed, the position that counts is the one the
+    # server saved with the code, never one sent with the punch.
+    signed = device_clock.gate(db, client_id, me, "in", body, settings, ip, device, selfie)
+    if signed:
+        lat, lng, accuracy, mock, device_id, selfie = signed.lat, signed.lng, signed.accuracy, signed.mock, signed.device_id, signed.selfie
     locked_site, flag = job_lock_check(db, client_id, me, settings, lat, lng, accuracy, ip, device, mock)
     check_clock_in_location(db, client_id, settings, lat, lng)
     flag = "; ".join(x for x in (flag, same_device_flag(db, client_id, emp_id, device_id, today)) if x)
@@ -422,7 +428,11 @@ def employee_clock_out(request: Request, body: dict = None, db: Session = Depend
     if att.clock_out:
         raise HTTPException(status_code=400, detail="Already clocked out")
     me = db.query(models.DBEmployee).filter(models.DBEmployee.id == att.employee_id, models.DBEmployee.client_id == client_id).first()
-    left = clock_out_flag(db, client_id, me, attendance_settings_for(db, client_id), (body or {}).get("latitude"), (body or {}).get("longitude"))
+    settings = attendance_settings_for(db, client_id)
+    ip = request.client.host if request.client else ""
+    signed = device_clock.gate(db, client_id, me, "out", body, settings, ip, str((body or {}).get("device_info") or ""))
+    lat, lng = (signed.lat, signed.lng) if signed else ((body or {}).get("latitude"), (body or {}).get("longitude"))
+    left = clock_out_flag(db, client_id, me, settings, lat, lng)
     if left:
         att.location_flag = "; ".join(x for x in (att.location_flag, left) if x)
     end_shift(db, att, client_id)

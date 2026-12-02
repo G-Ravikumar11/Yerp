@@ -1,0 +1,72 @@
+import { Capacitor } from '@capacitor/core'
+import { Fingerprint, Smartphone } from 'lucide-react'
+import { PageHeader } from '@/components/layout/PageHeader'
+import { Badge, Button } from '@/components/ui'
+import { isApplePhone, phoneKeys, registerPasskey, registerThisAndroid, useMyPhone, type MyPhone } from '@/api/phone'
+import { deviceKeyAvailable } from '@/lib/deviceKey'
+import { formatDate } from '@/lib/format'
+import { useAction } from '@/lib/mutate'
+
+const TONE = { APPROVED: 'success', PENDING: 'warning', REJECTED: 'danger', REVOKED: 'danger', none: 'neutral' } as const
+const WORDS = { APPROVED: 'Approved', PENDING: 'Waiting for the Master', REJECTED: 'Turned down', REVOKED: 'Taken off', none: 'No phone yet' } as const
+const when = (t?: string) => (t ? formatDate(t.slice(0, 10)) : '-')
+
+/**
+ * My phone: the one phone the Master has approved for clocking in, and how to ask for another. An Android phone is set up by the
+ * Y ERP app by itself the first time you open it; an iPhone is set up here, on the website, with a passkey (Face ID or Touch ID).
+ */
+export default function PhonePage() {
+  const q = useMyPhone()
+  const m: MyPhone | undefined = q.data
+  const app = Capacitor.isNativePlatform()
+  const refresh = { invalidate: [phoneKeys.me, phoneKeys.key] }
+  const android = useAction(registerThisAndroid, { ...refresh, success: 'Sent to the Master for approval.' })
+  const passkey = useAction(registerPasskey, { ...refresh, success: 'Sent to the Master for approval.' })
+  const status = m?.status ?? 'none'
+  const asking = status === 'APPROVED' ? 'Use this phone instead' : status === 'PENDING' ? 'Ask again' : 'Ask for approval'
+
+  return (
+    <>
+      <PageHeader eyebrow="My work" title="My Phone" description="You clock in from one phone the Master has approved, and every clock-in needs that phone's own unlock: your fingerprint, face or PIN." />
+      <section className="rounded-xl border border-border bg-card p-5 shadow-card" aria-label="Your approved phone">
+        <div className="flex items-start gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Smartphone className="size-5" /></span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <b className="text-base font-semibold">{m?.kind_label ?? 'No phone registered'}</b>
+              <Badge tone={TONE[status]} dot>{WORDS[status]}</Badge>
+            </div>
+            {m && m.status !== 'none' && (
+              <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:max-w-md">
+                {m.model && <><dt className="text-muted-foreground">Phone</dt><dd>{m.model}{m.os_version ? ` (Android ${m.os_version})` : ''}</dd></>}
+                <dt className="text-muted-foreground">Asked</dt><dd>{when(m.requested_at)}</dd>
+                {m.approved_at && <><dt className="text-muted-foreground">Approved</dt><dd>{when(m.approved_at)}{m.approved_by_name ? ` by ${m.approved_by_name}` : ''}</dd></>}
+                {m.last_used_at && <><dt className="text-muted-foreground">Last used</dt><dd>{when(m.last_used_at)}</dd></>}
+                {m.revoked_at && <><dt className="text-muted-foreground">Ended</dt><dd>{when(m.revoked_at)}</dd></>}
+              </dl>
+            )}
+            {m?.revoke_reason && <p className="mt-3 text-sm text-muted-foreground">The Master said: {m.revoke_reason}</p>}
+          </div>
+        </div>
+
+        <div className="mt-5 border-t border-border pt-4 text-sm">
+          {deviceKeyAvailable() ? (
+            <>
+              <p className="text-muted-foreground">This phone makes its own key the first time you open the app. The key stays inside the phone and signs each clock-in only after you unlock it.</p>
+              <Button className="mt-3" loading={android.isPending} onClick={() => android.mutate()}><Smartphone /> {asking}</Button>
+            </>
+          ) : app ? (
+            <p className="text-muted-foreground">This version of the Y ERP app cannot clock in any more. Install the latest app, then open this screen again.</p>
+          ) : isApplePhone() ? (
+            <>
+              <p className="text-muted-foreground">On an iPhone you clock in from this website. Make a passkey on this iPhone (Face ID, Touch ID or your passcode); the Master approves it once, and each clock-in then needs a selfie and your face or passcode.</p>
+              <Button className="mt-3" loading={passkey.isPending} onClick={() => passkey.mutate()}><Fingerprint /> {status === 'none' ? 'Set up this iPhone' : asking.replace('this phone', 'this iPhone')}</Button>
+            </>
+          ) : (
+            <p className="text-muted-foreground">Clock in from the Y ERP app on your phone. On an Android phone the app sets itself up the first time you open it; on an iPhone, open this page on the iPhone.</p>
+          )}
+        </div>
+      </section>
+    </>
+  )
+}

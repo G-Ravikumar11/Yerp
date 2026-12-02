@@ -145,4 +145,5 @@ export const SCREENS: Screen[] = [
   { path: '/me/onboarding', Component: page(() => import('@/features/staff/OnboardingPage')) },
   { path: '/me/team', Component: page(() => import('@/features/staff/TeamPage')) },
   { path: '/me/profile', Component: page(() => import('@/features/staff/ProfilePage')) },
+  { path: '/me/phone', Component: page(() => import('@/features/staff/PhonePage')) },
 ]

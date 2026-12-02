@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 import itsdangerous
 from fastapi import HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy import event as sa_event
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
@@ -233,6 +233,10 @@ _STABLE_NAME_FILES = (".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif", ".svg",
 
 @app.middleware("http")
 async def security_middleware(request: Request, call_next):
+    # One address only: a passkey belongs to the exact address it was made on, so www.yalavartiinfra.com goes to yalavartiinfra.com.
+    host = request.headers.get("host", "").split(":")[0].lower()
+    if host.startswith("www.") and host[4:] == os.getenv("WEBAUTHN_RP_ID", "yalavartiinfra.com"):
+        return RedirectResponse("https://%s%s" % (host[4:], request.url.path + ("?" + request.url.query if request.url.query else "")), status_code=308)
     tally = [0, 0.0]
     REQUEST_DB.set(tally)
     began = time.perf_counter()
@@ -293,8 +297,8 @@ async def security_middleware(request: Request, call_next):
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     # Only our own pages may frame ours (the PDF beside a bill), whatever an old browser makes of X-Frame-Options.
     response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'self'")
-    # The camera (scanning, bill photos) and location (attendance) for this site only; nothing else asked for.
-    response.headers["Permissions-Policy"] = "camera=(self), geolocation=(self), microphone=(), payment=(), usb=()"
+    # The camera (scanning, bill photos), location (attendance) and passkeys (the iPhone clock-in) for this site only; nothing else asked for.
+    response.headers["Permissions-Policy"] = "camera=(self), geolocation=(self), microphone=(), payment=(), usb=(), publickey-credentials-create=(self), publickey-credentials-get=(self)"
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
     response.headers["X-Permitted-Cross-Domain-Policies"] = "none"
     if request.url.scheme == "https":

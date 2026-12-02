@@ -3,6 +3,8 @@ import { Coffee, LogIn, LogOut, MapPin } from 'lucide-react'
 import { Button, Select, Skeleton } from '@/components/ui'
 import { bookToJob, breakFor, clock, staffKeys, useClock, useMyJobs, useToday } from '@/api/staff'
 import { useAction } from '@/lib/mutate'
+import { useClockGate } from '@/api/phone'
+import { GateNotice, PasskeyPunch } from './PhoneGate'
 
 /** 3725 seconds -> "1h 02m". */
 const hm = (seconds: number) => {
@@ -77,6 +79,7 @@ export function ClockCard() {
   const q = useClock()
   const today = useToday()
   const jobs = useMyJobs()
+  const gate = useClockGate()
   const c = q.data
   const refresh = { invalidate: [staffKeys.clock, staffKeys.today, staffKeys.dashboard] }
   const go = useAction((which: 'in' | 'out') => clock(which), { ...refresh, success: (r, w) => r.message || (w === 'in' ? 'Clocked in' : 'Clocked out') })
@@ -115,11 +118,22 @@ export function ClockCard() {
         <Gauge worked={worked} target={target} tone={tone} label={`${hm(worked)} worked of ${hm(target * 3600)}`} note={note} />
 
         <div className="flex flex-wrap justify-center gap-2 lg:justify-end">
-          {!c?.clocked_in && <Button size="lg" loading={go.isPending} onClick={() => go.mutate('in')}><LogIn /> Clock in</Button>}
-          {working && (
+          {!done && gate.state === 'blocked' && <GateNotice gate={gate} className="max-w-sm text-left" />}
+          {!done && gate.state === 'passkey' && (
             <>
-              <Button size="lg" variant="outline" className="border-warning/60 text-warning hover:bg-warning/10" loading={rest.isPending} onClick={() => rest.mutate(onBreak ? 'stop' : 'start')}><Coffee /> {onBreak ? 'End break' : 'Take a break'}</Button>
-              <Button size="lg" variant="outline" className="border-danger/60 text-danger hover:bg-danger/10" loading={go.isPending} onClick={() => go.mutate('out')}><LogOut /> Clock out</Button>
+              <PasskeyPunch working={working} />
+              {working && <Button size="lg" variant="outline" className="border-warning/60 text-warning hover:bg-warning/10" loading={rest.isPending} onClick={() => rest.mutate(onBreak ? 'stop' : 'start')}><Coffee /> {onBreak ? 'End break' : 'Take a break'}</Button>}
+            </>
+          )}
+          {!done && gate.state !== 'blocked' && gate.state !== 'passkey' && (
+            <>
+              {!c?.clocked_in && <Button size="lg" loading={go.isPending} disabled={gate.state === 'loading'} onClick={() => go.mutate('in')}><LogIn /> Clock in</Button>}
+              {working && (
+                <>
+                  <Button size="lg" variant="outline" className="border-warning/60 text-warning hover:bg-warning/10" loading={rest.isPending} onClick={() => rest.mutate(onBreak ? 'stop' : 'start')}><Coffee /> {onBreak ? 'End break' : 'Take a break'}</Button>
+                  <Button size="lg" variant="outline" className="border-danger/60 text-danger hover:bg-danger/10" loading={go.isPending} onClick={() => go.mutate('out')}><LogOut /> Clock out</Button>
+                </>
+              )}
             </>
           )}
           {done && <p className="text-sm text-muted-foreground">{c?.clock_in?.slice(0, 5)} to {c?.clock_out?.slice(0, 5)} · {hm((c?.total_hours ?? 0) * 3600)} worked</p>}

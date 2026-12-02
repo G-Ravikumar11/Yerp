@@ -9,6 +9,9 @@ def release_on_leaving(db, emp) -> int:
     """Switch off the store assignments of an employee whose status says they have left. Returns how many were switched off."""
     if (getattr(emp, "status", "") or "").strip().lower() not in LEFT:
         return 0
+    # Somebody who has left clocks in from no phone either.
+    from app.services.device_clock import revoke_on_leaving
+    revoke_on_leaving(db, emp)
     rows = db.query(DBStoreUserAssignment).filter(DBStoreUserAssignment.employee_id == emp.id, DBStoreUserAssignment.is_active.is_(True)).all()
     for r in rows:
         r.is_active = False
