@@ -450,6 +450,10 @@ def approvals_decide(body: ApprovalDecisionIn, request: Request, db: Session = D
     if kind == "journal":
         from app.routers.journals import decide_journal
         return decide_journal(body.id, decision == "approve", note, request, db)
+    if kind == "device":
+        # A phone waiting to be approved for clock-in: the Master's alone (a colleague was refused above).
+        from app.routers.phone_clock import decide as decide_phone
+        return decide_phone(db, client, request, body.id, decision, note)
     if kind == "leave":
         leave = db.query(models.DBLeaveRequest).filter(
             models.DBLeaveRequest.id == body.id,

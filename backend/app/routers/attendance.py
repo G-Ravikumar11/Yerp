@@ -357,7 +357,8 @@ def update_attendance_settings(request: Request, body: dict = None, db: Session 
         db.add(settings)
     if body:
         for key, val in body.items():
-            if not hasattr(settings, key) or key in ("id", "client_id", "created_at"):
+            # signed_clock_only has its own door, which is the Master's alone (PUT /api/attendance/signed-clock).
+            if not hasattr(settings, key) or key in ("id", "client_id", "created_at", "signed_clock_only"):
                 continue
             if key == "working_days":
                 # Normalised, so a stray value cannot leave a tenant with no
@@ -388,7 +389,7 @@ def get_attendance_settings(request: Request, db: Session = Depends(get_read_db)
             "allow_remote": True, "require_location": True,
             "working_days": DEFAULT_WORKING_DAYS,
             "late_threshold": 3, "late_penalty_lop": 0.5, "auto_email_on_approval": False,
-            "job_lock": True, "max_gps_accuracy": 150.0,
+            "job_lock": True, "max_gps_accuracy": 150.0, "signed_clock_only": False,
         }
     return {
         "office_name": settings.office_name, "office_lat": settings.office_lat,
@@ -403,6 +404,7 @@ def get_attendance_settings(request: Request, db: Session = Depends(get_read_db)
         "late_penalty_lop": settings.late_penalty_lop if settings.late_penalty_lop is not None else 0.5,
         "auto_email_on_approval": bool(settings.auto_email_on_approval),
         "job_lock": settings.job_lock is not False, "max_gps_accuracy": settings.max_gps_accuracy or 150.0,
+        "signed_clock_only": bool(settings.signed_clock_only),
     }
 
 

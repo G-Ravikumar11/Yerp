@@ -2,3 +2,5 @@
 -r requirements.txt
 pytest==9.1.1
 pytest-xdist==3.8.0
+# The software passkey the device clock-in tests sign with.
+cbor2==6.3.0

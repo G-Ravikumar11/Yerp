@@ -33,3 +33,6 @@ argon2-cffi==25.1.0
 tzdata
 # Reading AutoCAD DXF files for the quantity take-off (app/services/takeoff.py).
 ezdxf==1.4.5
+# Device-locked clock-in (app/services/device_clock.py): the phone's EC key, and the iPhone's passkey (WebAuthn).
+cryptography==50.0.2
+webauthn==3.0.1

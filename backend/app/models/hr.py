@@ -34,6 +34,9 @@ class DBEmployee(Base):
     employee_id = Column(String, default="")
     # The person's number on the biometric attendance machines, where it is not the employee code above.
     biometric_id = Column(String, default="")
+    # The random value a passkey is made under (WebAuthn's user handle): never the email or the employee id, so a passkey
+    # says nothing about who it belongs to. Made once, the first time the person registers a phone.
+    webauthn_user_handle = Column(String, default="")
     first_name = Column(String, nullable=False)
     last_name = Column(String, nullable=False)
     email = Column(String, nullable=False)
@@ -334,6 +337,9 @@ class DBAttendanceSettings(Base):
     # people clock in deliberately, so opening the portal on a day off - to
     # read a payslip or upload a document - does not record attendance.
     auto_clock_in = Column(Boolean, default=True)
+    # Device-locked clock-in: when on, only a punch signed by the person's approved phone counts. Off until every paid person
+    # has an approved phone; only the Master turns it on.
+    signed_clock_only = Column(Boolean, default=False)
     # This many late arrivals in a month cost late_penalty_lop days of pay.
     late_threshold = Column(Integer, default=3)
     late_penalty_lop = Column(Float, default=0.5)
@@ -553,6 +559,55 @@ class DBClockRefusal(Base):
     reason = Column(String, default="")
     ip_address = Column(String, default="")
     device_info = Column(String, default="")
+
+
+class DBEmployeeDevice(Base):
+    """The one phone a member of staff clocks in from. Android: a key made inside the phone's secure hardware, of which the
+    server holds the public half. iPhone: a passkey made by the phone for the website. It is PENDING until the Master
+    approves it; approving a new one revokes the old."""
+    __tablename__ = "employee_devices"
+
+    id = Column(Integer, primary_key=True, index=True)
+    client_id = Column(Integer, ForeignKey("clients.id"), nullable=False, index=True)
+    employee_id = Column(Integer, ForeignKey("employees.id"), nullable=False, index=True)
+    kind = Column(String, nullable=False)                 # android_key | passkey
+    device_id = Column(String, default="")                # Android: the app's install id. iPhone: empty.
+    credential_id = Column(String, nullable=True, unique=True)   # iPhone: the passkey's id (base64url)
+    public_key = Column(Text, default="")                 # Android: base64 of the EC P-256 key. iPhone: base64 of the passkey's key.
+    sign_count = Column(Integer, default=0)
+    aaguid = Column(String, default="")
+    backup_state = Column(String, default="")             # information only
+    model = Column(String, default="")
+    os_version = Column(String, default="")
+    app_version = Column(String, default="")
+    browser = Column(String, default="")
+    status = Column(String, default="PENDING", index=True)   # PENDING | APPROVED | REJECTED | REVOKED
+    requested_at = Column(String, default=lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    approved_by_name = Column(String, default="")
+    approved_at = Column(String, default="")
+    revoked_at = Column(String, default="")
+    revoke_reason = Column(String, default="")
+    last_used_at = Column(String, default="")
+
+
+class DBClockChallenge(Base):
+    """A one-time code for one clock-in or clock-out, asked for with the phone's position and kept with it, so the position
+    that counts is the one the server saved and not one sent later with the signature. Good for two minutes, and once."""
+    __tablename__ = "clock_challenges"
+
+    id = Column(Integer, primary_key=True, index=True)
+    nonce = Column(String, nullable=False, unique=True, index=True)     # 32 random bytes, base64url
+    client_id = Column(Integer, ForeignKey("clients.id"), nullable=False, index=True)
+    employee_id = Column(Integer, ForeignKey("employees.id"), nullable=False, index=True)
+    device_record_id = Column(Integer, ForeignKey("employee_devices.id"), nullable=True)
+    purpose = Column(String, nullable=False)              # in | out | register
+    lat = Column(Float, default=0.0)
+    lng = Column(Float, default=0.0)
+    accuracy = Column(Float, default=0.0)
+    mock_location = Column(Boolean, default=False)
+    created_at = Column(String, default="")
+    expires_at = Column(String, default="")
+    used_at = Column(String, default="")
 
 
 class DBSiteGeofence(Base):

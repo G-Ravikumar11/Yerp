@@ -115,6 +115,7 @@ const NAV: NavEntry[] = [
       { label: 'Onboarding', path: '/me/onboarding' },
       { label: 'My Team', path: '/me/team' },
       { label: 'My Profile', path: '/me/profile' },
+      { label: 'My Phone', path: '/me/phone' },
     ],
   },
   { kind: 'link', id: 'approvals', label: 'Approvals', icon: CheckCheck, path: '/approvals' },

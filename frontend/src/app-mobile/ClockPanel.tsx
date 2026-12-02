@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, Coffee, LogIn, LogOut, MapPin } from 'lucide-react'
 import { breakFor, clock, staffKeys, useClock, useToday } from '@/api/staff'
+import { useClockGate } from '@/api/phone'
 import { Skeleton } from '@/components/ui'
+import { GateNotice, PasskeyPunch } from '@/features/staff/PhoneGate'
 import { useAction } from '@/lib/mutate'
 import { selfieDataUrl } from '@/lib/selfie'
 import { cn } from '@/lib/utils'
@@ -23,6 +25,8 @@ const ghost = 'h-12 flex-1 rounded-full border px-4 text-[15px] font-semibold ac
 export function ClockPanel() {
   const q = useClock()
   const today = useToday()
+  // Who may clock from where: the app's key, the website's passkey, or nothing until the Master approves a phone.
+  const gate = useClockGate()
   const refresh = { invalidate: [staffKeys.clock, staffKeys.today, staffKeys.dashboard] }
   const go = useAction((a: { which: 'in' | 'out'; selfie?: string | null }) => clock(a.which, a.selfie), { ...refresh, success: (r, a) => r.message || (a.which === 'in' ? 'Clocked in' : 'Clocked out') })
   // The optional selfie with the clock-in: switched on here, it opens the front camera when Clock in is pressed. A person
@@ -75,7 +79,9 @@ export function ClockPanel() {
       {(site || !done) && (
         <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><MapPin className="size-3.5 shrink-0" /><span className="truncate">{site || 'Your position is saved with the clock-in'}</span></p>
       )}
-      {!done && !c?.clocked_in && (
+      {!done && gate.state === 'blocked' && <GateNotice gate={gate} className="mt-3" />}
+      {!done && gate.state === 'passkey' && <div className="mt-3 flex gap-2"><PasskeyPunch working={working} variant="app" /></div>}
+      {!done && !c?.clocked_in && gate.state !== 'blocked' && gate.state !== 'passkey' && (
         <>
           <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
             <input type="checkbox" checked={selfieOn} onChange={(e) => toggleSelfie(e.target.checked)} className="size-4 accent-[var(--primary)]" />
@@ -89,10 +95,10 @@ export function ClockPanel() {
             }} />
         </>
       )}
-      {!done && (
+      {!done && (gate.state === 'android' || gate.state === 'loading') && (
         <div className="mt-3 flex gap-2">
           {!c?.clocked_in && (
-            <button type="button" disabled={go.isPending} onClick={clockIn} className="h-12 flex-1 rounded-full bg-[image:var(--app-grad)] text-[15px] font-semibold text-white active:opacity-90 disabled:opacity-60">
+            <button type="button" disabled={go.isPending || gate.state === 'loading'} onClick={clockIn} className="h-12 flex-1 rounded-full bg-[image:var(--app-grad)] text-[15px] font-semibold text-white active:opacity-90 disabled:opacity-60">
               {go.isPending ? 'Clocking in…' : 'Clock in'}
             </button>
           )}

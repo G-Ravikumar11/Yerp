@@ -2,13 +2,57 @@ import { useState } from 'react'
 import { Button, Field, Input, NumField, Skeleton } from '@/components/ui'
 import { attKeys, saveAttSettings, useAttSettings, type AttSettings } from '@/api/attendance'
 import { useAction } from '@/lib/mutate'
+import { masterPhoneKeys, setSignedClock, useSignedClock } from '@/api/phone'
+import { approvalKeys } from '@/api/approvals'
 
 const DAYS = [['1', 'Mon'], ['2', 'Tue'], ['3', 'Wed'], ['4', 'Thu'], ['5', 'Fri'], ['6', 'Sat'], ['7', 'Sun']] as const
 
 export function SettingsTab() {
   const q = useAttSettings()
   if (q.isPending || !q.data) return <Skeleton className="h-64 w-full max-w-2xl" />
-  return <Form initial={q.data} />
+  return (
+    <div className="space-y-5">
+      <SignedClockSwitch />
+      <Form initial={q.data} />
+    </div>
+  )
+}
+
+/**
+ * Whether a clock-in counts only when the person's approved phone signed it with its own unlock. It is the Master's alone, and it
+ * cannot be switched on while somebody who is paid still has no approved phone (they would be locked out), unless the Master
+ * says to go ahead anyway. The server refuses anybody else, so for them nothing is drawn.
+ */
+function SignedClockSwitch() {
+  const q = useSignedClock()
+  const refresh = { invalidate: [masterPhoneKeys.signed, masterPhoneKeys.list(0), approvalKeys.inbox] }
+  const flip = useAction((a: { on: boolean; anyway?: boolean }) => setSignedClock(a.on, a.anyway), refresh)
+  if (q.isPending || q.isError || !q.data) return null
+  const { on, without_phone: n, people } = q.data
+  return (
+    <section aria-label="Phone-signed clock-in" className="max-w-2xl rounded-xl border border-border bg-card p-5 shadow-card">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold">Only phone-signed clock-ins count</h2>
+          <p className="mt-1 text-[13px] text-muted-foreground">When this is on, a clock-in or clock-out counts only if the person's own approved phone signed it with its unlock (fingerprint, face or PIN). Android uses the Y ERP app; an iPhone uses the website.</p>
+        </div>
+        <button type="button" role="switch" aria-checked={on} aria-label="Only phone-signed clock-ins count" disabled={flip.isPending}
+          onClick={() => flip.mutate({ on: !on })}
+          className={'relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-40 ' + (on ? 'bg-[var(--primary)]' : 'bg-muted-foreground/30')}>
+          <span className={'absolute top-1 size-4 rounded-full bg-white transition-all ' + (on ? 'left-[26px]' : 'left-1')} />
+        </button>
+      </div>
+      {n > 0 ? (
+        <p role="status" className="mt-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[13px]">
+          <b>{n} paid {n === 1 ? 'person has' : 'people have'} no approved phone yet</b>{people.length ? `: ${people.slice(0, 8).join(', ')}${n > 8 ? ' and others' : ''}` : ''}.
+          {!on && ' Switching this on would stop them clocking in. Approve their phones first (Approvals, or People, the person).'}
+          {!on && <button type="button" className="ml-2 font-semibold text-primary underline" disabled={flip.isPending} onClick={() => window.confirm(`${n} ${n === 1 ? 'person' : 'people'} could not clock in until their phone is approved. Switch it on anyway?`) && flip.mutate({ on: true, anyway: true })}>Switch on anyway</button>}
+        </p>
+      ) : (
+        <p className="mt-3 text-[13px] text-success">Everybody who is paid has an approved phone.</p>
+      )}
+    </section>
+  )
 }
 
 function Form({ initial }: { initial: AttSettings }) {

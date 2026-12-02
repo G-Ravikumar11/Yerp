@@ -23,6 +23,7 @@ export const PAGE_INFO: Record<string, string> = {
   '/me/goals': 'The goals set for you and how far along each is. Update your progress as you go.',
   '/me/onboarding': 'The steps to finish when you join: forms, documents and introductions. Each step ticks off as it is done.',
   '/me/team': 'Who you work with and who you report to, with their roles.',
+  '/me/phone': 'The one phone the Master has approved for your clock-in, and how to ask for another. Every clock-in needs the phone’s own unlock.',
   '/me/profile': 'Your own details - contact, address, bank and emergency contact. Keep them current; payroll uses them.',
 
   '/projects': 'Every project with its client, status and money in and out. Open one for its orders, bills, diary and progress.',

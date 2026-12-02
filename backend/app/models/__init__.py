@@ -111,7 +111,9 @@ from app.models.hr import (
     DBDepartmentSite,
     DBCustomHoliday,
     DBSiteGeofence,
+    DBClockChallenge,
     DBClockRefusal,
+    DBEmployeeDevice,
     DBClockSelfie,
 )
 from app.models.celebrations import DBSpecialDay, DBCelebrationReaction, DBCelebrationWish, DBAnnouncement, DBAnnouncementMedia

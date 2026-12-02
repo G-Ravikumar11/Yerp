@@ -11,6 +11,7 @@ import { EmployeeAccess } from './EmployeeAccess'
 import { EmployeeDocuments } from './EmployeeDocuments'
 import { GENDERS } from './EmployeeFormModal'
 import { LoginEmail } from './LoginEmail'
+import { EmployeePhone } from './EmployeePhone'
 import { SalaryIncrement } from './SalaryIncrement'
 import { SetPasswordModal } from './SetPasswordModal'
 import { EmployeePayTools } from './EmployeePayTools'
@@ -59,6 +60,7 @@ function Profile({ e, ready, onPassword }: { e: EmployeeDetail; ready: boolean; 
       {group('Company details', company)}
       {hrOnly && canManage && <LoginEmail e={e} />}
       {hrOnly && canManage && <SalaryIncrement e={e} />}
+      {hrOnly && <EmployeePhone id={e.id} />}
       {hrOnly && <EmployeeDocuments id={e.id} canManage={canManage} />}
       {hrOnly && <EmployeePayTools id={e.id} endDate={e.end_date} />}
     </div>
