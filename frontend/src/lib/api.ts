@@ -55,19 +55,32 @@ export function apiUrl(path: string): string {
  * and turns the backend's `{ detail }` errors into an ApiError so screens can
  * show the server's own plain-language reason.
  */
+/** How long a read waits for the server before it is given up on. */
+const READ_TIMEOUT_MS = 45_000
+
 export async function api<T = unknown>(path: string, { body, headers, quiet, ...init }: Options = {}): Promise<T> {
   const method = (init.method || 'GET').toUpperCase()
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData
   const targetUrl = apiUrl(path)
-  const res = await fetch(targetUrl, {
-    credentials: 'include',
-    ...init,
-    headers: { ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}), ...headers },
-    body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
-  })
-  noteAnswer(res)
-
-  const text = await res.text()
+  // A read that gets no answer in 45 seconds is given up on, so the screen retries it and then says so, instead of sitting on its
+  // loading shapes for ever (a weak signal can leave a request hanging). Only reads: a save is never cut off half way.
+  const limit = method === 'GET' && !init.signal ? new AbortController() : null
+  const timer = limit ? window.setTimeout(() => limit.abort(), READ_TIMEOUT_MS) : 0
+  let res: Response
+  let text: string
+  try {
+    res = await fetch(targetUrl, {
+      credentials: 'include',
+      ...init,
+      ...(limit ? { signal: limit.signal } : {}),
+      headers: { ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
+    })
+    noteAnswer(res)
+    text = await res.text()
+  } finally {
+    if (timer) window.clearTimeout(timer)
+  }
   let data: unknown = null
   try {
     data = text ? JSON.parse(text) : null
