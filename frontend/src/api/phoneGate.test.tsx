@@ -28,6 +28,14 @@ describe('which clock a person gets', () => {
     await waitFor(() => expect(result.current.state).toBe('blocked'))
   })
 
+  it('still lets an iPhone be set up while the switch is off', async () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)')
+    get.mockResolvedValue({ status: 'none', signed_only: false })
+    const { result } = gate()
+    await waitFor(() => expect(result.current).toMatchObject({ state: 'plain', offer: { setup: true } }))
+    agent.mockRestore()
+  })
+
   it('uses an approved passkey either way', async () => {
     get.mockResolvedValue({ status: 'APPROVED', kind: 'passkey', signed_only: false })
     const { result } = gate()

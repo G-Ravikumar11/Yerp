@@ -119,6 +119,7 @@ export function ClockCard() {
 
         <div className="flex flex-wrap justify-center gap-2 lg:justify-end">
           {!done && gate.state === 'blocked' && <GateNotice gate={gate} className="max-w-sm text-left" />}
+          {!done && gate.state === 'plain' && gate.offer && <GateNotice gate={gate.offer} className="max-w-sm text-left" />}
           {!done && gate.state === 'passkey' && (
             <>
               <PasskeyPunch working={working} />

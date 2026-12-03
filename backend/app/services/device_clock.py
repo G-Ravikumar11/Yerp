@@ -220,6 +220,10 @@ def handle_for(db, emp) -> bytes:
 
 def _save_code(db, client_id, emp, purpose, seconds, device=None, lat=0.0, lng=0.0, accuracy=0.0, mock=False) -> models.DBClockChallenge:
     at = now()
+    # A code is dead within minutes. A day later this person's old ones are cleared, so the table does not grow for ever.
+    db.query(models.DBClockChallenge).filter(
+        models.DBClockChallenge.client_id == client_id, models.DBClockChallenge.employee_id == emp.id,
+        models.DBClockChallenge.expires_at < stamp(now() - timedelta(days=1))).delete(synchronize_session=False)
     row = models.DBClockChallenge(
         nonce=new_nonce(), client_id=client_id, employee_id=emp.id, device_record_id=device.id if device else None, purpose=purpose,
         lat=lat, lng=lng, accuracy=accuracy, mock_location=bool(mock), created_at=stamp(at), expires_at=stamp(at + timedelta(seconds=seconds)))

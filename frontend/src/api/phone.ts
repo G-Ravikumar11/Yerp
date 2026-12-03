@@ -161,20 +161,28 @@ export async function sendWebPunch(ready: Ready) {
 
 /* --- what the clock card should show ------------------------------------------------------------------ */
 
+export type Blocked = { state: 'blocked'; title: string; text: string; /** Something the person can do about it. */ action?: { label: string; run: () => void; busy: boolean }; /** The My phone screen, for an iPhone on the website. */ setup?: boolean }
+
 export type ClockGate =
   | { state: 'loading' }
   | { state: 'android' }
   | { state: 'passkey' }
-  /** The switch is off and this phone cannot sign: the ordinary clock, as before phones were registered. */
-  | { state: 'plain' }
-  | { state: 'blocked'; title: string; text: string; /** Something the person can do about it. */ action?: { label: string; run: () => void; busy: boolean }; /** The My phone screen, for an iPhone on the website. */ setup?: boolean }
+  /** The switch is off and this phone cannot sign: the ordinary clock, with whatever the person can already do about their phone. */
+  | { state: 'plain'; offer?: Blocked }
+  | Blocked
 
 /** Decides which clock the person gets: the app's signed clock, the website's passkey clock, or an explanation of what is missing. */
 export function useClockGate(): ClockGate {
   const me = useMyPhone()
   const gate = useStrictGate(me)
   // Until the Master switches the rule on, nobody is held back: the server still takes an unsigned punch.
-  return gate.state === 'blocked' && me.data?.signed_only === false ? { state: 'plain' } : gate
+  if (gate.state !== 'blocked' || me.data?.signed_only !== false) return gate
+  const still = 'Until the Master switches phone-signed clock-in on, you can still clock in as usual.'
+  // Asking again, or setting up an iPhone, has to happen before the switch goes on, so it stays beside the buttons.
+  // The Master's own words may end without a full stop; one is added before the sentence that follows them.
+  if (gate.action) return { state: 'plain', offer: { ...gate, text: `${gate.text.replace(/([^.!?])$/, '$1.')} ${still}` } }
+  if (gate.setup) return { state: 'plain', offer: { state: 'blocked', title: 'Set up this iPhone for clock-in', text: still, setup: true } }
+  return { state: 'plain' }
 }
 
 /** What the phone rule alone would allow, whether or not it is being enforced yet. */
@@ -224,7 +232,7 @@ function useStrictGate(me: ReturnType<typeof useMyPhone>): ClockGate {
   if (me.isPending) return { state: 'loading' }
   if (m?.status === 'APPROVED' && m.kind === 'passkey') return { state: 'passkey' }
   if (m?.status === 'PENDING' && m.kind === 'passkey') return { state: 'blocked', title: 'Waiting for the Master to approve your iPhone', text: 'You can clock in here as soon as it is approved. You will get a notice.' }
-  return { state: 'blocked', title: 'Clock in from the Y ERP app on your phone.', text: isApplePhone() ? 'On an iPhone you can clock in from this website once your passkey is approved.' : 'The website cannot clock you in. Open the Y ERP app on your Android phone.', setup: isApplePhone() }
+  return { state: 'blocked', title: 'Clock in from the Y ERP app on your phone.', text: isApplePhone() ? 'On an iPhone you can clock in from this website once your passkey is approved.' : 'The website cannot clock you in. Open the Y ERP app on your Android phone.', setup: isApplePhone() && !Capacitor.isNativePlatform() }
 }
 
 /* --- the Master's side --------------------------------------------------------------------------------- */

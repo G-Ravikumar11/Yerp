@@ -22,7 +22,7 @@ Code: `backend/app/services/device_clock.py`, `backend/app/routers/phone_clock.p
 ## Release and rollout
 
 1. **Ship the server and the screens first.** The switch *Only phone-signed clock-ins count* (Attendance, Settings) is **off**, so the server still accepts a punch with no code while people register.
-2. **A new APK is needed.** The Android key is native code (`DeviceKeyPlugin`, plus `androidx.biometric`). After the build, set `mobile/web-min-native.txt` to that build's run number so phones on an older APK are asked to update instead of being handed screens that need the plugin. The screens also check for the plugin themselves and say "Update the Y ERP app".
+2. **A new APK is needed.** The Android key is native code (`DeviceKeyPlugin`, plus `androidx.biometric`). Once that APK is **signed and published** (not before), set `mobile/web-min-native.txt` to its build's run number so phones on an older APK are asked to update. Set it earlier and older phones stop receiving new screens while there is nothing for them to update to; the screens already run on them with the ordinary clock while the switch is off. The screens also check for the plugin themselves and say "Update the Y ERP app".
 3. **Everyone registers.** An Android phone makes its key and asks the Master the first time the app is opened after signing in. An iPhone user opens *My work, My Phone* on the website and makes a passkey. The Master approves from Approvals ("Phone registration") or from the person's page (People).
 4. **Switch it on** once Settings, Attendance shows *Everybody who is paid has an approved phone*. The switch refuses while somebody paid has none, unless the Master chooses *Switch on anyway*.
 

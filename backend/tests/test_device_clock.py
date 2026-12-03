@@ -707,3 +707,25 @@ def test_the_phone_is_told_whether_the_switch_is_on(tenant, portal, staff, andro
     assert portal.get("/api/employee/device").json()["signed_only"] is False
     assert tenant.put("/api/attendance/signed-clock", json={"on": True}).status_code == 200
     assert portal.get("/api/employee/device").json()["signed_only"] is True
+
+
+def test_old_one_time_codes_are_cleared_when_a_new_one_is_made(tenant, portal, staff, android):
+    def ask():
+        res = portal.post("/api/employee/attendance/challenge", json={"purpose": "in", "lat": SITE[0], "lng": SITE[1], "accuracy": 20})
+        assert res.status_code == 200, res.text
+        return res.json()["nonce"]
+
+    def nonces():
+        with database.SessionLocal() as db:
+            return {c.nonce for c in db.query(models.DBClockChallenge).filter(models.DBClockChallenge.employee_id == staff["id"])}
+
+    def expired(nonce, ago):
+        with database.SessionLocal() as db:
+            db.query(models.DBClockChallenge).filter(models.DBClockChallenge.nonce == nonce).update({"expires_at": dc.stamp(dc.now() - ago)})
+            db.commit()
+
+    old, recent = ask(), ask()
+    expired(old, timedelta(days=2))
+    expired(recent, timedelta(hours=1))
+    new = ask()
+    assert nonces() == {recent, new}
