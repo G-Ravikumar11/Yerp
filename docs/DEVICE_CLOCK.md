@@ -26,7 +26,7 @@ Code: `backend/app/services/device_clock.py`, `backend/app/routers/phone_clock.p
 3. **Everyone registers.** An Android phone makes its key and asks the Master the first time the app is opened after signing in. An iPhone user opens *My work, My Phone* on the website and makes a passkey. The Master approves from Approvals ("Phone registration") or from the person's page (People).
 4. **Switch it on** once Settings, Attendance shows *Everybody who is paid has an approved phone*. The switch refuses while somebody paid has none, unless the Master chooses *Switch on anyway*.
 
-Note the screens already hold back the old clock button for anybody without an approved phone (the website says "Clock in from the Y ERP app on your phone"), so people stop clocking in the old way as soon as the screens reach them, before the switch is turned on. Approve phones the same day.
+While the switch is off, anybody without an approved phone (or on an older APK) keeps the ordinary clock buttons, so releasing the screens locks nobody out. Approved phones sign from the start.
 
 The release APK is signed from the four release-signing secrets in GitHub (see `mobile/android/app/build.gradle`). Those secrets are not set up yet, so until they are, the APK a build produces cannot be released to people.
 

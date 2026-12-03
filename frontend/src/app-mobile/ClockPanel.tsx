@@ -28,7 +28,7 @@ export function ClockPanel() {
   // Who may clock from where: the app's key, the website's passkey, or nothing until the Master approves a phone.
   const gate = useClockGate()
   const refresh = { invalidate: [staffKeys.clock, staffKeys.today, staffKeys.dashboard] }
-  const go = useAction((a: { which: 'in' | 'out'; selfie?: string | null }) => clock(a.which, a.selfie), { ...refresh, success: (r, a) => r.message || (a.which === 'in' ? 'Clocked in' : 'Clocked out') })
+  const go = useAction((a: { which: 'in' | 'out'; selfie?: string | null }) => clock(a.which, a.selfie, gate.state === 'plain'), { ...refresh, success: (r, a) => r.message || (a.which === 'in' ? 'Clocked in' : 'Clocked out') })
   // The optional selfie with the clock-in: switched on here, it opens the front camera when Clock in is pressed. A person
   // who backs out of the camera has not clocked in, and can switch it off to clock in without.
   const [selfieOn, setSelfieOn] = useState(() => { try { return localStorage.getItem('yerp.selfie') === '1' } catch { return false } })
@@ -95,7 +95,7 @@ export function ClockPanel() {
             }} />
         </>
       )}
-      {!done && (gate.state === 'android' || gate.state === 'loading') && (
+      {!done && gate.state !== 'blocked' && gate.state !== 'passkey' && (
         <div className="mt-3 flex gap-2">
           {!c?.clocked_in && (
             <button type="button" disabled={go.isPending || gate.state === 'loading'} onClick={clockIn} className="h-12 flex-1 rounded-full bg-[image:var(--app-grad)] text-[15px] font-semibold text-white active:opacity-90 disabled:opacity-60">

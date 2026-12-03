@@ -407,6 +407,7 @@ def test_a_request_shows_in_the_masters_inbox(tenant, portal, staff):
     AndroidPhone().register(portal)
     items = [i for i in tenant.get("/api/approvals/inbox").json()["items"] if i["kind"] == "device"]
     assert len(items) == 1 and items[0]["kind_label"] == "Phone registration"
+    assert items[0]["doc_id"] == staff["id"]  # "Open" goes to the person, not back to the inbox
     (dev_id, _, _), = device_of(staff["id"])
     res = tenant.post("/api/approvals/decide", json={"kind": "device", "id": dev_id, "decision": "approve", "note": ""})
     assert res.status_code == 200, res.text
@@ -700,3 +701,9 @@ def test_the_same_phone_with_a_new_key_revokes_the_old_key_and_waits(tenant, por
     assert portal.post("/api/employee/attendance/challenge", json={"purpose": "in", "lat": SITE[0], "lng": SITE[1]}).status_code == 403
     approve(tenant, staff["id"])
     assert portal.post(url("in"), json=again.signed(portal, "in")).status_code == 200
+
+
+def test_the_phone_is_told_whether_the_switch_is_on(tenant, portal, staff, android):
+    assert portal.get("/api/employee/device").json()["signed_only"] is False
+    assert tenant.put("/api/attendance/signed-clock", json={"on": True}).status_code == 200
+    assert portal.get("/api/employee/device").json()["signed_only"] is True

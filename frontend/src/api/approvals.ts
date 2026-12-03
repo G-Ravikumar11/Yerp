@@ -21,7 +21,7 @@ export interface ApprovalItem {
   mine: boolean
   waiting_on: string
   warnings: string[]
-  /** For a variation to the BOQ: the BOQ it belongs to. */
+  /** For a variation to the BOQ: the BOQ it belongs to. For a phone registration: the person. */
   doc_id?: number
   /** For a contractor's RA bill: the hard copy of it, as it came on paper. */
   scan?: string
@@ -72,6 +72,8 @@ export function hrefFor(i: ApprovalItem): { to: string; external: boolean } {
       return { to: '/money/expenses?tab=claims', external: false }
     case 'journal':
       return { to: '/money/adjustments', external: false }
+    case 'device':
+      return { to: `/people/employees/${i.doc_id}`, external: false }
     default:
       return { to: '/approvals', external: false }
   }
