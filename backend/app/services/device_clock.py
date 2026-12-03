@@ -491,7 +491,7 @@ def revoke_on_leaving(db, emp) -> int:
 def without_phone(db, client_id) -> list:
     """Paid people who have no approved phone yet: the list the Master must see empty before signed punches can be required."""
     people = db.query(models.DBEmployee).filter(
-        models.DBEmployee.client_id == client_id, models.DBEmployee.status.notin_(PAYROLL_EXCLUDED_STATUSES + ("onboarding",))).all()
+        models.DBEmployee.client_id == client_id, models.DBEmployee.status.notin_(PAYROLL_EXCLUDED_STATUSES)).all()
     have = {r[0] for r in db.query(models.DBEmployeeDevice.employee_id).filter(
         models.DBEmployeeDevice.client_id == client_id, models.DBEmployeeDevice.status == APPROVED).all()}
     return [e for e in people if e.id not in have and not is_no_access(e)]

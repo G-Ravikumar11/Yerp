@@ -729,3 +729,15 @@ def test_old_one_time_codes_are_cleared_when_a_new_one_is_made(tenant, portal, s
     expired(recent, timedelta(hours=1))
     new = ask()
     assert nonces() == {recent, new}
+
+
+def test_a_new_starter_still_onboarding_counts_as_without_a_phone(tenant, portal, staff):
+    # Payroll pays them and they can sign in and clock in, so the switch would lock them out like anybody else.
+    AndroidPhone().register(portal)
+    approve(tenant, staff["id"])
+    with database.SessionLocal() as db:
+        db.query(models.DBEmployee).filter(models.DBEmployee.id == staff["id"]).update({"status": "onboarding"})
+        db.query(models.DBEmployeeDevice).filter(models.DBEmployeeDevice.employee_id == staff["id"]).update({"status": "REVOKED"})
+        db.commit()
+    assert tenant.get("/api/attendance/signed-clock").json()["without_phone"] == 1
+    assert tenant.put("/api/attendance/signed-clock", json={"on": True}).status_code == 409
