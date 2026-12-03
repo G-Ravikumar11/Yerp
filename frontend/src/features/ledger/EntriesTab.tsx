@@ -11,11 +11,15 @@ import { formatDate } from '@/lib/format'
 import { cn, compactINR, formatINR } from '@/lib/utils'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
 import { ExpenseModal, TransferModal } from './VoucherModals'
+import { SiteFilter } from './SiteFilter'
 
 /** Every receipt, payment, expense and transfer, newest first, each with its voucher. A wrong one is voided - kept, struck
     through, and the bill goes back to owing. */
-export function EntriesTab({ job = 0 }: { job?: number }) {
+export function EntriesTab({ job: fixedJob = 0 }: { job?: number }) {
   const { can } = useSession()
+  // Opened inside a project it is that project's; otherwise any one site can be chosen.
+  const [site, setSite] = useState(0)
+  const job = fixedJob || site
   const q = useEntries()
   const [voiding, setVoiding] = useState<Entry | null>(null)
   const [voucher, setVoucher] = useState<'expense' | 'income' | null>(null)
@@ -61,6 +65,7 @@ export function EntriesTab({ job = 0 }: { job?: number }) {
             <Button size="sm" variant="outline" onClick={() => setTransferring(true)}><ArrowLeftRight /> Bank / cash transfer</Button>
           </>
         )}
+        {!fixedJob && <SiteFilter value={site} onChange={setSite} />}
         <Button size="sm" variant="outline" className="sm:ml-auto" asChild><a href="/api/money/entries.xlsx" target="_blank" rel="noreferrer"><Download /> Download (Excel)</a></Button>
       </div>
       <StatGrid className="xl:grid-cols-5">

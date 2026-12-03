@@ -11,11 +11,15 @@ import { cn, compactINR, formatINR } from '@/lib/utils'
 import { OnAccountModal } from './OnAccountModal'
 import { OpeningModal } from './OpeningModal'
 import { StatementModal } from './StatementModal'
+import { SiteFilter } from './SiteFilter'
 
 /** Every party we deal with, what has been billed, what has moved, and who owes whom. */
-export function PartiesTab({ job = 0 }: { job?: number }) {
+export function PartiesTab({ job: fixedJob = 0 }: { job?: number }) {
   const { can } = useSession()
   const [type, setType] = useState('')
+  // Opened inside a project it is that project's; otherwise any one site can be chosen.
+  const [site, setSite] = useState(0)
+  const job = fixedJob || site
   const q = useParties(type, job)
   const [onAccount, setOnAccount] = useState<'IN' | 'OUT' | null>(null)
   const [statement, setStatement] = useState<Party | null>(null)
@@ -65,6 +69,7 @@ export function PartiesTab({ job = 0 }: { job?: number }) {
           </>
         )}
         {can('accounts.manage') && <Button variant="outline" size="sm" onClick={() => setOpening('new')}><Plus /> Opening balance</Button>}
+        {!fixedJob && <SiteFilter value={site} onChange={setSite} />}
       </div>
       <DataTable label="Parties" rows={q.data?.parties ?? []} columns={columns} rowKey={(p) => `${p.party_type}-${p.party}`} loading={q.isPending} empty="No bills and no money moved yet." />
       <OpeningBalances onEdit={setOpening} job={job} />
