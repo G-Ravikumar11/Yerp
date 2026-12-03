@@ -63,6 +63,8 @@ What still needs a new APK: anything native (a new plugin, permissions, the icon
 
 The screens' release is public (the repository is), and the app only accepts a bundle whose address is on `https://github.com/`.
 
+People are shown one version, **1.0** (`SHOWN_VERSION` in `frontend/src/app-mobile/AboutApp.tsx`, and the app's version name in the workflow). The run numbers underneath keep counting, because updates are ordered by them. To see them on a phone, open **Menu, About this app** and tap the version five times.
+
 ---
 
 ## 3c. What the phone app lets people change
