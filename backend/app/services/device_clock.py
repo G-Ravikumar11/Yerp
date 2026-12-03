@@ -237,7 +237,10 @@ def passkey_registration_options(db, client_id, emp) -> dict:
     from webauthn.helpers import base64url_to_bytes
     from webauthn.helpers.structs import (AttestationConveyancePreference, AuthenticatorAttachment, AuthenticatorSelectionCriteria,
                                           PublicKeyCredentialDescriptor, ResidentKeyRequirement, UserVerificationRequirement)
+    # An iPhone told to skip a passkey it already holds refuses to make one at all, so only a passkey still in play is
+    # listed: one that was turned down or taken off must not stop that iPhone asking again.
     have = db.query(models.DBEmployeeDevice).filter(models.DBEmployeeDevice.employee_id == emp.id, models.DBEmployeeDevice.kind == PASSKEY,
+                                                   models.DBEmployeeDevice.status.in_((APPROVED, PENDING)),
                                                    models.DBEmployeeDevice.credential_id.isnot(None)).all()
     code = _save_code(db, client_id, emp, "register", REGISTER_SECONDS)
     options = webauthn.generate_registration_options(

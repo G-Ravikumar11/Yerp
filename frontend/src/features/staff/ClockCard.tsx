@@ -106,6 +106,8 @@ export function ClockCard() {
   const site = today.data?.clock.site
   const current = jobs.data?.find((j) => j.name === site)
 
+  const breakButton = <Button size="lg" variant="outline" className="border-warning/60 text-warning hover:bg-warning/10" loading={rest.isPending} onClick={() => rest.mutate(onBreak ? 'stop' : 'start')}><Coffee /> {onBreak ? 'End break' : 'Take a break'}</Button>
+
   return (
     <section aria-label="Clock" className="rounded-xl border border-border bg-card p-5 shadow-card sm:p-6">
       <div className="grid items-center gap-6 lg:grid-cols-[1fr_auto_1fr]">
@@ -120,18 +122,15 @@ export function ClockCard() {
         <div className="flex flex-wrap justify-center gap-2 lg:justify-end">
           {!done && gate.state === 'blocked' && <GateNotice gate={gate} className="max-w-sm text-left" />}
           {!done && gate.state === 'plain' && gate.offer && <GateNotice gate={gate.offer} className="max-w-sm text-left" />}
-          {!done && gate.state === 'passkey' && (
-            <>
-              <PasskeyPunch working={working} />
-              {working && <Button size="lg" variant="outline" className="border-warning/60 text-warning hover:bg-warning/10" loading={rest.isPending} onClick={() => rest.mutate(onBreak ? 'stop' : 'start')}><Coffee /> {onBreak ? 'End break' : 'Take a break'}</Button>}
-            </>
-          )}
+          {!done && gate.state === 'passkey' && <PasskeyPunch working={working} />}
+          {/* A break needs no phone, so it stays when the phone rule has its own buttons, or none, in place of these. */}
+          {working && (gate.state === 'blocked' || gate.state === 'passkey') && breakButton}
           {!done && gate.state !== 'blocked' && gate.state !== 'passkey' && (
             <>
               {!c?.clocked_in && <Button size="lg" loading={go.isPending} disabled={gate.state === 'loading'} onClick={() => go.mutate('in')}><LogIn /> Clock in</Button>}
               {working && (
                 <>
-                  <Button size="lg" variant="outline" className="border-warning/60 text-warning hover:bg-warning/10" loading={rest.isPending} onClick={() => rest.mutate(onBreak ? 'stop' : 'start')}><Coffee /> {onBreak ? 'End break' : 'Take a break'}</Button>
+                  {breakButton}
                   <Button size="lg" variant="outline" className="border-danger/60 text-danger hover:bg-danger/10" loading={go.isPending} onClick={() => go.mutate('out')}><LogOut /> Clock out</Button>
                 </>
               )}

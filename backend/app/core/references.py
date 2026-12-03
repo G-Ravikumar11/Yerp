@@ -10,7 +10,7 @@ from app import models
 from app.core.queries import execute_together
 
 
-def release_references(db, parent_table: str, parent_id: int, *, then=()):
+def release_references(db, parent_table: str, parent_id: int, *, first=(), then=()):
     """Everything that points at row `parent_id` of `parent_table` lets go of it.
 
     A record that is only ever about that row (a person's payslips, their leave, their site assignments) goes with it.
@@ -19,6 +19,7 @@ def release_references(db, parent_table: str, parent_id: int, *, then=()):
 
     The statements - forty of them for an employee - go to the database together, followed by any in `then` (the
     delete of the row itself): one round trip rather than one each, which made deleting somebody take many seconds.
+    `first` is for what points at the row only through one of those records, so it must go before they do.
     """
     statements = []
     # Children before parents, so a record about the row is gone before the records it in turn is referenced by.
@@ -31,4 +32,4 @@ def release_references(db, parent_table: str, parent_id: int, *, then=()):
                     statements.append(update(table).where(column == parent_id).values({column.name: None}))
                 else:
                     statements.append(delete(table).where(column == parent_id))
-    execute_together(db, [*statements, *then])
+    execute_together(db, [*first, *statements, *then])

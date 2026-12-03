@@ -741,3 +741,52 @@ def test_a_new_starter_still_onboarding_counts_as_without_a_phone(tenant, portal
         db.commit()
     assert tenant.get("/api/attendance/signed-clock").json()["without_phone"] == 1
     assert tenant.put("/api/attendance/signed-clock", json={"on": True}).status_code == 409
+
+
+# ---- edges ----------------------------------------------------------------------------------------------------------------
+
+def offered_to_skip(browser):
+    return [c["id"] for c in browser.post("/api/employee/device/passkey/options").json().get("excludeCredentials", [])]
+
+
+def test_an_iphone_that_was_turned_down_or_revoked_can_ask_again(tenant, portal, staff):
+    phone = IPhone()
+    assert phone.register(portal).status_code == 200
+    # Waiting: the same iPhone is not asked to make a second passkey.
+    assert offered_to_skip(portal) == [b64u(phone.cred_id)]
+    (dev_id, _, _), = device_of(staff["id"], "PENDING")
+    assert tenant.post("/api/devices/%d/reject" % dev_id, json={"reason": "Not now"}).status_code == 200
+    # Turned down: an iPhone told to skip a passkey it holds refuses to register, so a dead one must not be listed.
+    assert offered_to_skip(portal) == []
+    again = IPhone()
+    assert again.register(portal).status_code == 200
+    approved = approve(tenant, staff["id"])
+    assert offered_to_skip(portal) == [b64u(again.cred_id)]
+    assert tenant.post("/api/devices/%d/revoke" % approved, json={"reason": "Lost"}).status_code == 200
+    assert offered_to_skip(portal) == []
+
+
+def test_deleting_someone_takes_their_clock_selfies_too(tenant, portal, staff):
+    res = portal.post(url("in"), json={"latitude": SITE[0], "longitude": SITE[1], "accuracy": 20, "selfie": SELFIE})
+    assert res.status_code == 200, res.text
+    att_id = res.json()["attendance_id"]
+    with database.SessionLocal() as db:
+        assert db.query(models.DBClockSelfie).filter(models.DBClockSelfie.attendance_id == att_id).count() == 1
+    assert tenant.delete("/api/employees/%d" % staff["id"]).status_code == 200
+    with database.SessionLocal() as db:
+        # SQLite lets it stand; Postgres refuses the delete of the attendance a selfie still points at.
+        assert db.query(models.DBClockSelfie).filter(models.DBClockSelfie.attendance_id == att_id).count() == 0
+
+
+def test_a_terminated_person_still_signed_in_cannot_clock(tenant, portal, staff):
+    assert tenant.put("/api/employees/%d" % staff["id"], json={"status": "terminated"}).status_code == 200
+    res = portal.post(url("in"), json={"latitude": SITE[0], "longitude": SITE[1], "accuracy": 20})
+    assert res.status_code == 403, res.text
+
+
+def test_a_deleted_person_still_signed_in_cannot_clock(tenant, portal, staff):
+    assert tenant.delete("/api/employees/%d" % staff["id"]).status_code == 200
+    res = portal.post(url("in"), json={"latitude": SITE[0], "longitude": SITE[1], "accuracy": 20})
+    assert res.status_code == 401, res.text
+    with database.SessionLocal() as db:
+        assert db.query(models.DBAttendance).filter(models.DBAttendance.employee_id == staff["id"]).count() == 0

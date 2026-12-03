@@ -941,7 +941,10 @@ def delete_employee(emp_id: int, request: Request, db: Session = Depends(get_db)
     # The row itself goes in the same trip as everything pointing at it. Through the session it was read back
     # first - its payslips, checklist and attendance, all just cleared - one more trip each.
     log_audit(db, client.id, "employee_deleted", "employee", emp.id, emp_name, "", request)
-    release_references(db, "employees", emp_id, then=[
+    # A clock-in selfie names the day's attendance, not the person, so it goes before the attendance does.
+    selfies, days = models.DBClockSelfie.__table__, models.DBAttendance.__table__
+    release_references(db, "employees", emp_id, first=[
+        sa_delete(selfies).where(selfies.c.attendance_id.in_(select(days.c.id).where(days.c.employee_id == emp_id)))], then=[
         sa_delete(models.DBEmployee.__table__).where(models.DBEmployee.__table__.c.id == emp_id)])
     db.commit()
     return {"message": "Employee deleted"}

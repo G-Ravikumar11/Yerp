@@ -324,6 +324,11 @@ def employee_clock_in(request: Request, body: dict = None, db: Session = Depends
     check_type = "manual"
     settings = attendance_settings_for(db, client_id)
     me = db.query(models.DBEmployee).filter(models.DBEmployee.id == emp_id, models.DBEmployee.client_id == client_id).first()
+    # A session outlives the person's record: somebody deleted or let go while still signed in does not start a shift.
+    if me is None:
+        raise HTTPException(status_code=401, detail="Not signed in")
+    if me.status == "terminated" or is_no_access(me):
+        raise HTTPException(status_code=403, detail="Account deactivated")
     # Signed by the person's approved phone, or turned away. When it is signed, the position that counts is the one the
     # server saved with the code, never one sent with the punch.
     signed = device_clock.gate(db, client_id, me, "in", body, settings, ip, device, selfie)

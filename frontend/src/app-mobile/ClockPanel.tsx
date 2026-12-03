@@ -65,6 +65,8 @@ export function ClockPanel() {
     : working ? `Working since ${c?.clock_in?.slice(0, 5)} · ${hm(worked)}`
     : c?.holiday ? `Holiday · ${c.holiday}` : c?.is_working_day === false ? 'Not a working day' : 'Not clocked in yet'
 
+  const breakButton = <button type="button" disabled={rest.isPending} onClick={() => rest.mutate(onBreak ? 'stop' : 'start')} className={cn(ghost, 'border-warning/60 text-warning')}><Coffee className="mr-1.5 inline size-4" />{onBreak ? 'End break' : 'Break'}</button>
+
   return (
     <Sheet className="mt-3.5">
       <div className="flex items-center gap-3">
@@ -96,6 +98,8 @@ export function ClockPanel() {
             }} />
         </>
       )}
+      {/* A break needs no phone, so it stays when the phone rule has its own buttons, or none, in place of these. */}
+      {working && (gate.state === 'blocked' || gate.state === 'passkey') && <div className="mt-3 flex gap-2">{breakButton}</div>}
       {!done && gate.state !== 'blocked' && gate.state !== 'passkey' && (
         <div className="mt-3 flex gap-2">
           {!c?.clocked_in && (
@@ -105,7 +109,7 @@ export function ClockPanel() {
           )}
           {working && (
             <>
-              <button type="button" disabled={rest.isPending} onClick={() => rest.mutate(onBreak ? 'stop' : 'start')} className={cn(ghost, 'border-warning/60 text-warning')}><Coffee className="mr-1.5 inline size-4" />{onBreak ? 'End break' : 'Break'}</button>
+              {breakButton}
               <button type="button" disabled={go.isPending} onClick={() => go.mutate({ which: 'out' })} className={cn(ghost, 'border-danger/60 text-danger')}><LogOut className="mr-1.5 inline size-4" />Clock out</button>
             </>
           )}
