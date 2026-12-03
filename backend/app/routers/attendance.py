@@ -348,6 +348,34 @@ def _whole_number(value, label, low, high):
     return int(number)
 
 
+def _office_position(settings, body):
+    """The head office's place, the way a site's is given: `office_position` as "17.4239, 78.3413" or a Google Maps link
+    (empty takes it away), or `office_lat` / `office_lng` as numbers. Checked, so a clock-in is never measured against a
+    place that is not on the earth or is 0, 0 off Africa. Taken out of `body` once used."""
+    from app.services.projects import parse_position
+    if "office_position" in body:
+        text = str(body.pop("office_position") or "").strip()
+        body.pop("office_lat", None)
+        body.pop("office_lng", None)
+        if not text:
+            settings.office_lat, settings.office_lng = 0.0, 0.0
+        else:
+            got = parse_position(text)
+            if not got or got == (0.0, 0.0):
+                raise HTTPException(400, "Paste the head office's position as 17.4239, 78.3413 or a Google Maps link with the position in it, or press Here while at the office.")
+            settings.office_lat, settings.office_lng = round(got[0], 6), round(got[1], 6)
+    elif "office_lat" in body or "office_lng" in body:
+        lat = _number_between(body.pop("office_lat", settings.office_lat or 0), "Office latitude", -90, 90)
+        lng = _number_between(body.pop("office_lng", settings.office_lng or 0), "Office longitude", -180, 180)
+        if bool(lat) != bool(lng):
+            raise HTTPException(400, "Give both the office latitude and longitude, or neither.")
+        settings.office_lat, settings.office_lng = round(lat, 6), round(lng, 6)
+    if "geofence_radius" in body:
+        settings.geofence_radius = _number_between(body.pop("geofence_radius"), "Head office radius", 50, 5000)
+    if "office_name" in body:
+        settings.office_name = " ".join(str(body.pop("office_name") or "").split())[:80] or "Head Office"
+
+
 @router.put("/api/attendance/settings")
 def update_attendance_settings(request: Request, body: dict = None, db: Session = Depends(get_db)):
     client = require_items_access(request, db, ("attendance.view_team", "people.manage"))
@@ -356,6 +384,8 @@ def update_attendance_settings(request: Request, body: dict = None, db: Session 
         settings = models.DBAttendanceSettings(client_id=client.id)
         db.add(settings)
     if body:
+        body = dict(body)
+        _office_position(settings, body)
         for key, val in body.items():
             # signed_clock_only has its own door, which is the Master's alone (PUT /api/attendance/signed-clock).
             if not hasattr(settings, key) or key in ("id", "client_id", "created_at", "signed_clock_only"):
@@ -383,7 +413,7 @@ def get_attendance_settings(request: Request, db: Session = Depends(get_read_db)
     settings = db.query(models.DBAttendanceSettings).filter(models.DBAttendanceSettings.client_id == client.id).first()
     if not settings:
         return {
-            "office_name": "Head Office", "office_lat": 0.0, "office_lng": 0.0,
+            "office_name": "Head Office", "office_lat": 0.0, "office_lng": 0.0, "office_set": False, "office_map": "",
             "geofence_radius": 200.0, "work_start": "09:00", "work_end": "17:30",
             "grace_minutes": 15.0, "auto_clockout_hours": 10.0, "max_overtime_hours": 4.0,
             "allow_remote": True, "require_location": True,
@@ -394,6 +424,8 @@ def get_attendance_settings(request: Request, db: Session = Depends(get_read_db)
     return {
         "office_name": settings.office_name, "office_lat": settings.office_lat,
         "office_lng": settings.office_lng, "geofence_radius": settings.geofence_radius,
+        "office_set": bool(settings.office_lat and settings.office_lng),
+        "office_map": ("https://www.google.com/maps?q=%s,%s" % (settings.office_lat, settings.office_lng)) if settings.office_lat and settings.office_lng else "",
         "work_start": settings.work_start, "work_end": settings.work_end,
         "grace_minutes": settings.grace_minutes,
         "auto_clockout_hours": settings.auto_clockout_hours,

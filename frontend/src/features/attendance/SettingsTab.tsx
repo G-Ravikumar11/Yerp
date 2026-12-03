@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { LocateFixed, MapPin } from 'lucide-react'
 import { Button, Field, Input, NumField, Skeleton } from '@/components/ui'
+import { toast } from '@/stores/toast'
 import { attKeys, saveAttSettings, useAttSettings, type AttSettings } from '@/api/attendance'
 import { useAction } from '@/lib/mutate'
 import { masterPhoneKeys, setSignedClock, useSignedClock } from '@/api/phone'
@@ -13,6 +15,7 @@ export function SettingsTab() {
   return (
     <div className="space-y-5">
       <SignedClockSwitch />
+      <HeadOffice initial={q.data} />
       <Form initial={q.data} />
     </div>
   )
@@ -55,20 +58,65 @@ function SignedClockSwitch() {
   )
 }
 
+/**
+ * The head office, as a place to clock in: the way a project site's place is set - paste it from Google Maps, or press Here
+ * standing in the office - with how far around it counts, and a link to check it on the map. Staff who are not on a site
+ * clock in here; everybody may.
+ */
+function HeadOffice({ initial }: { initial: AttSettings }) {
+  const [name, setName] = useState(initial.office_name || 'Head Office')
+  const [pos, setPos] = useState(initial.office_set ? `${initial.office_lat}, ${initial.office_lng}` : '')
+  const [radius, setRadius] = useState(initial.geofence_radius || 200)
+  const here = () => {
+    if (!navigator.geolocation) return toast.error('This browser cannot tell where it is')
+    navigator.geolocation.getCurrentPosition(
+      (p) => { setPos(`${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`); toast.success(`Position taken - accurate to about ${Math.round(p.coords.accuracy)} m. Press Save head office.`) },
+      () => toast.error('Location was not allowed'), { enableHighAccuracy: true, timeout: 15000 })
+  }
+  const save = useAction(() => saveAttSettings({ office_name: name, office_position: pos.trim(), geofence_radius: radius } as AttSettings),
+    { invalidate: [attKeys.all], success: pos.trim() ? 'Head office saved' : 'Head office place taken away' })
+  return (
+    <section aria-label="Head office" className="max-w-2xl rounded-xl border border-border bg-card p-5 shadow-card">
+      <div className="mb-1 flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-sm font-semibold"><MapPin className="size-4 text-primary" /> Head office, for clock-in</h2>
+        {initial.office_set
+          ? <a href={initial.office_map} target="_blank" rel="noreferrer" className="text-[13px] font-medium text-primary underline underline-offset-2">Check it on Google Maps</a>
+          : <span className="text-[13px] font-medium text-warning">Not set yet</span>}
+      </div>
+      <p className="mb-4 text-[13px] text-muted-foreground">Head office staff clock in inside this circle. Project sites have their own place, set on each project.</p>
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]">
+        <Field label="Name" htmlFor="ho-name"><Input id="ho-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="Radius (metres)" htmlFor="ho-radius" hint="50 to 5,000"><NumField id="ho-radius" value={radius} onValue={setRadius} /></Field>
+        <div className="sm:col-span-2">
+          <label htmlFor="ho-pos" className="mb-1.5 block text-sm font-medium">Where it is</label>
+          <div className="flex gap-2">
+            <Input id="ho-pos" value={pos} onChange={(e) => setPos(e.target.value)} placeholder="17.4239, 78.3413 - or paste a Google Maps link" />
+            <Button type="button" variant="outline" onClick={here} title="In the office now? Use where you are"><LocateFixed /> Here</Button>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">In Google Maps, press and hold on the office until a pin drops, copy the numbers shown at the top, and paste them here. Or stand in the office and press Here.</p>
+        </div>
+      </div>
+      <div className="mt-4 flex justify-end">
+        <Button loading={save.isPending} onClick={() => save.mutate()}>Save head office</Button>
+      </div>
+    </section>
+  )
+}
+
 function Form({ initial }: { initial: AttSettings }) {
   const [s, setS] = useState(initial)
   const set = <K extends keyof AttSettings>(k: K, v: AttSettings[K]) => setS((x) => ({ ...x, [k]: v }))
   const days = s.working_days.split(',').filter(Boolean)
   const toggle = (d: string) => set('working_days', (days.includes(d) ? days.filter((x) => x !== d) : [...days, d]).sort().join(',') || '1,2,3,4,5')
-  const save = useAction(() => saveAttSettings(s), { invalidate: [attKeys.all], success: 'Settings saved' })
+  // The head office's place is kept by its own box above, so saving these never moves it.
+  const save = useAction(() => {
+    const { office_name: _n, office_lat: _a, office_lng: _b, geofence_radius: _r, office_set: _s, office_map: _m, office_position: _p, ...rest } = s
+    return saveAttSettings(rest as AttSettings)
+  }, { invalidate: [attKeys.all], success: 'Settings saved' })
   return (
     <section aria-label="Attendance settings" className="max-w-2xl rounded-xl border border-border bg-card p-5 shadow-card">
-      <h2 className="mb-4 text-sm font-semibold">Geofence and work hours</h2>
+      <h2 className="mb-4 text-sm font-semibold">Clock-in rules and work hours</h2>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Office name" htmlFor="as-name"><Input id="as-name" value={s.office_name} onChange={(e) => set('office_name', e.target.value)} /></Field>
-        <Field label="Geofence radius (metres)" htmlFor="as-radius"><NumField id="as-radius" value={s.geofence_radius} onValue={(n) => set('geofence_radius', n)} /></Field>
-        <Field label="Office latitude" htmlFor="as-lat"><NumField id="as-lat" value={s.office_lat} onValue={(n) => set('office_lat', n)} /></Field>
-        <Field label="Office longitude" htmlFor="as-lng"><NumField id="as-lng" value={s.office_lng} onValue={(n) => set('office_lng', n)} /></Field>
         <Field label="Work starts" htmlFor="as-start"><Input id="as-start" type="time" value={s.work_start} onChange={(e) => set('work_start', e.target.value)} /></Field>
         <Field label="Work ends" htmlFor="as-end"><Input id="as-end" type="time" value={s.work_end} onChange={(e) => set('work_end', e.target.value)} /></Field>
         <Field label="Grace period (minutes)" htmlFor="as-grace"><NumField id="as-grace" value={s.grace_minutes} onValue={(n) => set('grace_minutes', n)} /></Field>

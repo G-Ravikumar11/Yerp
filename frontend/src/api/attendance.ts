@@ -43,6 +43,12 @@ export interface AttSettings {
   office_lat: number
   office_lng: number
   geofence_radius: number
+  /** The head office has a place to clock in at. */
+  office_set?: boolean
+  /** Where it is, on Google Maps, to check it. */
+  office_map?: string
+  /** Sent instead of the two numbers: "17.4239, 78.3413" or a Google Maps link; empty takes the place away. */
+  office_position?: string
   work_start: string
   work_end: string
   grace_minutes: number
