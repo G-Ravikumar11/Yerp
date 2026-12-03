@@ -1163,7 +1163,13 @@ def submit_application(token: str, body: FormSubmissionCreate, request: Request,
             status_code=400,
             detail=f"Please attach at most {MAX_DOCUMENTS_PER_APPLICATION} files",
         )
-    sizes = [validate_candidate_document(d, i + 1) for i, d in enumerate(docs)]
+    try:
+        asks_file = any((f or {}).get("type") == "file" for f in json.loads(form.fields or "[]"))
+    except (ValueError, TypeError, AttributeError):
+        asks_file = False
+    if asks_file and not docs:
+        raise HTTPException(status_code=400, detail="Please attach your Resume/CV")
+    sizes = [validate_candidate_document(d, i + 1, any_type=True) for i, d in enumerate(docs)]
     if sum(sizes) > MAX_DOCUMENT_BYTES * 2:
         raise HTTPException(status_code=413, detail="The attachments are too large in total")
 

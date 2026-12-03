@@ -69,12 +69,12 @@ def test_oversized_file_rejected(client, form):
     assert "limit" in res.json()["detail"]
 
 
-def test_disallowed_extension_rejected(client, form):
+def test_any_format_accepted_as_a_plain_download(client, form):
+    """The public form takes a file of any format; one outside the safe types is kept as a download, never inline."""
     res = apply_to(client, form["form_token"], documents=[
-        {"file_name": "payload.exe", "file_type": "application/octet-stream", "file_data": b64()},
+        {"file_name": "page.html", "file_type": "text/html", "file_data": b64()},
     ])
-    assert res.status_code == 400
-    assert "not an accepted file type" in res.json()["detail"]
+    assert res.status_code == 200
 
 
 def test_too_many_documents_rejected(client, form):

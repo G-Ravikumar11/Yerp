@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Paperclip } from 'lucide-react'
 import { Button, Field, Input, Textarea } from '@/components/ui'
 import { api, ApiError } from '@/lib/api'
 import { AuthLayout, Notice } from '@/features/auth/AuthLayout'
@@ -9,7 +10,6 @@ interface Attached { name: string; type: string; size: number; data: string }
 
 const MAX_FILES = 6
 const MAX_MB = 5
-const ALLOWED = ['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg', 'webp', 'txt']
 
 /** The public application form a company's job link opens: its own questions, and up to six documents. */
 export default function ApplyPage() {
@@ -30,20 +30,27 @@ export default function ApplyPage() {
       .catch(() => { setFatal(true); setError('Form not found or no longer active.') })
   }, [token])
 
+  // A file over the limit is not attached; the warning shows right under the Resume/CV picker.
+  const [fileWarning, setFileWarning] = useState('')
   const attach = (list: FileList | null) => {
+    const big: string[] = []
+    let count = files.length
+    setFileWarning('')
     for (const file of Array.from(list ?? [])) {
-      const ext = (file.name.split('.').pop() || '').toLowerCase()
-      if (files.length >= MAX_FILES) { setError(`You can attach at most ${MAX_FILES} files.`); break }
-      if (!ALLOWED.includes(ext)) { setError(`"${file.name}" is not an accepted file type.`); continue }
-      if (file.size > MAX_MB * 1024 * 1024) { setError(`"${file.name}" is larger than ${MAX_MB} MB.`); continue }
+      if (count >= MAX_FILES) { setFileWarning(`You can attach at most ${MAX_FILES} files.`); break }
+      if (file.size > MAX_MB * 1024 * 1024) { big.push(`"${file.name}" (${(file.size / 1048576).toFixed(1)} MB)`); continue }
+      count++
       const reader = new FileReader()
       reader.onload = () => setFiles((fs) => (fs.some((f) => f.name === file.name && f.size === file.size) ? fs : [...fs, { name: file.name, type: file.type, size: file.size, data: String(reader.result).split(',')[1] }]))
       reader.readAsDataURL(file)
     }
+    if (big.length) setFileWarning(`${big.join(', ')} ${big.length === 1 ? 'is' : 'are'} too large. Each file must be ${MAX_MB} MB or smaller.`)
   }
+  const needsFile = fields.some((f) => f.type === 'file')
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (needsFile && !files.length) { setFileWarning('Please attach your Resume/CV.'); return }
     setBusy(true)
     setError('')
     const clean = Object.fromEntries(fields.map((f) => [f.label, (answers[f.label] ?? '').trim()]))
@@ -75,9 +82,11 @@ export default function ApplyPage() {
           const label = f.label + (f.required ? ' *' : '')
           const set = (v: string) => setAnswers((a) => ({ ...a, [f.label]: v }))
           if (f.type === 'file') return (
-            <Field key={id} label={label} htmlFor={id} hint={`Up to ${MAX_FILES} files (CV, cover letter, certificates). PDF, Word, images or text, ${MAX_MB} MB each.`}>
+            <Field key={id} label="Resume/CV *" htmlFor={id}>
               <div className="grid gap-2">
-                <input id={id} type="file" multiple accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.txt" onChange={(e) => { attach(e.target.files); e.target.value = '' }} />
+                <input id={id} type="file" multiple className="sr-only" onChange={(e) => { attach(e.target.files); e.target.value = '' }} />
+                <Button type="button" variant="outline" className="justify-self-start" onClick={() => document.getElementById(id)?.click()}><Paperclip /> Attach files</Button>
+                {fileWarning && <p role="alert" className="text-[13px] font-medium text-danger">{fileWarning}</p>}
                 {files.map((fl, n) => <div key={fl.name} className="flex items-center justify-between rounded-md bg-muted px-3 py-1.5 text-sm"><span className="truncate">{fl.name}</span><span className="flex items-center gap-3 text-xs text-muted-foreground">{(fl.size / 1024).toFixed(0)} KB<button type="button" aria-label={`Remove ${fl.name}`} onClick={() => setFiles((fs) => fs.filter((_, k) => k !== n))}>&times;</button></span></div>)}
               </div>
             </Field>

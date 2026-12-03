@@ -356,19 +356,24 @@ def validate_topup_amount(amount, currency):
     return to_minor(amount, currency)
 
 
-def validate_candidate_document(doc, index=1):
+def validate_candidate_document(doc, index=1, any_type=False):
+    """Checks one attached document and returns its size. With any_type (the public application form) a file of any
+    format is taken; one outside the known safe types is kept as a plain download, never shown inline."""
     name = (doc.file_name or "").strip()
     if not name:
         raise HTTPException(status_code=400, detail=f"Document {index}: a file name is required")
     ext = os.path.splitext(name)[1].lower()
-    if ext not in ALLOWED_DOCUMENT_EXTENSIONS:
+    mime = (doc.file_type or "").split(";")[0].strip().lower()
+    if any_type:
+        if ext not in ALLOWED_DOCUMENT_EXTENSIONS or (mime and mime not in ALLOWED_DOCUMENT_TYPES):
+            doc.file_type = "application/octet-stream"
+    elif ext not in ALLOWED_DOCUMENT_EXTENSIONS:
         raise HTTPException(
             status_code=400,
             detail=f"'{name}' is not an accepted file type. Allowed: "
                    + ", ".join(sorted(ALLOWED_DOCUMENT_EXTENSIONS)),
         )
-    mime = (doc.file_type or "").split(";")[0].strip().lower()
-    if mime and mime not in ALLOWED_DOCUMENT_TYPES:
+    if not any_type and mime and mime not in ALLOWED_DOCUMENT_TYPES:
         raise HTTPException(status_code=400, detail=f"'{name}' has an unsupported content type ({mime})")
     size = decoded_size(doc.file_data)
     if size == 0:
