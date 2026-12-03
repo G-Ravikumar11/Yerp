@@ -19,6 +19,8 @@ import { reportsMockLocation } from '@/lib/mockLocation'
 export type PhoneStatus = 'none' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'REVOKED'
 export interface MyPhone {
   status: PhoneStatus
+  /** The Master's switch "Only phone-signed clock-ins count". Off: the ordinary clock still works for anybody. */
+  signed_only?: boolean
   id?: number
   kind?: 'android_key' | 'passkey'
   kind_label?: string
@@ -163,11 +165,20 @@ export type ClockGate =
   | { state: 'loading' }
   | { state: 'android' }
   | { state: 'passkey' }
+  /** The switch is off and this phone cannot sign: the ordinary clock, as before phones were registered. */
+  | { state: 'plain' }
   | { state: 'blocked'; title: string; text: string; /** Something the person can do about it. */ action?: { label: string; run: () => void; busy: boolean }; /** The My phone screen, for an iPhone on the website. */ setup?: boolean }
 
 /** Decides which clock the person gets: the app's signed clock, the website's passkey clock, or an explanation of what is missing. */
 export function useClockGate(): ClockGate {
   const me = useMyPhone()
+  const gate = useStrictGate(me)
+  // Until the Master switches the rule on, nobody is held back: the server still takes an unsigned punch.
+  return gate.state === 'blocked' && me.data?.signed_only === false ? { state: 'plain' } : gate
+}
+
+/** What the phone rule alone would allow, whether or not it is being enforced yet. */
+function useStrictGate(me: ReturnType<typeof useMyPhone>): ClockGate {
   const qc = useQueryClient()
   const native = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
   const available = deviceKeyAvailable()

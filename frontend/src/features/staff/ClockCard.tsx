@@ -82,7 +82,7 @@ export function ClockCard() {
   const gate = useClockGate()
   const c = q.data
   const refresh = { invalidate: [staffKeys.clock, staffKeys.today, staffKeys.dashboard] }
-  const go = useAction((which: 'in' | 'out') => clock(which), { ...refresh, success: (r, w) => r.message || (w === 'in' ? 'Clocked in' : 'Clocked out') })
+  const go = useAction((which: 'in' | 'out') => clock(which, undefined, gate.state === 'plain'), { ...refresh, success: (r, w) => r.message || (w === 'in' ? 'Clocked in' : 'Clocked out') })
   const rest = useAction((which: 'start' | 'stop') => breakFor(which), { invalidate: [staffKeys.clock], success: (r, w) => r.message || (w === 'start' ? 'Break started' : 'Break over') })
   const book = useAction((id: number | null) => bookToJob(id), { invalidate: [staffKeys.today], success: 'Hours booked to that site' })
 

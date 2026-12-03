@@ -34,9 +34,9 @@ function deviceId() {
 
 /** Clocked in where the phone is now, never where it was a minute ago: the server matches the position to the person's sites.
  *  With a clock-in the phone also says whether it reports a mock location, and may send a selfie (a small JPEG data URL). */
-export async function clock(which: 'in' | 'out', selfie?: string | null) {
+export async function clock(which: 'in' | 'out', selfie?: string | null, plain = false) {
   // The Android app clocks with its phone's own key: the server's one-time code is signed after the unlock (api/phone.ts).
-  if (deviceKeyAvailable()) return signedAndroidPunch(which, await currentPosition(), selfie)
+  if (!plain && deviceKeyAvailable()) return signedAndroidPunch(which, await currentPosition(), selfie)
   const coords = await currentPosition()
   const body: Record<string, unknown> = { device_info: navigator.userAgent.slice(0, 120), device_id: deviceId() }
   if (coords) Object.assign(body, coords)

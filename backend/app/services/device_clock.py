@@ -155,10 +155,14 @@ def my_status(db, client_id, employee_id) -> dict:
     row = approved_device(db, client_id, employee_id) or db.query(models.DBEmployeeDevice).filter(
         models.DBEmployeeDevice.client_id == client_id, models.DBEmployeeDevice.employee_id == employee_id
     ).order_by(models.DBEmployeeDevice.id.desc()).first()
+    # The screens keep the ordinary clock buttons for somebody without an approved phone until the switch is on.
+    settings = db.query(models.DBAttendanceSettings).filter(models.DBAttendanceSettings.client_id == client_id).first()
+    signed_only = bool(settings is not None and settings.signed_clock_only)
     if row is None:
-        return {"status": "none"}
+        return {"status": "none", "signed_only": signed_only}
     out = device_view(row)
     out["revoke_reason"] = row.revoke_reason or ""
+    out["signed_only"] = signed_only
     return out
 
 
@@ -496,5 +500,5 @@ def inbox_rows(db, client_id, row_builder):
         out.append(row_builder(
             "device", "Phone registration", d["id"], d["employee"], 0, party=d["employee"], raised_by=d["employee"], since=d["requested_at"],
             what="%s: %s" % (d["kind_label"], d["model"] or "phone") + (" (%s)" % d["os_version"] if d["os_version"] else ""),
-            reject_label="Turn down", note_to_approve=False, mine=True, waiting_on="the Master"))
+            reject_label="Turn down", note_to_approve=False, mine=True, waiting_on="the Master", doc_id=d["employee_id"]))
     return out
