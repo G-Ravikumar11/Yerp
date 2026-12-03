@@ -197,6 +197,19 @@ def attachment_target(db, client_id, attached_type, attached_id):
         if not w:
             raise HTTPException(404, "Work order not found")
         return w.job_id, False
+    if t == "money_entry":
+        # The bill, receipt or photo behind a voucher. A voucher is never edited, so what proves it stays with it.
+        e = db.query(models.DBMoneyEntry).filter(models.DBMoneyEntry.id == attached_id,
+                                                 models.DBMoneyEntry.client_id == client_id).first()
+        if not e:
+            raise HTTPException(404, "Voucher not found")
+        return e.job_id, True
+    if t == "payment_request":
+        r = db.query(models.DBPaymentRequest).filter(models.DBPaymentRequest.id == attached_id,
+                                                     models.DBPaymentRequest.client_id == client_id).first()
+        if not r:
+            raise HTTPException(404, "Payment request not found")
+        return r.job_id, (r.status or "") not in ("PENDING", "AWAITING_MD")
     raise HTTPException(400, "Files are kept against a project, a work order, a diary day, a measurement, "
                              "a variation, a drawing, an inspection, a cube set or an NCR.")
 

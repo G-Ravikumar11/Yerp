@@ -1,4 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { Camera, Paperclip, X } from 'lucide-react'
+import { fileSize, uploadFiles } from '@/api/files'
+import { takePhoto } from '@/lib/mobile'
+import { toast } from '@/stores/toast'
 import { Button, Field, Input, Modal, NumField, Select } from '@/components/ui'
 import { ledgerKeys, recordVoucher, transferMoney, useAccounts, useMoneyHeads, voucherUrl, type Entry } from '@/api/ledger'
 import { PAY_MODES } from '@/api/money'
@@ -54,9 +58,20 @@ function ExpenseForm({ kind, onClose }: { kind: 'expense' | 'income'; onClose: (
   const bankOk = !bankTransfer || (!!(account || only) && !!ref.trim() && bankReady(bankv))
   const taxOk = !isExpense || taxReady(taxv)
   const fields = { head: head || list[0] || '', ...(isExpense ? { ...(bankTransfer ? bankPayload(bankv) : {}), ...taxPayload(taxv) } : {}), party_name: party.trim(), amount, mode, note, account_id: Number(account || only) || null, job_id: Number(job) || null }
-  const save = useAction(async () => (ask
-    ? { ...(await raisePaymentRequest({ doc_type: 'expense', ...fields })), entry: undefined }
-    : recordVoucher({ doc_type: kind, ...fields, paid_on: on, reference: ref })), {
+  // The bill, receipt or photo behind the money: required on an expense, kept against the voucher (or the request).
+  const [docs, setDocs] = useState<File[]>([])
+  const docsOk = !isExpense || docs.length > 0
+  const save = useAction(async () => {
+    const r = ask
+      ? { ...(await raisePaymentRequest({ doc_type: 'expense', ...fields })), entry: undefined }
+      : await recordVoucher({ doc_type: kind, ...fields, paid_on: on, reference: ref })
+    const target = r.entry ? { type: 'money_entry', id: r.entry.id } : 'request' in r ? { type: 'payment_request', id: r.request.id } : null
+    if (target && docs.length) {
+      const { failed } = await uploadFiles(docs, target.type, target.id)
+      if (failed.length) toast.error(`Saved, but not every file went up: ${failed.join(' - ')}`)
+    }
+    return r
+  }, {
     invalidate: [ledgerKeys.all, ['owed'], ['projects'], ['costs'], paymentKeys.all],
     onSuccess: (r) => { onClose(); openVoucher(r.entry) },
   })
@@ -74,12 +89,42 @@ function ExpenseForm({ kind, onClose }: { kind: 'expense' | 'income'; onClose: (
         <Field label={kind === 'expense' ? 'Paid from' : 'Received into'} htmlFor="ev-account" className="sm:col-span-2"><Select id="ev-account" value={account || only} onChange={(e) => setAccount(e.target.value)} placeholder={bankTransfer ? 'Choose our bank account' : 'Not recorded against an account'} options={(accounts.data ?? []).map((a) => ({ value: a.id, label: `${a.name} (${a.kind})` }))} /></Field>
         {bankTransfer && <div className="sm:col-span-2"><PayeeBankFields value={bankv} onChange={setBankv} /></div>}
         <Field label="Details" htmlFor="ev-note" className="sm:col-span-2"><Input id="ev-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={kind === 'expense' ? 'JCB 3DX, 50 litres' : ''} /></Field>
+        {isExpense && <div className="sm:col-span-2"><DocsPicker files={docs} onChange={setDocs} /></div>}
       </div>
       <div className="mt-5 flex items-center justify-end gap-2 border-t border-border pt-4">
         {save.error && <p role="alert" className="mr-auto text-[13px] text-danger">{save.error.message}</p>}
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button loading={save.isPending} disabled={!party.trim() || amount <= 0 || !list.length || !taxOk || !bankOk} onClick={() => save.mutate()}>{ask ? 'Send for approval' : 'Save and print the voucher'}</Button>
+        <Button loading={save.isPending} disabled={!party.trim() || amount <= 0 || !list.length || !taxOk || !bankOk || !docsOk} onClick={() => save.mutate()}>{ask ? 'Send for approval' : 'Save and print the voucher'}</Button>
       </div>
+    </div>
+  )
+}
+
+/** The papers behind a voucher: any file (bill, PDF, sheet) or, on a phone, a photo straight from the camera. */
+function DocsPicker({ files, onChange }: { files: File[]; onChange: (f: File[]) => void }) {
+  const pick = useRef<HTMLInputElement>(null)
+  const camera = useRef<HTMLInputElement>(null)
+  const add = (list: ArrayLike<File> | null) => { if (list?.length) onChange([...files, ...Array.from(list)]) }
+  return (
+    <div>
+      <p className="mb-1.5 text-sm font-medium">Bill or proof <span className="text-danger">*</span></p>
+      <input ref={pick} type="file" multiple className="sr-only" aria-label="Choose files" onChange={(e) => { add(e.target.files); e.target.value = '' }} />
+      <input ref={camera} type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take a photo" onChange={(e) => { add(e.target.files); e.target.value = '' }} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={() => pick.current?.click()}><Paperclip /> Add files</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => void takePhoto(camera.current, add)}><Camera /> Take a photo</Button>
+      </div>
+      {files.length ? (
+        <ul className="mt-2 space-y-1">
+          {files.map((f, i) => (
+            <li key={`${f.name}-${i}`} className="flex items-center gap-2 rounded-md border border-border px-2 py-1 text-[13px]">
+              <span className="min-w-0 flex-1 truncate">{f.name}</span>
+              <span className="text-xs text-muted-foreground">{fileSize(f.size)}</span>
+              <button type="button" aria-label={`Remove ${f.name}`} className="text-muted-foreground hover:text-danger" onClick={() => onChange(files.filter((_, j) => j !== i))}><X className="size-4" /></button>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="mt-1.5 text-xs text-muted-foreground">Required. Attach the bill or receipt in any format, or take a photo of it.</p>}
     </div>
   )
 }

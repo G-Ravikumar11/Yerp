@@ -301,6 +301,9 @@ def advance_register(request: Request, db: Session = Depends(get_read_db)):
     }
 
 
+MONEY_TYPES = ("money_entry", "payment_request")
+
+
 @router.post("/api/files")
 def upload_file(request: Request, file: UploadFile = File(...), thumb: Optional[UploadFile] = File(None),
                 attached_type: str = Form("job"), attached_id: int = Form(0),
@@ -321,7 +324,9 @@ def upload_file(request: Request, file: UploadFile = File(...), thumb: Optional[
         if _locked:
             raise HTTPException(409, "That document is posted, closed or cancelled, so its papers are kept as they are.")
     else:
-        client, _, actor_name = wo_actor(request, db, "site.record")
+        # The papers behind a voucher or a payment request go up with the right that records the payment.
+        right = "bills.pay" if attached_type in MONEY_TYPES else "site.record"
+        client, _, actor_name = wo_actor(request, db, right)
         job_id, _locked = attachment_target(db, client.id, attached_type, attached_id)
     data = file.file.read()
     small = thumb.file.read() if thumb is not None else None
