@@ -66,7 +66,7 @@ export function EntriesTab({ job: fixedJob = 0 }: { job?: number }) {
             <Button size="sm" variant="outline" onClick={() => setTransferring(true)}><ArrowLeftRight /> Bank / cash transfer</Button>
           </>
         )}
-        <Button size="sm" variant="outline" className="sm:ml-auto" asChild><a href="/api/money/entries.xlsx" target="_blank" rel="noreferrer"><Download /> Download (Excel)</a></Button>
+        <Button size="sm" variant="outline" className="sm:ml-auto" asChild><a href={`/api/money/entries.xlsx${job ? `?job_id=${job}` : ''}`} target="_blank" rel="noreferrer"><Download /> Download (Excel)</a></Button>
       </div>
       <StatGrid className="xl:grid-cols-5">
         <Stat label="Received" value={compactINR(s?.received)} loading={q.isPending} />
