@@ -57,6 +57,7 @@ export function EntriesTab({ job: fixedJob = 0 }: { job?: number }) {
 
   return (
     <>
+      {!fixedJob && <div className="mb-3 flex justify-end"><SiteFilter value={site} onChange={setSite} /></div>}
       <div className="mb-4 flex flex-wrap gap-2">
         {can('bills.pay') && (
           <>
@@ -65,7 +66,6 @@ export function EntriesTab({ job: fixedJob = 0 }: { job?: number }) {
             <Button size="sm" variant="outline" onClick={() => setTransferring(true)}><ArrowLeftRight /> Bank / cash transfer</Button>
           </>
         )}
-        {!fixedJob && <SiteFilter value={site} onChange={setSite} />}
         <Button size="sm" variant="outline" className="sm:ml-auto" asChild><a href="/api/money/entries.xlsx" target="_blank" rel="noreferrer"><Download /> Download (Excel)</a></Button>
       </div>
       <StatGrid className="xl:grid-cols-5">

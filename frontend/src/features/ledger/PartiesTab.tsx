@@ -54,6 +54,7 @@ export function PartiesTab({ job: fixedJob = 0 }: { job?: number }) {
 
   return (
     <>
+      {!fixedJob && <div className="mb-3 flex justify-end"><SiteFilter value={site} onChange={setSite} /></div>}
       <StatGrid className="xl:grid-cols-4">
         <Stat label="Owed to us" value={compactINR(s?.owed_to_us)} loading={q.isPending} />
         <Stat label="We owe" value={compactINR(s?.we_owe)} loading={q.isPending} />
@@ -69,7 +70,6 @@ export function PartiesTab({ job: fixedJob = 0 }: { job?: number }) {
           </>
         )}
         {can('accounts.manage') && <Button variant="outline" size="sm" onClick={() => setOpening('new')}><Plus /> Opening balance</Button>}
-        {!fixedJob && <SiteFilter value={site} onChange={setSite} />}
       </div>
       <DataTable label="Parties" rows={q.data?.parties ?? []} columns={columns} rowKey={(p) => `${p.party_type}-${p.party}`} loading={q.isPending} empty="No bills and no money moved yet." />
       <OpeningBalances onEdit={setOpening} job={job} />
