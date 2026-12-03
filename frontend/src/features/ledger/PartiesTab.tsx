@@ -11,15 +11,10 @@ import { cn, compactINR, formatINR } from '@/lib/utils'
 import { OnAccountModal } from './OnAccountModal'
 import { OpeningModal } from './OpeningModal'
 import { StatementModal } from './StatementModal'
-import { SiteFilter } from './SiteFilter'
-
 /** Every party we deal with, what has been billed, what has moved, and who owes whom. */
-export function PartiesTab({ job: fixedJob = 0 }: { job?: number }) {
+export function PartiesTab({ job = 0 }: { job?: number }) {
   const { can } = useSession()
   const [type, setType] = useState('')
-  // Opened inside a project it is that project's; otherwise any one site can be chosen.
-  const [site, setSite] = useState(0)
-  const job = fixedJob || site
   const q = useParties(type, job)
   const [onAccount, setOnAccount] = useState<'IN' | 'OUT' | null>(null)
   const [statement, setStatement] = useState<Party | null>(null)
@@ -54,7 +49,6 @@ export function PartiesTab({ job: fixedJob = 0 }: { job?: number }) {
 
   return (
     <>
-      {!fixedJob && <div className="mb-3 flex justify-end"><SiteFilter value={site} onChange={setSite} /></div>}
       <StatGrid className="xl:grid-cols-4">
         <Stat label="Owed to us" value={compactINR(s?.owed_to_us)} loading={q.isPending} />
         <Stat label="We owe" value={compactINR(s?.we_owe)} loading={q.isPending} />

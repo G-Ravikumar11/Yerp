@@ -11,15 +11,10 @@ import { formatDate } from '@/lib/format'
 import { cn, compactINR, formatINR } from '@/lib/utils'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
 import { ExpenseModal, TransferModal } from './VoucherModals'
-import { SiteFilter } from './SiteFilter'
-
 /** Every receipt, payment, expense and transfer, newest first, each with its voucher. A wrong one is voided - kept, struck
     through, and the bill goes back to owing. */
-export function EntriesTab({ job: fixedJob = 0 }: { job?: number }) {
+export function EntriesTab({ job = 0 }: { job?: number }) {
   const { can } = useSession()
-  // Opened inside a project it is that project's; otherwise any one site can be chosen.
-  const [site, setSite] = useState(0)
-  const job = fixedJob || site
   const q = useEntries()
   const [voiding, setVoiding] = useState<Entry | null>(null)
   const [voucher, setVoucher] = useState<'expense' | 'income' | null>(null)
@@ -57,7 +52,6 @@ export function EntriesTab({ job: fixedJob = 0 }: { job?: number }) {
 
   return (
     <>
-      {!fixedJob && <div className="mb-3 flex justify-end"><SiteFilter value={site} onChange={setSite} /></div>}
       <div className="mb-4 flex flex-wrap gap-2">
         {can('bills.pay') && (
           <>

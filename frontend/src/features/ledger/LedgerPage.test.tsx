@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -38,7 +38,7 @@ const mount = (path: string) => render(
 describe('the ledgers of one project', () => {
   it('asks only for that project\'s party ledgers, and says so', async () => {
     mount('/money/ledgers?project=7')
-    expect(await screen.findByText(/Showing the ledgers of/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByLabelText('Site')).toHaveValue('7'))   // the site filter in the header says so
     expect(await screen.findByText('ACC Ltd')).toBeInTheDocument()
     expect(asked.some((u) => u.startsWith('/api/ledger/parties') && u.includes('job_id=7'))).toBe(true)
   })
@@ -51,12 +51,16 @@ describe('the ledgers of one project', () => {
     expect(table.getByText(/to State Bank of India - 30123456789 - SBIN0001234/)).toBeInTheDocument()
   })
 
-  it('shows every project again when asked', async () => {
+  it('shows every site again, or another one, from the site filter', async () => {
     mount('/money/ledgers?tab=entries&project=7')
-    await screen.findByText(/Showing the ledgers of/)
-    await userEvent.click(screen.getByRole('button', { name: 'Show every project' }))
+    const site = await screen.findByLabelText('Site')
+    await waitFor(() => expect(site).toHaveValue('7'))
+    await userEvent.selectOptions(site, '')
     const table = within(await screen.findByRole('table', { name: 'Receipts and payments' }))
     expect(await table.findByText('PMT-0002')).toBeInTheDocument()
-    expect(screen.queryByText(/Showing the ledgers of/)).not.toBeInTheDocument()
+    expect(table.getByText('PMT-0001')).toBeInTheDocument()
+    await userEvent.selectOptions(site, '8')
+    await waitFor(() => expect(table.queryByText('PMT-0001')).not.toBeInTheDocument())
+    expect(table.getByText('PMT-0002')).toBeInTheDocument()
   })
 })

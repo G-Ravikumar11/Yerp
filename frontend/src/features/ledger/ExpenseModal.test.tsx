@@ -32,9 +32,13 @@ const mount = (kind: 'expense' | 'income' = 'expense') => render(
 
 beforeEach(() => { sent.length = 0; heads.states = true })
 
+// The bill behind an expense is required before it saves.
+const attachBill = (user: ReturnType<typeof userEvent.setup>) => user.upload(screen.getByLabelText('Choose files'), new File(['bill'], 'bill.pdf', { type: 'application/pdf' }))
+
 const fill = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.type(screen.getByLabelText('Paid to'), 'Landlord')
   await user.type(screen.getByLabelText('Amount'), '25000')
+  await attachBill(user)
 }
 
 describe('the expense voucher tax selection', () => {
@@ -135,6 +139,7 @@ describe('the expense voucher tax selection', () => {
     const tax = await screen.findByLabelText('Tax selection')
     await user.type(screen.getByLabelText('Paid to'), 'Landlord')
     await user.type(screen.getByLabelText('Amount'), '11800')
+    await attachBill(user)
     await user.selectOptions(tax, 'taxable')
     await user.click(screen.getByRole('button', { name: 'Non local' }))
     expect(screen.queryByLabelText('Tax worked out')).not.toBeInTheDocument()   // no state yet
@@ -185,5 +190,21 @@ describe('the expense voucher tax selection', () => {
     await user.click(save)
     await waitFor(() => expect(sent).toHaveLength(1))
     expect(sent[0].body).toMatchObject({ mode: 'Bank transfer', reference: 'UTR998877', account_id: 1, payee_bank: 'State Bank of India', payee_account: '30123456789', payee_ifsc: 'SBIN0001234' })
+  })
+
+  it('will not save without the bill or a photo of it', async () => {
+    const user = userEvent.setup()
+    mount()
+    const tax = await screen.findByLabelText('Tax selection')
+    await user.type(screen.getByLabelText('Paid to'), 'Landlord')
+    await user.type(screen.getByLabelText('Amount'), '25000')
+    await user.selectOptions(tax, 'non_taxable')
+    const save = screen.getByRole('button', { name: /Save and print/ })
+    expect(save).toBeDisabled()
+    await attachBill(user)
+    expect(screen.getByText('bill.pdf')).toBeInTheDocument()
+    expect(save).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Remove bill.pdf' }))
+    expect(save).toBeDisabled()
   })
 })
