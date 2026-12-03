@@ -56,9 +56,9 @@ export default function PhonePage() {
               <Button className="mt-3" loading={android.isPending} onClick={() => android.mutate()}><Smartphone /> {asking}</Button>
             </>
           ) : app ? (
-            <p className="text-muted-foreground">{m?.signed_only === false
-              ? 'This version of the Y ERP app cannot register a phone. You can still clock in as usual for now; install the latest app, then open this screen again.'
-              : 'This version of the Y ERP app cannot clock in any more. Install the latest app, then open this screen again.'}</p>
+            <p className="text-muted-foreground">{m?.signed_only === true
+              ? 'The Master has switched on phone-signed clock-in, and this version of the app cannot sign. Install the latest app, then open this screen again.'
+              : 'This version of the Y ERP app cannot register a phone. You can still clock in as usual for now; install the latest app, then open this screen again.'}</p>
           ) : isApplePhone() ? (
             <>
               <p className="text-muted-foreground">On an iPhone you clock in from this website. Make a passkey on this iPhone (Face ID, Touch ID or your passcode); the Master approves it once, and each clock-in then needs a selfie and your face or passcode.</p>
