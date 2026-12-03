@@ -175,11 +175,15 @@ export type ClockGate =
 export function useClockGate(): ClockGate {
   const me = useMyPhone()
   const gate = useStrictGate(me)
-  // Until the Master switches the rule on, nobody is held back: the server still takes an unsigned punch.
-  if (gate.state !== 'blocked' || me.data?.signed_only !== false) return gate
+  if (gate.state !== 'blocked') return gate
+  // Only the server saying the switch is on holds anybody back. Until it has answered, wait. If it cannot be asked, the
+  // ordinary clock stays: the server still takes an unsigned punch while the switch is off, and refuses it when it is on.
+  if (me.isPending) return { state: 'loading' }
+  if (me.data?.signed_only === true) return gate
   const still = 'Until the Master switches phone-signed clock-in on, you can still clock in as usual.'
   // Asking again, or setting up an iPhone, has to happen before the switch goes on, so it stays beside the buttons.
   // The Master's own words may end without a full stop; one is added before the sentence that follows them.
+  if (!me.data) return { state: 'plain' }
   if (gate.action) return { state: 'plain', offer: { ...gate, text: `${gate.text.replace(/([^.!?])$/, '$1.')} ${still}` } }
   if (gate.setup) return { state: 'plain', offer: { state: 'blocked', title: 'Set up this iPhone for clock-in', text: still, setup: true } }
   return { state: 'plain' }
@@ -209,7 +213,7 @@ function useStrictGate(me: ReturnType<typeof useMyPhone>): ClockGate {
   }, [mustRegister, registerNow])
 
   if (native) {
-    if (androidAppNeedsUpdate()) return { state: 'blocked', title: 'Update the Y ERP app', text: 'This version of the app cannot clock in any more. Install the latest Y ERP app, then clock in again.' }
+    if (androidAppNeedsUpdate()) return { state: 'blocked', title: 'Update the Y ERP app', text: 'The Master has switched on phone-signed clock-in, and this version of the app cannot sign. Install the latest Y ERP app, or ask the Master.' }
     if (me.isPending || key.isPending) return { state: 'loading' }
     if (!m || !k) return { state: 'blocked', title: 'Could not check this phone', text: 'Check your connection and open the app again.' }
     if (!k.deviceSecure) return { state: 'blocked', title: 'Set a PIN or pattern on your phone first', text: 'Clock-in uses your phone\'s unlock (fingerprint, face or PIN), so the phone needs a screen lock. Set one in Settings, then open Y ERP again.' }
