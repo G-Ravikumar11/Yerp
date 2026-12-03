@@ -80,6 +80,7 @@ export function ClockPanel() {
         <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><MapPin className="size-3.5 shrink-0" /><span className="truncate">{site || 'Your position is saved with the clock-in'}</span></p>
       )}
       {!done && gate.state === 'blocked' && <GateNotice gate={gate} className="mt-3" />}
+      {!done && gate.state === 'plain' && gate.offer && <GateNotice gate={gate.offer} className="mt-3" />}
       {!done && gate.state === 'passkey' && <div className="mt-3 flex gap-2"><PasskeyPunch working={working} variant="app" /></div>}
       {!done && !c?.clocked_in && gate.state !== 'blocked' && gate.state !== 'passkey' && (
         <>

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Camera, Fingerprint, LogIn, LogOut, Smartphone } from 'lucide-react'
-import { prepareWebPunch, sendWebPunch, type ClockGate, type Ready } from '@/api/phone'
+import { prepareWebPunch, sendWebPunch, type Blocked, type Ready } from '@/api/phone'
 import { staffKeys } from '@/api/staff'
 import { Button } from '@/components/ui'
 import { useAction } from '@/lib/mutate'
@@ -10,7 +10,7 @@ import { toast } from '@/stores/toast'
 import { cn } from '@/lib/utils'
 
 /** What stands where the clock buttons would be when the phone is not ready to clock in, and what the person can do about it. */
-export function GateNotice({ gate, className }: { gate: Extract<ClockGate, { state: 'blocked' }>; className?: string }) {
+export function GateNotice({ gate, className }: { gate: Blocked; className?: string }) {
   return (
     <div className={cn('flex items-start gap-3 rounded-xl border border-warning/40 bg-warning/10 p-3.5', className)} role="status">
       <Smartphone className="mt-0.5 size-5 shrink-0 text-warning" aria-hidden />
