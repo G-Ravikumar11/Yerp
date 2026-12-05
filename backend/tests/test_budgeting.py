@@ -84,7 +84,7 @@ def test_a_rate_only_line_has_no_revenue_until_it_has_a_quantity(tenant):
     lines = saved(tenant, boq)["lines"]
     item = next(l for l in lines if l["kind"] == "item")
     item.update({"quantity": 0, "rate_only": True, "amount": 0})
-    assert tenant.put("/api/boqs/%d/lines" % boq["id"], json={"lines": lines}).status_code == 200
+    assert tenant.put("/api/boqs/%d/lines" % boq["id"], json={"lines": lines, "drop_quantities": True}).status_code == 200
     b = tenant.get("/api/jobs/%d/budget" % jid).json()
     assert row_of(b, item["key"])["revenue"] == 0 and row_of(b, item["key"])["rate_only"]
 

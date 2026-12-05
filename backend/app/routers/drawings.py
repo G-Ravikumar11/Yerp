@@ -147,7 +147,7 @@ def takeoff_to_boq(did: int, body: TakeoffSendIn, request: Request, db: Session 
     if any(l.kind == "section" and (l.description or "").strip().lower() == heading.lower() for l in have):
         raise HTTPException(409, "%s is already on %s. Change the lines there." % (heading, boq.number))
     rows = [ProjectBoqLineIn(key=l.key, kind=l.kind, item_no=l.item_no or "", group_code=l.group_code or "",
-                             description=l.description or "", uom=l.uom or "", quantity=l.quantity or 0, rate=l.rate or 0,
+                             description=l.description or "", uom=l.uom or "", quantity=(l.ro_quantity if l.rate_only else l.quantity) or 0, rate=l.rate or 0,
                              item_code=l.item_code or "", remarks=l.remarks or "", material=l.material or "",
                              rate_only=bool(l.rate_only)) for l in have]
     rows.append(ProjectBoqLineIn(kind="section", description=heading))

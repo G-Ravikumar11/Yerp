@@ -70,6 +70,9 @@ class DBBoqLine(Base):
     # Rate agreed, quantity not yet known ("R/o" on the client's sheet): it carries a rate and no amount, and
     # stays out of every total until a quantity is put on it.
     rate_only = Column(Boolean, default=False)
+    # The quantity a line had when it was made rate only, kept so taking R/o off brings it back. Counted nowhere:
+    # a rate-only line's quantity is 0 everywhere the BOQ is read.
+    ro_quantity = Column(Float, default=0.0)
     display_order = Column(Integer, default=0)
 
 

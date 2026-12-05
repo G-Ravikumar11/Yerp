@@ -2,6 +2,7 @@
 seeded from the text the site was built with; visitors see only what is published; every publishing kept and an earlier
 one put back; what is saved checked; pictures uploaded and kept private until published; projects' cards and photos; the
 preview; and the "Manage website" right."""
+import base64
 import io
 import json
 import uuid
@@ -252,7 +253,10 @@ def test_an_opening_posted_from_the_panel_is_on_the_website_with_an_application_
     # An application arrives in Recruitment, against that job.
     res = client.post("/api/recruitment/form/%s/submit" % token, json={
         "answers": json.dumps({"Full name": "Ravi Kumar", "Email": "ravi@example.com", "Phone": "9800000000"}),
-        "candidate_name": "Ravi Kumar", "candidate_email": "ravi@example.com", "candidate_phone": "9800000000"})
+        "candidate_name": "Ravi Kumar", "candidate_email": "ravi@example.com", "candidate_phone": "9800000000",
+        # The form asks for a CV, and an application without one is refused (ba22fcf4).
+        "documents": [{"doc_type": "resume", "file_name": "cv.pdf", "file_type": "application/pdf",
+                       "file_data": base64.b64encode(b"%PDF-1.4 cv").decode()}]})
     assert res.status_code == 200, res.text
     jobs = ok(tenant.get("/api/recruitment/jobs"))
     job = next(j for j in jobs if j["id"] == opening["id"])

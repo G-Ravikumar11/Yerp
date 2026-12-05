@@ -2009,6 +2009,7 @@ def ensure_columns():
                     ("worker_screenings", "pan", "TEXT DEFAULT ''"),
                     ("worker_screenings", "aadhaar", "TEXT DEFAULT ''"),
                     ("boq_lines", "rate_only", "BOOLEAN DEFAULT FALSE"),
+                    ("boq_lines", "ro_quantity", "FLOAT DEFAULT 0"),
                     ("sub_bills", "entry_mode", "TEXT DEFAULT ''"),
                     ("sub_bills", "scan_file_id", "INTEGER"),
                     ("sub_bills", "scan_name", "TEXT DEFAULT ''"),
@@ -2437,6 +2438,7 @@ def migrate_sqlite():
             add_col("site_diaries", "amendments", "TEXT DEFAULT ''")
             add_col("schedule_activities", "boq_key", "TEXT DEFAULT ''")
             add_col("boq_lines", "rate_only", "BOOLEAN DEFAULT 0")
+            add_col("boq_lines", "ro_quantity", "FLOAT DEFAULT 0")
             add_col("sub_bills", "entry_mode", "TEXT DEFAULT ''")
             add_col("sub_bills", "scan_file_id", "INTEGER")
             add_col("sub_bills", "scan_name", "TEXT DEFAULT ''")

@@ -23,6 +23,8 @@ class ProjectBoqLinesIn(BaseModel):
     lines: List[ProjectBoqLineIn]
     # Give every priced line without one an item code from the master: matched to an item of the same name, or issued.
     issue_codes: Optional[bool] = False
+    # Said after being shown which lines a save takes the quantity off: without it such a save is refused.
+    drop_quantities: Optional[bool] = False
 
 
 class ProjectBoqIn(BaseModel):

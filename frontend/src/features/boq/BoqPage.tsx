@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
-import { Download, FileUp, GitBranch, Plus, Save, ShoppingCart } from 'lucide-react'
+import { Download, FileUp, GitBranch, ListRestart, Plus, Save, ShoppingCart } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { DataGrid, GridHelp, type Column } from '@/components/grid'
 import { DataTable, type TableColumn } from '@/components/data/DataTable'
-import { Badge, Button, Field, Input, Modal, Stat, StatGrid, Tabs, Textarea } from '@/components/ui'
+import { Badge, Button, ConfirmDialog, Field, Input, Modal, Stat, StatGrid, Tabs, Textarea } from '@/components/ui'
+import { FillQuantities } from './FillQuantities'
 import {
   boqKeys,
   importBoq,
@@ -49,7 +50,7 @@ interface Row {
 }
 
 const blank = (): Row => ({ key: '', kind: 'item', item_no: '', group_code: '', description: '', uom: '', quantity: null, rate: null, item_code: '', remarks: '', material: '', rate_only: false })
-const fromLines = (lines: BoqLine[]): Row[] => lines.map((l) => ({ key: l.key, kind: l.kind, item_no: l.item_no ?? '', group_code: l.group_code ?? '', description: l.description, uom: l.uom, quantity: l.kind === 'section' || l.kind === 'note' || l.rate_only ? null : l.quantity, rate: l.kind === 'section' || l.kind === 'note' ? null : l.rate, item_code: l.item_code, remarks: l.remarks, material: l.material ?? '', rate_only: !!l.rate_only }))
+const fromLines = (lines: BoqLine[]): Row[] => lines.map((l) => ({ key: l.key, kind: l.kind, item_no: l.item_no ?? '', group_code: l.group_code ?? '', description: l.description, uom: l.uom, quantity: l.kind === 'section' || l.kind === 'note' ? null : l.rate_only ? (l.ro_quantity || null) : l.quantity, rate: l.kind === 'section' || l.kind === 'note' ? null : l.rate, item_code: l.item_code, remarks: l.remarks, material: l.material ?? '', rate_only: !!l.rate_only }))
 /**
  * What a row is, from what is in it - there is no Kind column to set. A row with a quantity, a rate or R/o is an item;
  * with only words it is a heading. A note, which can only come from an older BOQ, stays one.
@@ -66,7 +67,8 @@ const amountOf = (r: Row) => (priced(r) && !r.rate_only && r.quantity && r.rate 
 const payload = (rows: Row[]) =>
   rows
     .filter((r) => r.description.trim())
-    .map((r) => ({ ...r, kind: kindOf(r), quantity: r.rate_only ? 0 : (r.quantity ?? 0), rate: r.rate ?? 0 }))
+    // A rate-only line still sends its quantity: the server keeps it aside, counted nowhere, so taking R/o off brings it back.
+    .map((r) => ({ ...r, kind: kindOf(r), quantity: r.quantity ?? 0, rate: r.rate ?? 0 }))
 
 const FLAG_TEXT: Record<BoqFlag, string> = { no_contractor: 'No contractor yet', over_allotted: 'Given past the BOQ', loss: 'Contractor rate above ours', over_executed: 'Executed past the BOQ' }
 
@@ -115,11 +117,28 @@ export default function BoqPage() {
     setDirty(true)
   }
 
-  const save = useAction(() => saveBoqLines(id, payload(rows), issue), {
+  // Lines that came to something when last saved and would come to nothing now: asked about before they are saved.
+  const [losing, setLosing] = useState<{ description: string; quantity: number; uom: string; amount: number }[]>([])
+  const [filling, setFilling] = useState(false)
+  const lostQuantities = () => {
+    const saved = new Map((book.data?.lines ?? []).filter((l) => (l.kind === 'item' || l.kind === 'sub') && !l.rate_only && l.quantity > 0).map((l) => [l.key, l]))
+    return rows.flatMap((r) => {
+      const was = r.key ? saved.get(r.key) : undefined
+      if (!was || !r.description.trim() || (priced(r) && !r.rate_only && (r.quantity ?? 0) > 0)) return []
+      return [{ description: was.description.split('\n')[0].slice(0, 80), quantity: was.quantity, uom: was.uom, amount: was.amount }]
+    }).sort((a, b) => b.amount - a.amount)
+  }
+  const trySave = () => {
+    const lost = lostQuantities()
+    if (lost.length) setLosing(lost)
+    else save.mutate(false)
+  }
+  const save = useAction((drop: boolean) => saveBoqLines(id, payload(rows), issue, drop), {
     invalidate: [boqKeys.all],
     success: (r) => r.message,
     onSuccess: (r) => {
       setDirty(false)
+      setLosing([])
       setRows(fromLines(r.lines))
     },
   })
@@ -164,7 +183,7 @@ export default function BoqPage() {
       { id: 'uom', header: 'Unit', type: 'select', freeText: true, width: 84, options: ['cum', 'sqm', 'rmt', 'nos', 'kg', 'MT', 'ltr', 'LS'], readOnly: locked },
       { id: 'quantity', header: 'Quantity', type: 'number', decimals: 3, width: 112, readOnly: (r) => locked(r) || r.rate_only, validate: (v) => ((v as number) < 0 ? 'Cannot be negative' : null) },
       { id: 'rate', header: 'Rate', hint: '₹ per unit', type: 'number', decimals: 2, width: 112, readOnly: locked, validate: (v) => ((v as number) < 0 ? 'Cannot be negative' : null) },
-      { id: 'rate_only', header: 'R/o', hint: 'Rate only: rate agreed, quantity not yet known. Comes to nothing and is in no total.', type: 'checkbox', width: 64, readOnly: locked, countsAsData: false },
+      { id: 'rate_only', header: 'R/o', hint: 'Rate only: the rate is agreed, the quantity is not. The line comes to nothing and is in no total; any quantity on it is kept, and comes back when R/o is taken off.', type: 'checkbox', width: 64, readOnly: locked, countsAsData: false },
       { id: 'amount', header: 'Amount', type: 'number', width: 140, readOnly: true, get: (r) => amountOf(r), format: (v) => (typeof v === 'number' ? formatINR(v) : ''), summary: 'sum' },
       { id: 'remarks', header: 'Remarks', hint: 'Any note about the line', width: 260, placeholder: 'Remarks' },
     ],
@@ -263,7 +282,10 @@ export default function BoqPage() {
                 <input type="checkbox" checked={issue} onChange={(e) => setIssue(e.target.checked)} className="size-4 accent-[var(--primary)]" />
                 Give new lines item codes
               </label>
-              <Button size="sm" loading={save.isPending} disabled={!dirty} onClick={() => save.mutate()}>
+              <Button variant="outline" size="sm" disabled={dirty} title={dirty ? 'Save the BOQ first' : 'Put back the quantities of lines that have none, from a sheet that has them'} onClick={() => setFilling(true)}>
+                <ListRestart /> Fill missing quantities
+              </Button>
+              <Button size="sm" loading={save.isPending} disabled={!dirty} onClick={trySave}>
                 <Save /> Save the BOQ
               </Button>
               {dirty && <Badge tone="warning">Unsaved changes</Badge>}
@@ -291,6 +313,16 @@ export default function BoqPage() {
           />
         </div>
       )}
+
+      <ConfirmDialog
+        open={losing.length > 0}
+        onOpenChange={(o) => !o && setLosing([])}
+        title={`${losing.length} ${losing.length === 1 ? 'line loses its' : 'lines lose their'} quantity`}
+        description={`Saving now takes ${formatINR(losing.reduce((n, l) => n + l.amount, 0))} off the BOQ value: ${losing.slice(0, 6).map((l) => `${l.description} (${formatQty(l.quantity)} ${l.uom})`).join('; ')}${losing.length > 6 ? ` and ${losing.length - 6} more` : ''}. A line made R/o keeps its quantity and gets it back when R/o is taken off. Save anyway?`}
+        confirmLabel="Save anyway"
+        onConfirm={() => save.mutate(true)}
+      />
+      {filling && <FillQuantities boqId={id} onClose={() => setFilling(false)} />}
 
       {tab === 'summary' && <SummaryView summary={summary.data} loading={summary.isPending} gst={gst} onGst={setGst} />}
 

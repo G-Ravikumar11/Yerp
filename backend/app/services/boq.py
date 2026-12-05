@@ -121,7 +121,7 @@ def boq_line_dict(l):
     return {"id": l.id, "key": l.key, "kind": l.kind, "item_no": l.item_no or "", "group_code": l.group_code or "", "description": l.description or "",
             "uom": l.uom or "", "quantity": qty3(l.quantity), "rate": unit_rate(l.rate), "amount": money(l.amount),
             "item_code": l.item_code or "", "remarks": l.remarks or "",
-            "material": l.material or "", "rate_only": bool(l.rate_only)}
+            "material": l.material or "", "rate_only": bool(l.rate_only), "ro_quantity": qty3(l.ro_quantity or 0)}
 
 
 def boq_summary(db, rev, gst_percent=18.0):
@@ -249,8 +249,68 @@ def boq_line_label(l):
     return ("%s %s" % (l.group_code or "", (l.description or "").split("\n")[0][:60])).strip()
 
 
+def boq_quantities_lost(db, rev, rows):
+    """The lines a save would take the counted quantity off: a line that came to something and would come to nothing -
+    its quantity cleared, or made rate only. [(description, unit, quantity, amount)], biggest first. Lines taken out
+    altogether are not in it: that is done with the bin, on purpose."""
+    before = {l.key: l for l in db.query(models.DBBoqLine).filter(models.DBBoqLine.revision_id == rev.id).all()
+              if l.kind in BOQ_PRICED and not l.rate_only and (l.quantity or 0) > 0}
+    out = []
+    for r in rows:
+        old = before.get((r.key or "").strip())
+        if old is None or not (r.description or "").strip():
+            continue
+        kind = r.kind if r.kind in BOQ_KINDS else "item"
+        if kind not in BOQ_PRICED or getattr(r, "rate_only", False) or qty3(r.quantity or 0) <= 0:
+            out.append(((old.description or "").split("\n")[0][:80], old.uom or "", qty3(old.quantity), money(old.amount)))
+    return sorted(out, key=lambda x: -x[3])
+
+
+def _said(text):
+    return " ".join((text or "").split("\n")[0].split()).lower()
+
+
+def boq_fill_plan(lines, sheet):
+    """Which of the BOQ's lines with no quantity a sheet's lines give one to. `lines`: the revision's DBBoqLines; `sheet`:
+    lines as the BOQ import reads them. A line is filled only when it is plainly the same line: the same item code and
+    unit, or (with no code to go by) the same words, unit and rate where no code says it is another line, and only one line of
+    the sheet is it. Its rate must
+    agree too, so a quantity never lands on a line it was not given for. Rate-only lines and lines that have a quantity
+    are left alone. Returns (fills [(line, quantity)], unsure [(line, why)])."""
+    given = [s for s in sheet if s.get("kind") in BOQ_PRICED and not s.get("rate_only") and (s.get("quantity") or 0) > 0]
+    by_code, by_words = {}, {}
+    for s in given:
+        if (s.get("item_code") or "").strip():
+            by_code.setdefault((s["item_code"].strip().upper(), (s.get("uom") or "").strip().lower()), []).append(s)
+        by_words.setdefault((_said(s.get("description")), (s.get("uom") or "").strip().lower(), unit_rate(s.get("rate") or 0)), []).append(s)
+    fills, unsure = [], []
+    for l in lines:
+        if l.kind not in BOQ_PRICED or l.rate_only or (l.quantity or 0) > 0:
+            continue
+        unit = (l.uom or "").strip().lower()
+        code = (l.item_code or "").strip().upper()
+        found = by_code.get((code, unit)) if code else None
+        if not found:
+            # The same words are only the same line where no code says otherwise: "Swimming Pool at Terrace" on wing B2
+            # is not the one on wing D2, though the words, unit and rate are the same.
+            found = [s for s in by_words.get((_said(l.description), unit, unit_rate(l.rate or 0)), [])
+                     if not (s.get("item_code") or "").strip() or (s["item_code"].strip().upper() == code)]
+        if not found:
+            continue
+        if len(found) > 1 and len({qty3(s["quantity"]) for s in found}) > 1:
+            unsure.append((l, "the sheet has it %d times with different quantities" % len(found)))
+            continue
+        s = found[0]
+        if abs(unit_rate(s.get("rate") or 0) - unit_rate(l.rate or 0)) > 0.005:
+            unsure.append((l, "the sheet's rate %s is not the BOQ's %s" % (unit_rate(s.get("rate") or 0), unit_rate(l.rate or 0))))
+            continue
+        fills.append((l, qty3(s["quantity"])))
+    return fills, unsure
+
+
 def boq_save_lines(db, boq, rev, rows, issue_codes, client_id):
-    """Replace a revision's lines with the rows given (keeping each row's key, giving new rows one)."""
+    """Replace a revision's lines with the rows given (keeping each row's key, giving new rows one). A rate-only line
+    keeps the quantity it was given in `ro_quantity`, so taking R/o off brings it back; it counts nowhere."""
     db.query(models.DBBoqLine).filter(models.DBBoqLine.revision_id == rev.id).delete()
     kept, seen = [], set()
     for index, r in enumerate(rows):
@@ -259,9 +319,10 @@ def boq_save_lines(db, boq, rev, rows, issue_codes, client_id):
             continue
         kind = r.kind if r.kind in BOQ_KINDS else "item"
         rate_only = bool(getattr(r, "rate_only", False)) and kind in BOQ_PRICED
-        qty = qty3(r.quantity or 0) if kind in BOQ_PRICED and not rate_only else 0.0
+        given = qty3(r.quantity or 0) if kind in BOQ_PRICED else 0.0
+        qty = 0.0 if rate_only else given
         rate = unit_rate(r.rate or 0) if kind in BOQ_PRICED else 0.0
-        if qty < 0 or rate < 0:
+        if given < 0 or rate < 0:
             raise HTTPException(400, "Line %d: quantity and rate cannot be negative." % (index + 1))
         key = (r.key or "").strip()[:40]
         if not key or key in seen:
@@ -274,7 +335,8 @@ def boq_save_lines(db, boq, rev, rows, issue_codes, client_id):
             amount=boq_amount(kind, qty, rate, rate_only),
             item_code=(r.item_code or "").strip().upper()[:40] if kind in BOQ_PRICED else "",
             remarks=(r.remarks or "").strip(), display_order=len(kept),
-            material=boq_grade(getattr(r, "material", "")) if kind in BOQ_PRICED else "", rate_only=rate_only)
+            material=boq_grade(getattr(r, "material", "")) if kind in BOQ_PRICED else "", rate_only=rate_only,
+            ro_quantity=given if rate_only else 0.0)
         db.add(line)
         kept.append(line)
     db.flush()
@@ -722,7 +784,8 @@ def bv_apply(db, client, boq, vo):
     for l in db.query(models.DBBoqLine).filter(models.DBBoqLine.revision_id == cur.id).order_by(models.DBBoqLine.display_order).all():
         copies.append(models.DBBoqLine(boq_id=boq.id, revision_id=nxt.id, key=l.key, kind=l.kind, item_no=l.item_no, group_code=l.group_code, description=l.description,
                                        uom=l.uom, quantity=l.quantity, rate=l.rate, amount=l.amount,
-                                       item_code=l.item_code, item_id=l.item_id, remarks=l.remarks, material=l.material, rate_only=l.rate_only))
+                                       item_code=l.item_code, item_id=l.item_id, remarks=l.remarks, material=l.material, rate_only=l.rate_only,
+                                       ro_quantity=l.ro_quantity or 0.0))
     by_key = {c.key: c for c in copies}
     added = []
     for vl in db.query(models.DBBoqVariationLine).filter(models.DBBoqVariationLine.variation_id == vo.id).order_by(

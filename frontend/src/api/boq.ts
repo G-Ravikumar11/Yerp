@@ -36,6 +36,8 @@ export interface BoqLine {
   material?: string
   /** Rate agreed, quantity not yet known ("R/o"): carries a rate, comes to nothing, and is in no total. */
   rate_only?: boolean
+  /** A rate-only line: the quantity it had, kept so taking R/o off brings it back. Counted nowhere. */
+  ro_quantity?: number
   /** Sections only: what the items under it come to. */
   subtotal?: number
 }
@@ -205,7 +207,19 @@ export const useAvailable = (id: number) =>
 export const useBoqChanges = (id: number, from: number, enabled: boolean) => useQuery({ queryKey: ['boq', 'changes', id, from], enabled: enabled && id > 0, queryFn: () => get<BoqChanges>(`/api/boqs/${id}/changes?frm=${from}`) })
 
 export const createBoq = (jobId: number, title: string) => post<{ boq: BoqHead; message: string }>('/api/boqs', { job_id: jobId, title })
-export const saveBoqLines = (id: number, lines: Partial<BoqLine>[], issueCodes: boolean) => put<{ boq: BoqHead; lines: BoqLine[]; total: number; message: string }>(`/api/boqs/${id}/lines`, { lines, issue_codes: issueCodes })
+/** `dropQuantities`: the person was shown which lines this save takes the quantity off, and said yes. */
+export const saveBoqLines = (id: number, lines: Partial<BoqLine>[], issueCodes: boolean, dropQuantities = false) =>
+  put<{ boq: BoqHead; lines: BoqLine[]; total: number; message: string }>(`/api/boqs/${id}/lines`, { lines, issue_codes: issueCodes, drop_quantities: dropQuantities })
+
+export interface QuantityFill { key: string; item_code: string; description: string; uom: string; rate: number; quantity: number; amount: number }
+export interface FillPlan { fills: QuantityFill[]; unsure: { item_code: string; description: string; why: string }[]; value: number; empty: number; message?: string }
+/** The quantities a sheet would put back on lines that have none - or, with `apply`, puts them back. */
+export function fillQuantities(id: number, file: File, apply: boolean) {
+  const form = new FormData()
+  form.append('file', file)
+  if (apply) form.append('apply', '1')
+  return api<FillPlan>(`/api/boqs/${id}/fill-quantities`, { method: 'POST', body: form })
+}
 export const newRevision = (id: number, label: string, note: string) => post<{ boq: BoqHead; message: string }>(`/api/boqs/${id}/revisions`, { label, note })
 export const makeClientOrder = (id: number, reference: string) => post<{ work_order: { id: number; number: string }; message: string }>(`/api/boqs/${id}/client-order`, { reference })
 export function importBoq(id: number, file: File) {

@@ -33,6 +33,9 @@ from app.schemas.client_orders import DocLineIn, WorkOrderIn
 from app.services.document_authors import raised_line
 from app.services.approvals import owner_label
 from app.services.boq import (
+    boq_amount,
+    boq_fill_plan,
+    boq_quantities_lost,
     boq_client_orders,
     boq_given_to_contractors,
     boq_link_orders,
@@ -167,6 +170,13 @@ def boq_set_lines(boq_id: int, body: ProjectBoqLinesIn, request: Request, db: Se
         raise HTTPException(409, "%s is issued and cannot be changed. Start a new revision to change it." % (rev.label or "R%d" % rev.rev_no))
     if len(body.lines) > 5000:
         raise HTTPException(400, "A BOQ of more than 5,000 lines is split by section before it is saved.")
+    lost = boq_quantities_lost(db, rev, body.lines)
+    if lost and not body.drop_quantities:
+        more = " and %d more" % (len(lost) - 5) if len(lost) > 5 else ""
+        raise HTTPException(409, "Nothing was saved: %d line%s would lose %s quantity, %s off the BOQ value (%s%s). "
+                                 "Check them; if that is meant, save again and confirm." % (
+                                     len(lost), "" if len(lost) == 1 else "s", "its" if len(lost) == 1 else "their",
+                                     inr(sum(x[3] for x in lost)), "; ".join("%s %s %s" % (d, q, u) for d, u, q, _a in lost[:5]), more))
     kept, issued = boq_save_lines(db, boq, rev, body.lines, bool(body.issue_codes), client.id)
     log_audit(db, client.id, "boq_saved", "boq", boq.id, boq.number, "%d lines" % len(kept), request)
     db.commit()
@@ -195,7 +205,7 @@ def boq_new_revision(boq_id: int, body: dict, request: Request, db: Session = De
     for l in db.query(models.DBBoqLine).filter(models.DBBoqLine.revision_id == cur.id).order_by(models.DBBoqLine.display_order).all():
         db.add(models.DBBoqLine(boq_id=boq.id, revision_id=nxt.id, key=l.key, kind=l.kind, item_no=l.item_no, group_code=l.group_code, description=l.description,
                                 uom=l.uom, quantity=l.quantity, rate=l.rate, amount=l.amount,
-                                item_code=l.item_code, remarks=l.remarks, material=l.material, rate_only=l.rate_only,
+                                item_code=l.item_code, remarks=l.remarks, material=l.material, rate_only=l.rate_only, ro_quantity=l.ro_quantity or 0.0,
                                 display_order=l.display_order))
     boq.current_rev = nxt.rev_no
     log_audit(db, client.id, "boq_revised", "boq", boq.id, boq.number, nxt.label, request)
@@ -293,6 +303,31 @@ async def boq_import(boq_id: int, request: Request, file: UploadFile = File(...)
     return {"lines": lines[:5000], "read_as": mapping_report(header, mapping), "ignored_columns": unmapped,
             "skipped_rows": skipped, "warnings": warnings[:50], "total": money(running),
             "message": "%d line(s) read, %s. Check them against the sheet, then save." % (len(lines), inr(running))}
+
+
+@router.post("/api/boqs/{boq_id}/fill-quantities")
+async def boq_fill_quantities(boq_id: int, request: Request, file: UploadFile = File(...), sheet: str = Form(""), apply: str = Form(""),
+                              db: Session = Depends(get_db)):
+    """Put back the quantities of lines that have none, from a sheet that has them - an earlier download of this BOQ or the
+    client's own sheet. Only a line plainly the same (boq_fill_plan) is filled; nothing else on the BOQ changes. Without
+    `apply` it says what it would do and saves nothing."""
+    read = await boq_import(boq_id, request, file, sheet, db)            # the same rights and the same reading as an import
+    client, _, _ = wo_actor(request, db, "boq.create")
+    boq = boq_or_404(db, client.id, boq_id)
+    rev = boq_revision_of(db, boq)
+    lines = db.query(models.DBBoqLine).filter(models.DBBoqLine.revision_id == rev.id).order_by(models.DBBoqLine.display_order).all()
+    fills, unsure = boq_fill_plan(lines, read["lines"])
+    rows = [{"key": l.key, "item_code": l.item_code or "", "description": (l.description or "").split("\n")[0][:120], "uom": l.uom or "",
+             "rate": unit_rate(l.rate), "quantity": q, "amount": money(q * (l.rate or 0))} for l, q in fills]
+    out = {"fills": rows, "unsure": [{"item_code": l.item_code or "", "description": (l.description or "").split("\n")[0][:120], "why": why} for l, why in unsure],
+           "value": money(sum(r["amount"] for r in rows)), "empty": sum(1 for l in lines if l.kind in BOQ_PRICED and not l.rate_only and not (l.quantity or 0) > 0)}
+    if apply.strip().lower() in ("1", "true", "yes") and fills:
+        for l, q in fills:
+            l.quantity, l.amount = q, boq_amount(l.kind, q, l.rate, False)
+        log_audit(db, client.id, "boq_quantities_filled", "boq", boq.id, boq.number, "%d lines, %s, from %s" % (len(fills), inr(out["value"]), file.filename or "a sheet"), request)
+        db.commit()
+        out["message"] = "%d line%s given back %s quantity, %s." % (len(fills), "" if len(fills) == 1 else "s", "its" if len(fills) == 1 else "their", inr(out["value"]))
+    return out
 
 
 @router.post("/api/boqs/from-estimate/{estimate_id}")
