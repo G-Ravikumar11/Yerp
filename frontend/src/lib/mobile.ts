@@ -116,7 +116,7 @@ async function checkForWebUpdate() {
   if (checkingWeb) return
   checkingWeb = true
   const note = useOtaStatus.getState().set
-  note({ step: 'checking', detail: 'Checking for new screens...' })
+  note({ step: 'checking', detail: 'Checking for updates...' })
   try {
     const [info, latest, now, listed] = await Promise.all([
       App.getInfo(),
@@ -134,13 +134,13 @@ async function checkForWebUpdate() {
       latest: latest.version ?? 0,
       bundles: listed.bundles.map((x) => `${x.version} ${x.status}`),
     })
-    if (!url || !checksum) return note({ step: 'failed', detail: 'The server has no new screens published (no download address).', at: Date.now() })
+    if (!url || !checksum) return note({ step: 'failed', detail: 'No update is published (the server gave no download address).', at: Date.now() })
     // The updater will not take a download it cannot check against the fingerprint the release was published with.
-    if (latest.version <= running) return note({ step: 'current', detail: `You have the newest screens (${running}).`, at: Date.now() })
+    if (latest.version <= running) return note({ step: 'current', detail: 'You have the latest version.', at: Date.now() })
     // Offered already this run (and put off with Later): not offered again until the app is opened afresh.
-    if (latest.version === offeredWeb) return note({ step: 'ready', detail: `Screens ${latest.version} are downloaded and wait for your tap on Update, or the next time the app is opened.`, at: Date.now() })
+    if (latest.version === offeredWeb) return note({ step: 'ready', detail: 'An update is downloaded and waits for your tap on Update, or the next time the app is opened.', at: Date.now() })
     if ((Number(build) || 0) < (latest.min_native ?? 0)) {
-      return note({ step: 'blocked', detail: `These screens (${latest.version}) need a newer app than ${info.version}. Install the newest APK once.`, at: Date.now() })
+      return note({ step: 'blocked', detail: 'This update needs a newer app. Install the latest Y ERP app once.', at: Date.now() })
     }
     // Only ever our own releases, over https.
     if (!url.startsWith('https://github.com/')) return note({ step: 'failed', detail: 'The download address is not one of ours, so it was not used.', at: Date.now() })
@@ -148,16 +148,16 @@ async function checkForWebUpdate() {
     const version = String(latest.version)
     const have = listed.bundles.find((b) => b.version === version)
     // One that already failed on this phone is not tried again; the next build replaces it.
-    if (have?.status === 'error') return note({ step: 'failed', detail: `Screens ${version} were downloaded but the phone could not use them. The next build replaces them.`, at: Date.now() })
+    if (have?.status === 'error') return note({ step: 'failed', detail: 'An update was downloaded but this phone could not use it. The next one replaces it.', at: Date.now() })
     let bundle = have
     if (!bundle) {
-      note({ step: 'downloading', detail: `Downloading screens ${version}...` })
+      note({ step: 'downloading', detail: 'Downloading an update...' })
       bundle = await CapacitorUpdater.download({ url, version, checksum })
     }
     await CapacitorUpdater.next({ id: bundle.id })
     offeredWeb = latest.version
     const bundleId = bundle.id
-    note({ step: 'ready', detail: `Screens ${version} are downloaded. Tap Update to use them now, or they start the next time the app is opened.`, at: Date.now() })
+    note({ step: 'ready', detail: 'An update is downloaded. Tap Update to use it now, or it starts the next time the app is opened.', at: Date.now() })
     useUpdatePrompt.getState().show({
       title: 'Update ready',
       message: 'The latest improvements to Y ERP have been downloaded. Tap Update to start using them.',
@@ -215,7 +215,7 @@ async function checkForUpdate() {
     const url = latest.apk_url
     useUpdatePrompt.getState().show({
       title: 'New version available',
-      message: `A new version of Y ERP${latest.version_name ? ` (${latest.version_name})` : ''} is ready. Tap Update to download it, then open the file to install.`,
+      message: 'A new version of Y ERP is ready. Tap Update to download it, then open the file to install.',
       confirmLabel: 'Update',
       onConfirm: () => Browser.open({ url }),
     })
