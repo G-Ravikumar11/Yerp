@@ -75,7 +75,7 @@ describe('A work order against the HO QS budget', () => {
   const base: OrderBudgetCheck = { applies: true, can_send: true, project: { job_id: 1, code: 'KOK', name: 'Kokapet Towers' }, missing: [], over_quantity: [], over_value: [], lines: [] }
   it('says the order cannot be sent while lines are still to budget, and links to them', () => {
     wrap(<OrderBudgetPanel check={{ ...base, can_send: false, missing: [{ key: 'mas', item: '2.1 Brick masonry', status: 'Not budgeted', unit: 'cum', quantity: 60, value: 366000 }] }} />)
-    expect(screen.getByRole('alert').textContent).toMatch(/KOK Kokapet Towers: the HO QS budget is not complete - 1 BOQ line still to budget/)
+    expect(screen.getByRole('alert').textContent).toMatch(/KOK Kokapet Towers: 1 BOQ line of this order has no budget yet/)
     expect(screen.getByText(/2.1 Brick masonry - not budgeted, ₹3,66,000.00/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Budget them/ })).toHaveAttribute('href', '/projects/budgeting?job=1')
   })
@@ -92,13 +92,13 @@ describe('A work order against the HO QS budget', () => {
   it('weighs a line given in another unit in money only', () => {
     const l = { key: 'exc', item: '1.1 Excavation', unit: 'cum', this_order_qty: null, this_order_value: 78000, available_qty: null, available_value: 80000, budget_per_unit: 160, budget_value: 80000, given_value: 0, qty_known: false }
     wrap(<OrderBudgetPanel check={{ ...base, lines: [l] }} />)
-    expect(screen.getByText(/every line of this order is within its budget/)).toBeInTheDocument()
+    expect(screen.getByText(/every line of this order is budgeted and within its budget/)).toBeInTheDocument()
     expect(screen.getByText('(another unit - money only)')).toBeInTheDocument()
     expect(screen.getByRole('table', { name: 'This order against the budget' }).textContent).toMatch(/₹2,000.00$/)
   })
   it('says so when all is within the budget, and nothing where the budget does not apply', () => {
     const { unmount } = wrap(<OrderBudgetPanel check={base} />)
-    expect(screen.getByText(/fully budgeted and every line of this order is within/)).toBeInTheDocument()
+    expect(screen.getByText(/every line of this order is budgeted and within its budget/)).toBeInTheDocument()
     unmount()
     const { container } = wrap(<OrderBudgetPanel check={{ ...base, applies: false }} />)
     expect(container.textContent).toBe('')

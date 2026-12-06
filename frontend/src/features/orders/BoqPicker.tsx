@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { Badge, Button, Input, Modal, Select, Skeleton, Tabs } from '@/components/ui'
 import { pullBoqLines, useAvailable, useBoqs, type AvailableLine, type ScheduleRow } from '@/api/boq'
+import { useOrderVocabulary } from '@/api/orders'
 import { useAction } from '@/lib/mutate'
 import { formatQty } from '@/lib/format'
 import { formatINR, cn, formatRate, roundTo } from '@/lib/utils'
@@ -10,6 +11,8 @@ import { toast } from '@/stores/toast'
 interface Pick {
   quantity: string
   rate: string
+  /** The unit the contractor is given it in: the BOQ's to start with, any other can be chosen. */
+  uom: string
 }
 
 type Left = 'all' | 'open' | 'none' | 'part' | 'full'
@@ -120,6 +123,7 @@ export function BoqPicker({
   const boqs = useBoqs()
   const boq = (boqs.data?.boqs ?? []).find((b) => b.job_id === jobId)
   const avail = useAvailable(open && boq ? boq.id : 0, orderId)
+  const units = useOrderVocabulary().data?.uoms ?? []
   const [picks, setPicks] = useState<Record<string, Pick>>({})
   const [search, setSearch] = useState('')
   const [section, setSection] = useState('')
@@ -142,7 +146,7 @@ export function BoqPicker({
     setOnlyTicked(false)
   }, [open, startMode])
 
-  // The budget is money, in any unit: what is left on a line is its budget less what the work orders sent or approved give
+  // The budget is money, in any unit: what is left on a line is its budget less what the other work orders (drafts too) give
   // against it and what this order's lines on the screen give.
   const lines = useMemo<Line[]>(() => {
     const raw = avail.data?.lines ?? []
@@ -243,7 +247,7 @@ export function BoqPicker({
   const overOf = (l: Line | undefined, p: Pick) =>
     !l ? 0 : l.money_left !== undefined ? roundTo((Number(p.quantity) || 0) * (Number(p.rate) || 0) - l.money_left, 2) : Number(p.quantity) - (l.left ?? 0)
   const pastBudget = ticked.filter(([key, p]) => lineOf(key)?.money_left !== undefined && overOf(lineOf(key), p) > 0.5)
-  const pastBoq = ticked.filter(([key, p]) => lineOf(key)?.money_left === undefined && overOf(lineOf(key), p) > 1e-9)
+  const pastBoq = ticked.filter(([key, p]) => lineOf(key)?.money_left === undefined && sameUnit(p.uom, lineOf(key)?.uom) && overOf(lineOf(key), p) > 1e-9)
   const over = [...pastBudget, ...pastBoq]
   const value = ticked.reduce((n, [, p]) => n + (Number(p.quantity) || 0) * (Number(p.rate) || 0), 0)
   const takeable = shown.filter((l) => l.kind !== 'section' && (l.left ?? 0) > 0)
@@ -269,7 +273,7 @@ export function BoqPicker({
     () =>
       pullBoqLines(
         orderId,
-        ticked.map(([key, p]) => ({ key, quantity: Number(p.quantity), rate: Number(p.rate) })),
+        ticked.map(([key, p]) => ({ key, quantity: Number(p.quantity), rate: Number(p.rate), uom: p.uom.trim() })),
         gticked.map((g) => ({
           heading_key: g.headingKey,
           description: describe(g),
@@ -294,7 +298,7 @@ export function BoqPicker({
     .filter(Boolean)
     .join(' and ')
 
-  const start = (l: AvailableLine): Pick => ({ quantity: String(l.left || ''), rate: (l.suggested_rate ?? 0) > 0 ? String(l.suggested_rate) : '' })
+  const start = (l: AvailableLine): Pick => ({ quantity: String(l.left || ''), rate: (l.suggested_rate ?? 0) > 0 ? String(l.suggested_rate) : '', uom: l.uom ?? '' })
   const toggle = (l: AvailableLine, on: boolean) =>
     setPicks((s) => {
       const next = { ...s }
@@ -332,7 +336,7 @@ export function BoqPicker({
       title="Build the work order from the project BOQ"
       description={
         boq
-          ? `${boq.number} ${boq.revision}. The budget is in rupees: Given is what the other work orders (drafts too) and this one already give on a line, in any unit,, and Left is what its budget still allows. The quantity offered is what that money buys at the budget rate; the contractor rate is filled in from the budget (or the rate last given) and can be changed.`
+          ? `${boq.number} ${boq.revision}. The budget is in rupees: Given is what the other work orders (drafts too) and this one already give on a line, in any unit, and Left is what its budget still allows. The quantity offered is what that money buys at the budget rate; the contractor rate is filled in from the budget (or the rate last given) and can be changed.`
           : undefined
       }
       footer={
@@ -542,6 +546,11 @@ export function BoqPicker({
               </div>
 
               <div className="max-h-[26rem] overflow-y-auto rounded-lg border border-border">
+                <datalist id="boq-picker-units">
+                  {units.map((u) => (
+                    <option key={u} value={u} />
+                  ))}
+                </datalist>
                 <table aria-label="Lines of the project BOQ" className="w-full text-[13px]">
                   <thead className="sticky top-0 z-10 bg-surface text-left text-[11px] uppercase tracking-wide text-muted-foreground">
                     <tr>
@@ -554,13 +563,14 @@ export function BoqPicker({
                       <th className="px-2 py-2 text-right">Given</th>
                       <th className="px-2 py-2 text-right">Left</th>
                       <th className="w-28 px-2 py-2 text-right">Quantity</th>
+                      <th className="w-24 px-2 py-2">Unit</th>
                       <th className="w-32 px-2 py-2 text-right">Contractor rate</th>
                     </tr>
                   </thead>
                   <tbody>
                     {shown.length === 0 && (
                       <tr>
-                        <td colSpan={10} className="px-3 py-8 text-center text-muted-foreground">
+                        <td colSpan={11} className="px-3 py-8 text-center text-muted-foreground">
                           No BOQ line matches those filters.
                         </td>
                       </tr>
@@ -574,7 +584,7 @@ export function BoqPicker({
                             <td className="px-3 py-1.5 align-top">
                               <input type="checkbox" aria-label={`Take everything under ${l.description}`} checked={all} disabled={!mine.length} onChange={(e) => toggleMany(mine, e.target.checked)} />
                             </td>
-                            <td colSpan={9} className="px-2 py-1.5" style={{ paddingLeft: `${0.5 + (l.level ?? 0) * 1.25}rem` }}>
+                            <td colSpan={10} className="px-2 py-1.5" style={{ paddingLeft: `${0.5 + (l.level ?? 0) * 1.25}rem` }}>
                               <span className={cn('font-semibold', (l.level ?? 0) > 0 && 'text-[12.5px]')}>{`${l.item_no || ''} ${l.description}`.trim()}</span>
                               {l.notes && (
                                 <span className="mt-0.5 line-clamp-2 text-xs italic text-muted-foreground" title={l.notes}>
@@ -590,7 +600,8 @@ export function BoqPicker({
                       const st = standing(l)
                       const p = picks[k]
                       const money = l.money_left !== undefined
-                      const past = p ? overOf(l, p) > (money ? 0.5 : 1e-9) : false
+                      const past = p ? (money ? overOf(l, p) > 0.5 : sameUnit(p.uom, l.uom) && overOf(l, p) > 1e-9) : false
+                      const after = p ? roundTo((l.money_left ?? 0) - (Number(p.quantity) || 0) * (Number(p.rate) || 0), 2) : 0
                       return (
                         <tr key={k} className={cn('border-t border-border', p && 'bg-primary/5')}>
                           <td className="px-3 py-1.5">
@@ -626,7 +637,7 @@ export function BoqPicker({
                             {money ? formatINR(l.money_left ?? 0) : `${formatQty(room)} ${l.uom ?? ''}`.trim()}
                             {money && p && (
                               <span className={cn('block text-[11px]', past ? 'text-danger' : 'text-muted-foreground')}>
-                                {formatINR((l.money_left ?? 0) - (Number(p.quantity) || 0) * (Number(p.rate) || 0))} after this
+                                {formatINR(Math.abs(after) < 0.005 ? 0 : after)} after this
                               </span>
                             )}
                           </td>
@@ -641,6 +652,21 @@ export function BoqPicker({
                                 value={p.quantity}
                                 onChange={(e) => set(k, 'quantity', e.target.value)}
                               />
+                            )}
+                          </td>
+                          <td className="px-2 py-1">
+                            {p && (
+                              <>
+                                <input
+                                  aria-label={`Unit of ${l.description}`}
+                                  list="boq-picker-units"
+                                  placeholder="Unit"
+                                  className="h-8 w-full rounded-md border border-input bg-background px-2"
+                                  value={p.uom}
+                                  onChange={(e) => set(k, 'uom', e.target.value)}
+                                />
+                                {!sameUnit(p.uom, l.uom) && <span className="block text-[10px] text-warning">BOQ in {l.uom} - weighed in money</span>}
+                              </>
                             )}
                           </td>
                           <td className="px-2 py-1">

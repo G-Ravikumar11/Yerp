@@ -156,3 +156,14 @@ def test_the_boq_picker_shows_the_budget_given_and_left_in_rupees_in_any_unit(te
     order(tenant, lines["EXC"], 50, 160)
     row = exc(first["id"])
     assert (row["given_value"], row["given"], row["left"]) == (8000, 50, 450)
+
+
+def test_a_line_pulled_from_the_boq_comes_in_the_unit_chosen_with_no_quantity_warning(tenant):
+    jid, lines = setup(tenant)
+    labour(tenant, jid, lines["EXC"]["key"], 160)
+    o = draft(tenant, job_id=job_of_key(lines["EXC"]["key"]))
+    out = tenant.post("/api/wo/orders/%d/boq-lines" % o["id"], json={"lines": [
+        {"key": lines["EXC"]["key"], "quantity": 2000, "rate": 39, "uom": "sqm"}]}).json()
+    assert out["lines"][0]["uom"] == "sqm" and out["warnings"] == []      # 2,000 sqm against 500 cum: money only
+    plain = tenant.post("/api/wo/orders/%d/boq-lines" % o["id"], json={"lines": [{"key": lines["EXC"]["key"], "quantity": 10}]}).json()
+    assert plain["lines"][0]["uom"] == lines["EXC"]["uom"]                # none said: the BOQ's

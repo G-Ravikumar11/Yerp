@@ -81,7 +81,7 @@ from app.schemas.subcontract_orders import (
     WorkTypeIn,
 )
 from app.services.approvals import owner_label, raised_by_owner
-from app.services.boq import boq_given_to_contractors, boq_over_allotments, boq_parts_of, boq_tie_subcontract_lines
+from app.services.boq import boq_given_to_contractors, boq_over_allotments, boq_parts_of, boq_tie_subcontract_lines, same_unit
 from app.services.boq_outline import (
     arrange_schedule,
     blended_rate,
@@ -841,7 +841,7 @@ def wo_get_order(order_id: int, request: Request, db: Session = Depends(get_db))
 
 @router.get("/api/wo/orders/{order_id}/budget-check")
 def wo_budget_check(order_id: int, request: Request, db: Session = Depends(get_read_db)):
-    """What the HO QS budget says of this order before it is sent: the project's lines still to budget and the lines it takes
+    """What the HO QS budget says of this order before it is sent: its own BOQ lines still to budget and the lines it takes
     past the contractor budget left, in money (both stop it), and those past the BOQ quantity left, unit for unit (the Master
     overrides at approval). Every line with its budget, what other orders have, this order and what is left. The same
     figures the server checks at sending and approval. The BOQ's own values only for those who see budgets."""
@@ -2036,15 +2036,19 @@ def wo_add_boq_lines(order_id: int, body: dict, request: Request, db: Session = 
         if not l:
             continue
         qty = qty3(w.get("quantity") if w.get("quantity") is not None else l.quantity)
+        # The unit the contractor is given it in, chosen in the picker (the BOQ's when none is said): any unit goes, the
+        # budget being weighed in money.
+        uom = str(w.get("uom") or "").strip()[:20] or (l.uom or "")
         if w.get("rate") is not None and str(w.get("rate")).strip() != "":
             rate, source = unit_rate(w.get("rate") or 0), ""
         else:
             rate, source = suggest.get(l.key, (0.0, ""))
         out.append({"boq_key": l.key, "activity_no": l.item_no or l.group_code or "", "item_code": l.item_code or "",
-                    "item_description": l.description, "technical_spec": l.remarks or "", "uom": l.uom or "",
+                    "item_description": l.description, "technical_spec": l.remarks or "", "uom": uom,
                     "quantity": qty, "unit_rate": rate, "rate_from": source, "material": grade_of.get(l.key, ""),
                     "boq_parts": [], "heading_level": 0})
-        check(l, qty)
+        if same_unit(uom, l.uom):
+            check(l, qty)
 
     above = []
     for r in out:

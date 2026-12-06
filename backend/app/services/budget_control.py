@@ -197,7 +197,7 @@ def _label(r):
 
 
 def order_check(db, order):
-    """What stands between an order and being sent or approved, as data: the project's lines still to budget, the lines
+    """What stands between an order and being sent or approved, as data: this order's BOQ lines still to budget, the lines
     this order takes past the BOQ quantity left, and those past the contractor budget left. An order on a project with
     no BOQ, or on a project that is not live, is left to the existing checks."""
     job = db.query(models.DBJob).filter(models.DBJob.id == order.job_id).first() if order.job_id else None
@@ -207,8 +207,10 @@ def order_check(db, order):
     rows = budget_lines(db, order.client_id, job.id, exclude_order_id=order.id)
     by_key = {r["key"]: r for r in rows}
     need = order_needs(db, order, {r["key"]: r["budget_per_unit"] for r in rows}, {r["key"]: r["unit"] for r in rows})
+    # Only the BOQ lines this order gives out need a budget: a line budgeted goes out without waiting for the rest of the
+    # project (owner, 6 Dec 2026).
     missing = [{"key": r["key"], "item": _label(r), "status": r["status"], "unit": r["unit"], "quantity": r["approved_qty"], "value": r["approved_value"]}
-               for r in rows if r["status"] != BUDGETED]
+               for r in rows if r["key"] in need and r["status"] != BUDGETED]
     over_qty, over_value, lines = [], [], []
     for key, n in need.items():
         r = by_key.get(key)
@@ -237,7 +239,7 @@ def lock_project(db, job_id):
 
 
 def refuse_unless_within(db, order):
-    """409 unless the project's BOQ is wholly budgeted, and unless every BOQ line stays within its contractor budget: what all
+    """409 unless every BOQ line this order gives out is budgeted, and unless each stays within its contractor budget: what all
     the work orders on it come to, this one included, may not pass it - in money, so whatever unit the contractor is given
     it in. Nobody sends or approves past it, the Master included: the way past is to raise the budget on the Budgeting
     tab. A line past the BOQ quantity (unit for unit) keeps its rule: the Master overrides it at approval with a reason."""
@@ -250,10 +252,10 @@ def refuse_unless_within(db, order):
     where = ("%s %s" % (p["code"], p["name"])).strip()
     if c["missing"]:
         first = c["missing"][:3]
-        raise HTTPException(409, "%s: the HO QS budget is not complete - %d BOQ line%s still to budget, %s of value. No work order on the project is "
-                                 "sent or approved until every line is budgeted on the Budgeting tab (first: %s)." % (
+        raise HTTPException(409, "%s: %d BOQ line%s of this order %s no budget for contractors yet. Budget %s on the Budgeting tab "
+                                 "first (%s)." % (
                                      where, len(c["missing"]), "" if len(c["missing"]) == 1 else "s",
-                                     money(sum(m["value"] for m in c["missing"])),
+                                     "has" if len(c["missing"]) == 1 else "have", "it" if len(c["missing"]) == 1 else "them",
                                      "; ".join("%s - %s" % (m["item"], m["status"].lower()) for m in first)))
     over = c["over_value"]
     if over:

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
-import { Download, FileUp, GitBranch, ListRestart, Plus, Save, ShoppingCart } from 'lucide-react'
+import { ChevronDown, ChevronUp, Download, FileUp, GitBranch, ListRestart, Plus, Save, Search, ShoppingCart } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
-import { DataGrid, GridHelp, type Column } from '@/components/grid'
+import { DataGrid, GridHelp, type Column, type GridHandle } from '@/components/grid'
 import { DataTable, type TableColumn } from '@/components/data/DataTable'
 import { Badge, Button, ConfirmDialog, Field, Input, Modal, Stat, StatGrid, Tabs, Textarea } from '@/components/ui'
 import { FillQuantities } from './FillQuantities'
@@ -56,6 +56,12 @@ const fromLines = (lines: BoqLine[]): Row[] => lines.map((l) => ({ key: l.key, k
  * with only words it is a heading. A note, which can only come from an older BOQ, stays one.
  */
 const kindOf = (r: Row): BoqKind => (r.kind === 'note' ? 'note' : r.quantity || r.rate || r.rate_only ? (r.kind === 'sub' ? 'sub' : 'item') : 'section')
+/** The rows whose words have the text in them, by place in the sheet. */
+const matchRows = (rows: Row[], text: string) => {
+  const q = text.trim().toLowerCase()
+  if (!q) return []
+  return rows.flatMap((r, i) => (`${r.item_no} ${r.group_code} ${r.item_code} ${r.description} ${r.material} ${r.uom} ${r.remarks}`.toLowerCase().includes(q) ? [i] : []))
+}
 const priced = (r: Row) => kindOf(r) === 'item' || kindOf(r) === 'sub'
 const locked = (r: Row) => r.kind === 'note'
 const amountOf = (r: Row) => (priced(r) && !r.rate_only && r.quantity && r.rate ? roundTo(r.quantity * r.rate) : null)
@@ -104,6 +110,11 @@ export default function BoqPage() {
   const [reference, setReference] = useState('')
   const [compare, setCompare] = useState(0)
   const file = useRef<HTMLInputElement>(null)
+  const grid = useRef<GridHandle>(null)
+  // Find in the BOQ: the lines whose words match, gone through one by one in the sheet itself (nothing is hidden, so the
+  // sheet can still be edited as it is).
+  const [find, setFind] = useState('')
+  const [hit, setHit] = useState(0)
   const changes = useBoqChanges(id, compare, tab === 'revisions')
 
   // What is on screen follows the server until the person starts changing it.
@@ -189,6 +200,18 @@ export default function BoqPage() {
     ],
     [groupOptions, materialOptions],
   )
+  const matches = (text: string) => matchRows(rows, text)
+  const hits = useMemo(() => matchRows(rows, find), [find, rows])
+  const hitSet = useMemo(() => new Set(hits), [hits])
+  const goTo = (list: number[], n: number) => {
+    if (list.length) grid.current?.selectCell(list[n], Math.max(0, columns.findIndex((c) => c.id === 'description')))
+  }
+  const step = (by: number) => {
+    if (!hits.length) return
+    const n = (((hit + by) % hits.length) + hits.length) % hits.length
+    setHit(n)
+    goTo(hits, n)
+  }
 
   const head = book.data?.boq
   // The files are made from the saved BOQ: a download with changes still on screen would leave them out.
@@ -257,6 +280,37 @@ export default function BoqPage() {
 
       {tab === 'boq' && (
         <div>
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Input
+              aria-label="Find in the BOQ"
+              leading={<Search />}
+              className="max-w-md"
+              placeholder="Find in the BOQ: description, item no., code, grade..."
+              value={find}
+              onChange={(e) => {
+                setFind(e.target.value)
+                setHit(0)
+                goTo(matches(e.target.value), 0)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  step(e.shiftKey ? -1 : 1)
+                }
+              }}
+            />
+            {find.trim() && <span className="text-[13px] text-muted-foreground">{hits.length ? `${hit + 1} of ${hits.length}` : 'No line matches'}</span>}
+            {hits.length > 1 && (
+              <>
+                <Button variant="ghost" size="sm" aria-label="Previous match" onClick={() => step(-1)}>
+                  <ChevronUp />
+                </Button>
+                <Button variant="ghost" size="sm" aria-label="Next match" onClick={() => step(1)}>
+                  <ChevronDown />
+                </Button>
+              </>
+            )}
+          </div>
           {editable && viewing === undefined && (
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <input
@@ -308,8 +362,11 @@ export default function BoqPage() {
             autoGrow={editable}
             minRows={editable ? 12 : 0}
             maxHeight={620}
-            rowClassName={(r) => (kindOf(r) === 'section' ? 'font-semibold bg-surface/60' : r.kind === 'note' ? 'italic text-muted-foreground' : undefined)}
+            rowClassName={(r, i) =>
+              cn(kindOf(r) === 'section' ? 'font-semibold bg-surface/60' : r.kind === 'note' ? 'italic text-muted-foreground' : undefined, hitSet.has(i) && 'bg-warning-soft')
+            }
             emptyText="Nothing in the BOQ yet."
+            ref={grid}
           />
         </div>
       )}

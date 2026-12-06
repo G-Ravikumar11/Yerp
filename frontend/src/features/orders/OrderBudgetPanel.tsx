@@ -7,7 +7,7 @@ const qty = (n: number, unit: string) => `${n.toLocaleString('en-IN', { maximumF
 /**
  * The HO QS budget against this order, before it is sent - the server's own check (GET /api/wo/orders/:id/budget-check),
  * which it makes again when the order is sent and approved:
- *   - lines of the project still to budget stop it altogether;
+ *   - this order's own BOQ lines still to budget stop it (the rest of the project need not be budgeted);
  *   - the budget is locked in money: what all the work orders on a BOQ line come to may not pass its contractor budget,
  *     whatever unit the contractor is given it in - nobody sends or approves past it, the Master included;
  *   - lines past the BOQ quantity left (unit for unit) need the Master's override at approval.
@@ -22,7 +22,7 @@ export function OrderBudgetPanel({ check }: { check: OrderBudgetCheck }) {
     <div className="mb-5 space-y-3">
       {missing.length > 0 && (
         <div role="alert" className="rounded-xl border border-danger/30 bg-danger-soft p-3.5 text-[13.5px] text-danger">
-          <p className="font-semibold">{where}: the HO QS budget is not complete - {missing.length} BOQ line{missing.length === 1 ? '' : 's'} still to budget. This order cannot be sent until every line is.</p>
+          <p className="font-semibold">{where}: {missing.length} BOQ line{missing.length === 1 ? '' : 's'} of this order {missing.length === 1 ? 'has' : 'have'} no budget yet. The order cannot be sent until {missing.length === 1 ? 'it is' : 'they are'} budgeted - the rest of the project need not be.</p>
           <ul className="mt-1 list-disc pl-5">
             {missing.slice(0, 8).map((m) => <li key={m.key}>{m.item} - {m.status.toLowerCase()}{m.value != null && `, ${formatINR(m.value)}`}</li>)}
             {missing.length > 8 && <li>and {missing.length - 8} more</li>}
@@ -44,7 +44,7 @@ export function OrderBudgetPanel({ check }: { check: OrderBudgetCheck }) {
         </div>
       )}
       {!missing.length && !overValue.length && !overQty.length && (
-        <p role="status" className="rounded-xl border border-success/30 bg-success-soft p-3 text-[13.5px] text-success">HO QS budget: the project is fully budgeted and every line of this order is within its budget.</p>
+        <p role="status" className="rounded-xl border border-success/30 bg-success-soft p-3 text-[13.5px] text-success">HO QS budget: every line of this order is budgeted and within its budget.</p>
       )}
       {lines.length > 0 && <BudgetLines lines={lines} over={over} />}
     </div>

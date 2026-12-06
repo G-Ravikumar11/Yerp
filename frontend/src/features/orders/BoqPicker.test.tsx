@@ -166,4 +166,28 @@ describe('The budget is shown in rupees', () => {
     expect(screen.getByRole('button', { name: /Add 1 line/ }).hasAttribute('disabled')).toBe(true)
     served.lines = lines
   })
+
+  it('lets the unit be chosen per line, says when it differs from the BOQ unit, and sends it', async () => {
+    served.lines = [b02]
+    const user = userEvent.setup()
+    render(
+      <QueryClientProvider client={client()}>
+        <BoqPicker orderId={27} jobId={8} open onOpenChange={() => {}} onAdd={() => {}} current={[]} />
+      </QueryClientProvider>,
+    )
+    await user.click(await screen.findByRole('checkbox', { name: 'Take Basement 02' }))
+    const unit = screen.getByRole('combobox', { name: 'Unit of Basement 02' }) as HTMLInputElement
+    expect(unit.value).toBe('Sqm')                                // the BOQ's to start with
+    expect(screen.queryByText(/weighed in money/)).toBeNull()
+    await user.clear(unit)
+    await user.type(unit, 'Rmt')
+    expect(screen.getByText('BOQ in Sqm - weighed in money')).toBeTruthy()
+    const qty = screen.getByRole('textbox', { name: 'Quantity of Basement 02' })
+    await user.clear(qty)
+    await user.type(qty, '400')
+    await user.click(screen.getByRole('button', { name: /Add 1 line/ }))
+    const body = post.mock.calls.at(-1)![1] as { lines: { key: string; quantity: number; rate: number; uom: string }[] }
+    expect(body.lines).toEqual([{ key: 'b02', quantity: 400, rate: 280, uom: 'Rmt' }])
+    served.lines = lines
+  })
 })

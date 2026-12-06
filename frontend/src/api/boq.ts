@@ -255,7 +255,8 @@ export interface BoqGroupPick {
  */
 export const pullBoqLines = (
   orderId: number,
-  lines: { key: string; quantity: number; rate?: number }[],
+  /** `uom`: the unit the contractor is given it in - the BOQ's when left out. */
+  lines: { key: string; quantity: number; rate?: number; uom?: string }[],
   groups: BoqGroupPick[] = [],
   current?: Partial<ScheduleRow>[],
   /** Headings over them that are not to come down with them. */

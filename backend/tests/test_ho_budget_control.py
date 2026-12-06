@@ -41,25 +41,29 @@ def line(c, key):
 
 # ---- 1, 2, 3, 8: no work order goes out until the whole project is budgeted -----------------------
 
-def test_a_project_with_no_budget_sends_no_work_order_and_says_which_lines(tenant):
+def test_an_order_whose_own_line_is_budgeted_goes_without_waiting_for_the_rest_of_the_project(tenant):
+    # 6 Dec 2026, the owner: a budgeted item goes out and is approved; the rest of the project need not be budgeted yet.
     jid, lines = project(tenant)
     order, _, _ = contractor_order(tenant, lines, [(lines["EXC"], 100, 150)])
     labour(tenant, jid, lines["EXC"]["key"], 200)                   # the order's own line is budgeted, the rest is not
-    res = submit(tenant, order)                                     # straight at the API: the server decides
-    assert res.status_code == 409
-    detail = res.json()["detail"]
-    assert "Kokapet Towers" in detail and "3 BOQ lines still to budget" in detail and "RCC" in detail or "M25" in detail
-    assert tenant.get("/api/wo/orders/%d" % order["id"]).json()["order"]["status"] == "DRAFT"
+    assert tenant.get("/api/wo/orders/%d/budget-check" % order["id"]).json()["missing"] == []
+    res = submit(tenant, order)
+    assert res.status_code == 200, res.text
+    res = tenant.post("/api/wo/orders/%d/approve" % order["id"], json={})
+    assert res.status_code == 200, res.text
 
 
-def test_a_partly_budgeted_project_is_refused_too_and_material_alone_is_not_a_budget(tenant):
+def test_an_order_whose_own_line_has_material_alone_is_refused_and_says_which_line(tenant):
     jid, lines = project(tenant)
-    order, _, _ = contractor_order(tenant, lines, [(lines["EXC"], 100, 150)])
+    order, _, _ = contractor_order(tenant, lines, [(lines["MAS"], 10, 150)])
     budget_all(tenant, jid, skip={lines["MAS"]["key"]})
     material_only(tenant, jid, lines["MAS"]["key"])
     assert line(control(tenant, jid), lines["MAS"]["key"])["status"] == "Partially budgeted"
+    c = tenant.get("/api/wo/orders/%d/budget-check" % order["id"]).json()
+    assert [m["key"] for m in c["missing"]] == [lines["MAS"]["key"]] and c["can_send"] is False
     res = submit(tenant, order)
-    assert res.status_code == 409 and "1 BOQ line still to budget" in res.json()["detail"] and "partially budgeted" in res.json()["detail"]
+    assert res.status_code in (400, 409) and "Budget it" in res.json()["detail"]
+    assert tenant.get("/api/wo/orders/%d" % order["id"]).json()["order"]["status"] == "DRAFT"
 
 
 def test_with_the_whole_project_budgeted_the_order_goes_and_is_approved(tenant):
@@ -77,9 +81,10 @@ def test_approval_checks_again_a_budget_removed_after_sending(tenant):
     order, _, _ = contractor_order(tenant, lines, [(lines["EXC"], 100, 150)])
     budget_all(tenant, jid)
     assert submit(tenant, order).status_code == 200
-    assert put_line(tenant, jid, lines["FWK"]["key"], []).status_code == 200          # a budget taken off meanwhile
+    assert put_line(tenant, jid, lines["FWK"]["key"], []).status_code == 200          # another line's budget: no matter
+    assert put_line(tenant, jid, lines["EXC"]["key"], []).status_code == 200          # this order's own, taken off meanwhile
     res = tenant.post("/api/wo/orders/%d/approve" % order["id"], json={})
-    assert res.status_code == 409 and "still to budget" in res.json()["detail"]
+    assert res.status_code == 409 and "has no budget" in res.json()["detail"]
 
 
 def test_a_project_that_is_not_live_or_has_no_boq_keeps_the_rules_it_had(tenant):

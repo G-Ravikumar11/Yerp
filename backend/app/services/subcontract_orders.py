@@ -1222,7 +1222,7 @@ def wo_apply(db, client, order, action, actor_id, actor_name, comments="",
                                          "it" if len(unbudgeted) == 1 else "them", len(unbudgeted),
                                          "" if len(unbudgeted) == 1 else "s", "has" if len(unbudgeted) == 1 else "have",
                                          first.strip()))
-        # HO QS budget control: no work order goes out until the whole project BOQ is budgeted.
+        # HO QS budget control: this order's BOQ lines budgeted, and none past its budget in money.
         from app.services.budget_control import refuse_unless_within
         refuse_unless_within(db, order)
         order.over_budget_reason = ""

@@ -1,4 +1,4 @@
 export { DataGrid } from './DataGrid'
 export { GridHelp } from './GridHelp'
-export type {   Column,     } from './types'
+export type {   Column, GridHandle,     } from './types'
 

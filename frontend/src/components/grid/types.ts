@@ -76,7 +76,7 @@ export interface ChangeInfo {
   range?: Range
 }
 
-interface GridHandle {
+export interface GridHandle {
   focus: () => void
   undo: () => void
   redo: () => void

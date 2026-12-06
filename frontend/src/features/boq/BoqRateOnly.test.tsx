@@ -85,3 +85,24 @@ describe('Fill missing quantities', () => {
     expect(calls.map((c) => c.body)).toEqual([null, '1'])
   })
 })
+
+describe('Find in the BOQ', () => {
+  it('says how many lines match, marks them, and goes through them one by one', async () => {
+    const user = userEvent.setup()
+    mount()
+    await screen.findByText('Grade slab')
+    const box = screen.getByRole('textbox', { name: 'Find in the BOQ' })
+    await user.type(box, 'fw-0')                                  // the item codes FW-01, FW-04, FW-02
+    expect(screen.getByText('1 of 3')).toBeTruthy()
+    expect(row('Foundations for all vertical elements').className).toMatch(/bg-warning-soft/)
+    expect(row('FORM WORK').className).not.toMatch(/bg-warning-soft/)
+    await user.click(screen.getByRole('button', { name: 'Next match' }))
+    expect(screen.getByText('2 of 3')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Previous match' }))
+    await user.click(screen.getByRole('button', { name: 'Previous match' }))
+    expect(screen.getByText('3 of 3')).toBeTruthy()             // round from the first to the last
+    await user.clear(box)
+    await user.type(box, 'nothing like it')
+    expect(screen.getByText('No line matches')).toBeTruthy()
+  })
+})

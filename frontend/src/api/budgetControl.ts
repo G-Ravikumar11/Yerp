@@ -35,7 +35,7 @@ export interface OrderBudgetLine {
 export interface OrderBudgetCheck {
   applies: boolean; can_send: boolean
   project: { job_id: number; code: string; name: string } | null
-  /** The project's lines still to budget: while any is left, the order is neither sent nor approved. */
+  /** This order's BOQ lines still to budget: while any is left, the order is neither sent nor approved. The rest of the project need not be budgeted. */
   missing: { key: string; item: string; status: LineStatus; unit: string; quantity: number; value: number | null }[]
   /** Past the BOQ quantity left, unit for unit: sent with a warning, approved only by the Master's override. */
   over_quantity: OrderBudgetLine[]
