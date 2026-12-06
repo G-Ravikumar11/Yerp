@@ -22,8 +22,14 @@ export interface BudgetControlLine {
 export interface ProjectBudgetControl { job_id: number; code: string; name: string; live: boolean; summary: BudgetSummary; lines: BudgetControlLine[] }
 export interface LiveProjectBudget { job_id: number; code: string; name: string; summary: BudgetSummary }
 
+/**
+ * One BOQ line this order gives, in money: its contractor budget, what the other work orders have, this order, and what is
+ * left. Quantities only when the order is in the BOQ line's unit (`qty_known`); in another unit they are null - only the
+ * money is weighed, so a contractor can be given the work in any unit.
+ */
 export interface OrderBudgetLine {
-  key: string; item: string; unit: string; this_order_qty: number; this_order_value: number; available_qty: number; available_value: number; budget_per_unit: number
+  key: string; item: string; unit: string; this_order_qty: number | null; this_order_value: number; available_qty: number | null; available_value: number
+  budget_per_unit: number; budget_value: number; given_value: number; qty_known: boolean
   short_qty?: number; short_value?: number
 }
 export interface OrderBudgetCheck {
@@ -31,9 +37,9 @@ export interface OrderBudgetCheck {
   project: { job_id: number; code: string; name: string } | null
   /** The project's lines still to budget: while any is left, the order is neither sent nor approved. */
   missing: { key: string; item: string; status: LineStatus; unit: string; quantity: number; value: number | null }[]
-  /** Past the BOQ quantity left: sent with a warning, approved only by the Master's override. */
+  /** Past the BOQ quantity left, unit for unit: sent with a warning, approved only by the Master's override. */
   over_quantity: OrderBudgetLine[]
-  /** Past the contractor budget left: sent only with a reason, and the Master signs it. */
+  /** Past the contractor budget left, in money: neither sent nor approved, by anybody - the budget is raised first. */
   over_value: OrderBudgetLine[]
   lines: OrderBudgetLine[]
 }

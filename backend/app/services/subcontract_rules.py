@@ -209,9 +209,11 @@ def closed_order_billed_value(db, order):
 
 # --- the BOQ -----------------------------------------------------------------------------------------------------
 
-def _given_elsewhere(db, client_id, keys, order):
+def _given_elsewhere(db, client_id, keys, order, units=None, mixed=None):
     """{boq key: quantity} given to contractors on other orders that are committed - approved, executed or, for a
-    closed one, what was billed. The order this one revises is left out: the revision stands for it."""
+    closed one, what was billed. The order this one revises is left out: the revision stands for it. A line given in
+    another unit than the BOQ's is not added; its key goes into `mixed`, when given, as one whose quantity is not known."""
+    from app.services.boq import same_unit
     if not keys:
         return {}
     from app.services.boq import boq_items_naming, boq_shares_of
@@ -239,8 +241,13 @@ def _given_elsewhere(db, client_id, keys, order):
         else:
             qty = it.quantity or 0
         for key, share in boq_shares_of(it):
-            if key in keys:
-                out[key] = out.get(key, 0.0) + qty * share
+            if key not in keys:
+                continue
+            if units is not None and not same_unit(it.uom, units.get(key)):
+                if mixed is not None:
+                    mixed.add(key)
+                continue
+            out[key] = out.get(key, 0.0) + qty * share
     return out
 
 
@@ -249,12 +256,15 @@ def boq_breaches(db, order):
     contractors past the quantity the client ordered, and lines given at a higher rate than the client pays."""
     if not order.job_id:
         return []
-    from app.services.boq import boq_line_label, boq_lines_of_job, boq_shares_of
+    from app.services.boq import boq_line_label, boq_lines_of_job, boq_shares_of, same_unit
     boq = {l.key: l for l in boq_lines_of_job(db, order.client_id, order.job_id)}
     if not boq:
         return []
     mine = {}
     rates = {}
+    # A line given in another unit than the BOQ's (metres against km) has no quantity or rate to set against the BOQ's: the
+    # budget weighs it, in money (budget_control.order_check). Quantity and rate are compared only unit for unit.
+    mixed = set()
     for it in db.query(models.DBSubcontractItem).filter(models.DBSubcontractItem.order_id == order.id).all():
         if it.is_header:
             continue
@@ -262,11 +272,16 @@ def boq_breaches(db, order):
         for key, share in boq_shares_of(it):
             if key not in boq:
                 continue
+            if not same_unit(it.uom, boq[key].uom):
+                mixed.add(key)
+                continue
             mine[key] = mine.get(key, 0.0) + (it.quantity or 0) * share
             rates[key] = max(rates.get(key, 0.0), unit_rate(it.unit_rate or 0))
-    given = _given_elsewhere(db, order.client_id, set(mine), order)
+    given = _given_elsewhere(db, order.client_id, set(mine), order, {k: boq[k].uom for k in mine}, mixed)
     out = []
     for key, qty in mine.items():
+        if key in mixed:
+            continue
         line = boq[key]
         total = money(given.get(key, 0.0) + qty)
         if (line.quantity or 0) > 0 and total > qty3(line.quantity) + 0.0001:
@@ -281,7 +296,7 @@ def boq_breaches(db, order):
 def bill_boq_overbilling(db, bill):
     """Lines of this bill that take what contractors have been billed for, across every order, past the quantity in
     the project's BOQ - work the client will never pay for."""
-    from app.services.boq import boq_items_naming, boq_line_label, boq_lines_of_job, boq_shares_of
+    from app.services.boq import boq_items_naming, boq_line_label, boq_lines_of_job, boq_shares_of, same_unit
     if not bill.job_id:
         return []
     boq = {l.key: l for l in boq_lines_of_job(db, bill.client_id, bill.job_id)}
@@ -298,14 +313,19 @@ def bill_boq_overbilling(db, bill):
         models.DBSubcontractOrder, models.DBSubcontractOrder.id == models.DBSubcontractItem.order_id).filter(
         models.DBSubcontractOrder.client_id == bill.client_id, boq_items_naming(db, keys)).all()
     billed_cache = {}
+    mixed = set()                 # billed in another unit than the BOQ's somewhere: no quantity to set against the BOQ's
     for it, o in rows:
         if o.id not in billed_cache:
             billed_cache[o.id] = billed_qty_by_item(db, o.id)
         for key, share in boq_shares_of(it):
-            if key in keys:
-                totals[key] = totals.get(key, 0.0) + billed_cache[o.id].get(it.id, 0.0) * share
+            if key not in keys:
+                continue
+            if not same_unit(it.uom, boq[key].uom):
+                mixed.add(key)
+                continue
+            totals[key] = totals.get(key, 0.0) + billed_cache[o.id].get(it.id, 0.0) * share
     out = []
-    for key in sorted(keys):
+    for key in sorted(keys - mixed):
         line = boq[key]
         if (line.quantity or 0) > 0 and qty3(totals.get(key, 0.0)) > qty3(line.quantity) + 0.0001:
             out.append("%s: %s billed by contractors against %s in the BOQ" % (

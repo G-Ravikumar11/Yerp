@@ -23,12 +23,12 @@ def test_a_coordinator_somebody_reports_to_signs_on_the_way_up(tenant):
 def over_after_sending(tenant):
     jid, boq = make_boq(tenant)
     lines = {l["group_code"]: l for l in saved(tenant, boq)["lines"] if l["kind"] == "item"}
-    order, _, _ = contractor_order(tenant, lines, [(lines["EXC"], 100, 150)])
+    order, _, _ = contractor_order(tenant, lines, [(lines["EXC"], 500, 150)])                 # 75,000
     budget_all(tenant, jid, skip={lines["EXC"]["key"]})       # the rest of the project; EXC's budget is the test's
     labour = lambda rate: put_line(tenant, jid, lines["EXC"]["key"], [{"kind": "LABOUR", "description": "Gang", "uom": "cum", "coefficient": 1, "rate": rate}])
-    assert labour(200).status_code == 200
+    assert labour(200).status_code == 200                       # 500 x 200 = 1,00,000
     assert tenant.post("/api/wo/orders/%d/submit" % order["id"], json={}).status_code == 200
-    assert labour(100).status_code == 200                       # lowered after it was sent
+    assert labour(100).status_code == 200                       # lowered after it was sent: 50,000
     return jid, order
 
 
@@ -43,23 +43,19 @@ def test_a_budget_lowered_after_sending_stops_staff_approving_it(tenant):
         client = db.get(models.DBClient, row.client_id)
         with pytest.raises(HTTPException) as refused:
             wo_apply(db, client, row, "APPROVE", approver["id"], "Head of projects")
-        assert refused.value.status_code == 409 and "budget has changed" in refused.value.detail
+        assert refused.value.status_code == 409 and "Past the budget" in refused.value.detail
         db.rollback()
 
 
-def test_the_master_approves_it_only_with_a_reason(tenant):
+def test_the_master_cannot_approve_past_the_budget_either(tenant):
     _, order = over_after_sending(tenant)
-    res = tenant.post("/api/wo/orders/%d/approve" % order["id"], json={})
-    assert res.status_code == 409 and "budget has changed" in res.json()["detail"]
     res = tenant.post("/api/wo/orders/%d/approve" % order["id"], json={"comments": "Rates went up this season"})
-    assert res.status_code == 200, res.text
-    got = tenant.get("/api/wo/orders/%d" % order["id"]).json()
-    assert "Rates went up this season" in (got.get("order") or got)["over_budget_reason"]
+    assert res.status_code == 409 and "Past the budget" in res.json()["detail"]
 
 
 def test_the_budget_page_shows_what_was_given_on_work_orders(tenant):
     jid, order = over_after_sending(tenant)
     budget = tenant.get("/api/jobs/%d/budget" % jid).json()
     row = next(r for r in budget["rows"] if r.get("given_out"))
-    # 100 cum at 150 given, against 500 cum x 100 budgeted for contractors on the line: within it.
-    assert row["given_out"] == 15000 and row["given_over"] is False
+    # 500 cum at 150 given, against 500 cum x 100 budgeted for contractors on the line: past it, and shown so.
+    assert row["given_out"] == 75000 and row["given_over"] is True

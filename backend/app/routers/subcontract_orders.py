@@ -841,9 +841,10 @@ def wo_get_order(order_id: int, request: Request, db: Session = Depends(get_db))
 
 @router.get("/api/wo/orders/{order_id}/budget-check")
 def wo_budget_check(order_id: int, request: Request, db: Session = Depends(get_read_db)):
-    """What the HO QS budget says of this order before it is sent: the project's lines still to budget (which stop it), and
-    the lines it takes past the BOQ quantity or the contractor budget left (which need the Master). The same figures the
-    server checks at sending and approval. The BOQ's own values only for those who see budgets."""
+    """What the HO QS budget says of this order before it is sent: the project's lines still to budget and the lines it takes
+    past the contractor budget left, in money (both stop it), and those past the BOQ quantity left, unit for unit (the Master
+    overrides at approval). Every line with its budget, what other orders have, this order and what is left. The same
+    figures the server checks at sending and approval. The BOQ's own values only for those who see budgets."""
     from app.core.auth import session_can
     from app.services.budget_control import order_check
     client = require_erp_read(request, db)
@@ -851,7 +852,7 @@ def wo_budget_check(order_id: int, request: Request, db: Session = Depends(get_r
     if not (session_can(request, db, "budget.view") or session_can(request, db, "budget.edit")):
         for m in c["missing"]:
             m["value"] = None
-    c["can_send"] = not c["missing"]
+    c["can_send"] = not c["missing"] and not c["over_value"]
     return c
 
 
@@ -1996,6 +1997,8 @@ def wo_add_boq_lines(order_id: int, body: dict, request: Request, db: Session = 
     leave_out = {str(h) for h in body.get("leave_out") or []}   # headings the person said not to bring
 
     def check(l, qty):
+        if (given.get(l.key) or {}).get("other_unit"):
+            return                                  # given before in another unit: only its money is weighed, on the budget
         total = (given.get(l.key) or {"qty": 0.0})["qty"] + qty
         if total > (l.quantity or 0) + 0.0001:
             warn.append("%s: %s would be given in all against %s in the BOQ" % (l.description[:30], qty3(total), qty3(l.quantity)))

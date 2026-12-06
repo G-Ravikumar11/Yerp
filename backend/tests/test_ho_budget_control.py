@@ -109,7 +109,7 @@ def test_more_than_the_boq_quantity_left_is_shown_and_needs_the_master_at_approv
     assert res.status_code == 200, res.text
 
 
-def test_more_than_the_contractor_budget_left_needs_a_reason_and_the_master(tenant):
+def test_more_than_the_contractor_budget_left_is_not_sent_even_with_a_reason(tenant):
     jid, lines = project(tenant)
     budget_all(tenant, jid, skip={lines["EXC"]["key"]})
     labour(tenant, jid, lines["EXC"]["key"], 160)                    # 500 x 160 = 80,000 for contractors on EXC
@@ -120,8 +120,8 @@ def test_more_than_the_contractor_budget_left_needs_a_reason_and_the_master(tena
     check = tenant.get("/api/wo/orders/%d/budget-check" % second["id"]).json()
     assert check["over_value"][0]["available_value"] == 32000 and check["over_value"][0]["short_value"] == 8000
     refused = submit(tenant, second)
-    assert refused.status_code == 409 and "budget left" in refused.json()["detail"]
-    assert submit(tenant, second, "Extra depth on grid C").status_code == 200
+    assert refused.status_code == 409 and "Past the budget" in refused.json()["detail"] and "8,000.00 over" in refused.json()["detail"]
+    assert submit(tenant, second, "Extra depth on grid C").status_code == 409     # the budget is locked: raise it, or give less
 
 
 # ---- 6, 7: allocations and orders given back are counted at once ---------------------------------

@@ -1196,6 +1196,8 @@ class ScheduleContext:
             shares = {}
             for key, g in boq_given_to_contractors(db, client_id, keys).items():
                 for it in g["items"]:
+                    if it in g.get("other_items", ()):
+                        continue                    # measured in another unit than the BOQ's: not progress on its quantity
                     shares.setdefault(it, []).append((key, g["share"].get(it, 1.0)))
             if shares:
                 for m in db.query(models.DBSubMeasurement).filter(models.DBSubMeasurement.item_id.in_(list(shares))).all():

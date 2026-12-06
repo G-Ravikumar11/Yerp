@@ -19,12 +19,18 @@ tab follows). For each applicable line:
                         amended counts once, through its revision
     available           BOQ quantity - committed quantity, and contractor budget - committed value
 
+The lock is money: what all the work orders on a BOQ line come to may not pass its contractor budget, in any unit. A
+contractor can be given the work in another unit than the BOQ's (the BOQ in km, the order in metres, a lump sum); such a
+line counts in money only, and the line's quantity is then not known (`qty_known` false), so no quantity check is made on
+it. A line for a whole heading shares its money among the heading's lines by their budgets, so one heading given at one
+rate is never refused on one cheap line while the heading as a whole is within budget.
+
 Nothing here is stored: it is worked out from the BOQ, the budget and the orders each time, so a budget item removed, an
 order cancelled or a revision approved is followed on the next read. The work-order checks (subcontract_orders.wo_apply)
 read the same rows, so the screens and the server never disagree.
 """
 from app import models
-from app.core.currency import money
+from app.core.currency import inr, money
 
 NOT_LIVE_JOBS = ("complete", "cancelled")           # as the Setup Check reads a live project
 NOT_COMMITTED = ("DRAFT", "CANCELLED", "AMENDED", "REJECTED")
@@ -47,14 +53,32 @@ def line_status(unit):
     return BUDGETED if (unit["LABOUR"] + unit["OTHER"]) > 0 else PARTIAL
 
 
-def committed_by_line(db, client_id, job_id, exclude_order_id=None):
-    """{BOQ key: {"qty", "value"}} given to sub contractors on the project's committed orders, the order being checked
-    left out (it is weighed against what the others have left)."""
+def value_shares(item, per_unit):
+    """[(BOQ key, share of the line's money)]: all of one BOQ line, or a heading's lines shared out by what each is budgeted
+    to cost (quantity x budget per unit); by quantity when any of them has no budget."""
     from app.services.boq import boq_shares_of
+    shares = boq_shares_of(item)
+    if len(shares) < 2:
+        return shares
+    weights = [share * (per_unit or {}).get(key, 0.0) for key, share in shares]
+    whole = sum(weights)
+    if whole <= 0 or any(w <= 0 for w in weights):
+        return shares
+    return [(key, w / whole) for (key, _), w in zip(shares, weights)]
+
+
+def committed_by_line(db, client_id, job_id, exclude_order_id=None, per_unit=None, units=None):
+    """{BOQ key: {"qty", "value", "mixed"}} given to sub contractors on the project's committed orders, the order being
+    checked left out (it is weighed against what the others have left) - and the order it revises, which it stands for.
+    `mixed`: some of it was given in another unit than the BOQ's, so its quantity is not known."""
+    from app.services.boq import boq_shares_of, same_unit
     O, I = models.DBSubcontractOrder, models.DBSubcontractItem
     orders = {o.id: o for o in db.query(O).filter(O.client_id == client_id, O.job_id == job_id, O.status.notin_(NOT_COMMITTED)).all()}
     if exclude_order_id:
+        checked = db.query(O.supersedes_id).filter(O.id == exclude_order_id).scalar()
         orders.pop(exclude_order_id, None)
+        if checked:
+            orders.pop(checked, None)
     # An order being amended stays live until its revision is approved; the revision stands for it meanwhile.
     amended = {o.supersedes_id for o in orders.values() if o.supersedes_id}
     billed = {}
@@ -72,11 +96,19 @@ def committed_by_line(db, client_id, job_id, exclude_order_id=None):
             value = money(qty * (it.unit_rate or 0))
         else:
             qty, value = it.quantity or 0, it.total_amount or money((it.quantity or 0) * (it.unit_rate or 0))
-        for key, share in boq_shares_of(it):
-            g = out.setdefault(key, {"qty": 0.0, "value": 0.0})
-            g["qty"] += qty * share
-            g["value"] += value * share
+        _add(out, it, qty, value, per_unit, units, same_unit, boq_shares_of)
     return out
+
+
+def _add(out, it, qty, value, per_unit, units, same_unit, boq_shares_of):
+    for key, share in boq_shares_of(it):
+        g = out.setdefault(key, {"qty": 0.0, "value": 0.0, "mixed": False})
+        if units is None or same_unit(it.uom, units.get(key)):
+            g["qty"] += qty * share
+        else:
+            g["mixed"] = True
+    for key, share in value_shares(it, per_unit):
+        out.setdefault(key, {"qty": 0.0, "value": 0.0, "mixed": False})["value"] += value * share
 
 
 def budget_lines(db, client_id, job_id, exclude_order_id=None):
@@ -85,7 +117,9 @@ def budget_lines(db, client_id, job_id, exclude_order_id=None):
     from app.services.budgeting import unit_costs
     lines = [l for l in boq_lines_of_job(db, client_id, job_id) if (l.quantity or 0) > 0]
     costs = unit_costs(db, client_id, job_id)
-    committed = committed_by_line(db, client_id, job_id, exclude_order_id)
+    per_unit_of = {k: (c["LABOUR"] + c["OTHER"]) for k, c in costs.items() if c}
+    units = {l.key: l.uom for l in lines}
+    committed = committed_by_line(db, client_id, job_id, exclude_order_id, per_unit_of, units)
     rows = []
     for l in lines:
         unit = costs.get(l.key)
@@ -94,7 +128,7 @@ def budget_lines(db, client_id, job_id, exclude_order_id=None):
         value = money(l.amount if l.amount else (l.quantity or 0) * (l.rate or 0))
         per_unit = money((unit["LABOUR"] + unit["OTHER"]) if unit else 0.0)
         done = status == BUDGETED
-        c = committed.get(l.key, {"qty": 0.0, "value": 0.0})
+        c = committed.get(l.key, {"qty": 0.0, "value": 0.0, "mixed": False})
         contractor_budget = money(per_unit * (l.quantity or 0))
         rows.append({
             "key": l.key, "item_no": l.item_no or "", "item_code": l.item_code or "", "description": (l.description or "").strip(), "unit": l.uom or "",
@@ -104,6 +138,7 @@ def budget_lines(db, client_id, job_id, exclude_order_id=None):
             "budget_per_unit": per_unit, "contractor_budget": contractor_budget,
             "committed_qty": _q(c["qty"]), "committed_value": money(c["value"]),
             "available_qty": _q(qty - c["qty"]), "available_value": money(contractor_budget - c["value"]),
+            "qty_known": not c["mixed"],
         })
     return rows
 
@@ -142,18 +177,16 @@ def live_projects(db, client_id):
 
 # ---- the work order checks -------------------------------------------------------------------------
 
-def order_needs(db, order):
-    """{BOQ key: {"qty", "value", "label"}} this order gives, a line for a heading shared out over its lines."""
-    from app.services.boq import boq_shares_of
+def order_needs(db, order, per_unit=None, units=None):
+    """{BOQ key: {"qty", "value", "mixed"}} this order gives, a line for a heading shared out over its lines (its money by
+    their budgets). `mixed`: given in another unit than the BOQ's, so only its money is weighed."""
+    from app.services.boq import boq_shares_of, same_unit
     out = {}
     for it in db.query(models.DBSubcontractItem).filter(models.DBSubcontractItem.order_id == order.id, models.DBSubcontractItem.is_header.isnot(True)).all():
         if not (it.item_description or "").strip():
             continue
         value = it.total_amount or money((it.quantity or 0) * (it.unit_rate or 0))
-        for key, share in boq_shares_of(it):
-            g = out.setdefault(key, {"qty": 0.0, "value": 0.0})
-            g["qty"] += (it.quantity or 0) * share
-            g["value"] += value * share
+        _add(out, it, it.quantity or 0, value, per_unit, units, same_unit, boq_shares_of)
     return out
 
 
@@ -171,7 +204,7 @@ def order_check(db, order):
         return {"applies": False, "project": None, "missing": [], "over_quantity": [], "over_value": [], "lines": []}
     rows = budget_lines(db, order.client_id, job.id, exclude_order_id=order.id)
     by_key = {r["key"]: r for r in rows}
-    need = order_needs(db, order)
+    need = order_needs(db, order, {r["key"]: r["budget_per_unit"] for r in rows}, {r["key"]: r["unit"] for r in rows})
     missing = [{"key": r["key"], "item": _label(r), "status": r["status"], "unit": r["unit"], "quantity": r["approved_qty"], "value": r["approved_value"]}
                for r in rows if r["status"] != BUDGETED]
     over_qty, over_value, lines = [], [], []
@@ -179,12 +212,16 @@ def order_check(db, order):
         r = by_key.get(key)
         if r is None:
             continue                                   # a rate-only or loose line: the existing checks decide
-        line = {"key": key, "item": _label(r), "unit": r["unit"], "this_order_qty": _q(n["qty"]), "this_order_value": money(n["value"]),
-                "available_qty": r["available_qty"], "available_value": r["available_value"], "budget_per_unit": r["budget_per_unit"]}
+        known = r["qty_known"] and not n["mixed"]
+        line = {"key": key, "item": _label(r), "unit": r["unit"], "this_order_qty": _q(n["qty"]) if known else None,
+                "this_order_value": money(n["value"]), "available_qty": r["available_qty"] if known else None,
+                "available_value": r["available_value"], "budget_per_unit": r["budget_per_unit"],
+                "budget_value": r["contractor_budget"], "given_value": r["committed_value"], "qty_known": known}
         lines.append(line)
-        if n["qty"] > r["available_qty"] + EPS:
+        if known and n["qty"] > r["available_qty"] + EPS:
             over_qty.append(dict(line, short_qty=_q(n["qty"] - r["available_qty"])))
-        if r["status"] == BUDGETED and n["value"] > r["available_value"] + 0.009:
+        # The lock: in money, so in any unit. Within half a rupee is within (a heading's money is shared out to the paisa).
+        if r["status"] == BUDGETED and n["value"] > r["available_value"] + 0.5:
             over_value.append(dict(line, short_value=money(n["value"] - r["available_value"])))
     return {"applies": True, "project": {"job_id": job.id, "code": job.number or "", "name": job.name or ""},
             "missing": missing, "over_quantity": over_qty, "over_value": over_value, "lines": lines}
@@ -198,19 +235,30 @@ def lock_project(db, job_id):
 
 
 def refuse_unless_within(db, order):
-    """409 unless the project's BOQ is wholly budgeted. A line past the BOQ quantity left, or past its contractor budget,
-    is not refused here: each keeps its existing rule (past the BOQ, the Master overrides at approval with a reason; past
-    the budget, a reason to send it and the Master signs) - order_check() shows both before the order is sent."""
+    """409 unless the project's BOQ is wholly budgeted, and unless every BOQ line stays within its contractor budget: what all
+    the work orders on it come to, this one included, may not pass it - in money, so whatever unit the contractor is given
+    it in. Nobody sends or approves past it, the Master included: the way past is to raise the budget on the Budgeting
+    tab. A line past the BOQ quantity (unit for unit) keeps its rule: the Master overrides it at approval with a reason."""
     from fastapi import HTTPException
     lock_project(db, order.job_id)
     c = order_check(db, order)
-    if not c["applies"] or not c["missing"]:
+    if not c["applies"]:
         return c
     p = c["project"]
     where = ("%s %s" % (p["code"], p["name"])).strip()
-    first = c["missing"][:3]
-    raise HTTPException(409, "%s: the HO QS budget is not complete - %d BOQ line%s still to budget, %s of value. No work order on the project is "
-                             "sent or approved until every line is budgeted on the Budgeting tab (first: %s)." % (
-                                 where, len(c["missing"]), "" if len(c["missing"]) == 1 else "s",
-                                 money(sum(m["value"] for m in c["missing"])),
-                                 "; ".join("%s - %s" % (m["item"], m["status"].lower()) for m in first)))
+    if c["missing"]:
+        first = c["missing"][:3]
+        raise HTTPException(409, "%s: the HO QS budget is not complete - %d BOQ line%s still to budget, %s of value. No work order on the project is "
+                                 "sent or approved until every line is budgeted on the Budgeting tab (first: %s)." % (
+                                     where, len(c["missing"]), "" if len(c["missing"]) == 1 else "s",
+                                     money(sum(m["value"] for m in c["missing"])),
+                                     "; ".join("%s - %s" % (m["item"], m["status"].lower()) for m in first)))
+    over = c["over_value"]
+    if over:
+        raise HTTPException(409, "Past the budget - %d line%s of this order would take the work orders past what is budgeted for "
+                                 "contractors: %s. Lower the rate or the quantity, or raise the budget on the Budgeting tab first." % (
+                                     len(over), "" if len(over) == 1 else "s", "; ".join(
+                                         "%s: budget %s, %s on other work orders, %s on this one - %s over" % (
+                                             x["item"], inr(x["budget_value"]), inr(x["given_value"]), inr(x["this_order_value"]),
+                                             inr(x["short_value"])) for x in over[:5])))
+    return c

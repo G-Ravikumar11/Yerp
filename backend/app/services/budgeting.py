@@ -143,23 +143,15 @@ def unit_costs(db, client_id, job_id):
     return out
 
 
-# Orders that commit money to a contractor: sent for approval, approved, running or finished.
-COMMITTED_ORDER_STATES = ("PROVISIONAL", "APPROVED", "EXECUTED", "CLOSED")
 
 
 def given_out_by_line(db, client_id, job_id):
-    """{BOQ key: amount} given to sub contractors on this project's committed work orders - a line made of several BOQ
-    lines shared out by their quantities."""
-    from app.services.boq import boq_shares_of
-    out = {}
-    for it in db.query(models.DBSubcontractItem).join(
-            models.DBSubcontractOrder, models.DBSubcontractOrder.id == models.DBSubcontractItem.order_id).filter(
-            models.DBSubcontractOrder.client_id == client_id, models.DBSubcontractOrder.job_id == job_id,
-            models.DBSubcontractOrder.status.in_(COMMITTED_ORDER_STATES), models.DBSubcontractItem.is_header.isnot(True)).all():
-        amount = money(it.total_amount or (it.quantity or 0) * (it.unit_rate or 0))
-        for key, share in boq_shares_of(it):
-            out[key] = out.get(key, 0.0) + amount * share
-    return out
+    """{BOQ key: amount} given to sub contractors on this project's committed work orders - the very sum the work-order lock
+    weighs (budget_control.committed_by_line), so this tab and the lock never disagree: a line for a whole heading shared out
+    by the heading's budgets, a closed order at what it billed, an order being amended once."""
+    from app.services.budget_control import committed_by_line
+    per_unit = {k: c["LABOUR"] + c["OTHER"] for k, c in unit_costs(db, client_id, job_id).items() if c}
+    return {k: g["value"] for k, g in committed_by_line(db, client_id, job_id, per_unit=per_unit).items()}
 
 
 def budget_view(db, client_id, job):

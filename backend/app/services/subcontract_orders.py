@@ -949,31 +949,6 @@ def wo_line_budgets(db, order):
     return out
 
 
-def wo_over_budget(db, order, lines=None):
-    """The lines priced above their budgeted rate, as approvers read them, and how much more the order costs for it - and,
-    on a live BOQ project, the BOQ lines this order takes past the contractor budget the other orders have left (services/
-    budget_control.py). Both go the same way: a reason to send it, and the Master signs it."""
-    from app.services.boq import boq_shares_of
-    rows, extra = [], 0.0
-    by_rate = set()
-    for it, budget in (lines if lines is not None else wo_line_budgets(db, order)):
-        if budget is not None and unit_rate(it.unit_rate or 0) > budget + 0.005:
-            more = money((unit_rate(it.unit_rate or 0) - budget) * (it.quantity or 0))
-            extra += more
-            by_rate |= {key for key, _ in boq_shares_of(it)}
-            rows.append("%s at %s against a budget of %s (%s more)" % (
-                (it.activity_no or (it.item_description or "")[:30]).strip(), inr(it.unit_rate or 0), inr(budget), inr(more)))
-    if on_boq_budget(db, order):
-        from app.services.budget_control import order_check
-        for x in order_check(db, order)["over_value"]:
-            if x["key"] in by_rate:
-                continue                               # already counted above, at its rate
-            extra += x["short_value"]
-            rows.append("%s: %s on this order against %s of budget left (%s more)" % (
-                x["item"], inr(x["this_order_value"]), inr(x["available_value"]), inr(x["short_value"])))
-    return rows, money(extra)
-
-
 def on_boq_budget(db, order):
     """Whether the order's project has a BOQ, so its budget is the BOQ's and not a cost centre's."""
     return bool(order.job_id) and boq_of_job(db, order.client_id, order.job_id) is not None
@@ -1236,8 +1211,8 @@ def wo_apply(db, client, order, action, actor_id, actor_name, comments="",
         if missing:
             raise HTTPException(
                 400, "This order still needs " + ", ".join(missing) + ".")
-        # Budget first: every line given out on a BOQ project is costed on the Budgeting tab before the order is sent, and
-        # a line priced above its budget is sent only with the reason, which its approvers read and the Master signs.
+        # Budget first: every line given out on a BOQ project is costed on the Budgeting tab before the order is sent; and
+        # no BOQ line is given past its contractor budget, in money, whatever unit the contractor is given it in.
         lines = wo_line_budgets(db, order)
         unbudgeted = [it for it, budget in lines if budget is None]
         if unbudgeted:
@@ -1250,14 +1225,7 @@ def wo_apply(db, client, order, action, actor_id, actor_name, comments="",
         # HO QS budget control: no work order goes out until the whole project BOQ is budgeted.
         from app.services.budget_control import refuse_unless_within
         refuse_unless_within(db, order)
-        over, extra = wo_over_budget(db, order, lines)
-        if over and not (comments or "").strip():
-            raise HTTPException(409, "%d line%s %s priced above the budget, %s more in all: %s. Say why to send it; the "
-                                     "Master then signs it as well." % (
-                                         len(over), "" if len(over) == 1 else "s", "is" if len(over) == 1 else "are",
-                                         inr(extra), "; ".join(over[:5])))
-        order.over_budget_reason = ("%s (%s more: %s)" % ((comments or "").strip()[:500], inr(extra), "; ".join(over[:20]))
-                                    if over else "")
+        order.over_budget_reason = ""
         too_big = unregistered_vendor_breach(db, order)
         if too_big:
             raise HTTPException(409, too_big)
@@ -1290,23 +1258,16 @@ def wo_apply(db, client, order, action, actor_id, actor_name, comments="",
                      "Approve it in Approvals first." % (
                          con.company_name, con.vendor_code or "no code",
                          "waiting for approval" if con.registration_status == "PENDING" else "sent back"))
-        # HO QS budget control again at approval: a budget line can have been removed, or another order sent, meanwhile.
+        # HO QS budget control again at approval: the budget can have been lowered or a line taken out of it, or another
+        # order approved, since this one was sent. Past the budget nobody approves it, the Master included.
         from app.services.budget_control import refuse_unless_within
         refuse_unless_within(db, order)
-        # Still within the budget: it can have been lowered, or a line taken out of it, since the order was sent.
-        lines_now = wo_line_budgets(db, order)
-        gone = [it for it, budget in lines_now if budget is None]
-        over_now, extra_now = wo_over_budget(db, order, lines_now)
-        if (gone or over_now) and not (order.over_budget_reason or "").strip():
-            what = ("%d line%s no longer budgeted" % (len(gone), "" if len(gone) == 1 else "s") if gone else
-                    "%s above the budget: %s" % (inr(extra_now), "; ".join(over_now[:5])))
-            if actor_id is not None:
-                raise HTTPException(409, "The budget has changed since this order was sent - %s. Send it back so it is "
-                                         "sent again with the reason, or ask the Master to approve it." % what)
-            if not (comments or "").strip():
-                raise HTTPException(409, "The budget has changed since this order was sent - %s. Say why to approve it "
-                                         "anyway." % what)
-            order.over_budget_reason = "Approved by the Master past the budget: %s (%s)" % ((comments or "").strip()[:500], what)
+        gone = [it for it, budget in wo_line_budgets(db, order) if budget is None]
+        if gone:
+            raise HTTPException(409, "The budget has changed since this order was sent - %d line%s no longer budgeted (first: %s). "
+                                     "Budget %s on the Budgeting tab first." % (
+                                         len(gone), "" if len(gone) == 1 else "s", (gone[0].item_description or "")[:40],
+                                         "it" if len(gone) == 1 else "them"))
         # Still complete: an allocation can have been changed since the order was sent.
         missing = wo_budget_missing(db, order) + bank_guarantee_missing(order)
         if missing:

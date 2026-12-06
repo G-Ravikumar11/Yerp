@@ -474,6 +474,33 @@ def boq_shares_of(item):
     return [(item.boq_key, 1.0)] if item.boq_key else []
 
 
+def _unit_key(value):
+    raw = re.sub(r"[^a-z0-9]", "", (value or "").lower())
+    if raw in ("rft", "runningfeet", "runningfoot"):
+        return "rft"                         # running feet are not running metres, whatever the alias table says
+    return (canonical_unit(value, default="") or raw).lower()
+
+
+def same_unit(order_uom, boq_uom):
+    """Whether an order line is in its BOQ line's unit, so its quantity can be added to the BOQ's. A contractor may be given
+    the work in any unit (the BOQ in km, the order in metres); then only its money is weighed against the budget, never
+    its quantity. A line with no unit is taken to be in the BOQ's."""
+    a, b = _unit_key(order_uom), _unit_key(boq_uom)
+    return not a or not b or a == b
+
+
+def boq_units(db, keys):
+    """{BOQ key: its unit} for these keys."""
+    keys = [k for k in set(keys or ()) if k]
+    if not keys:
+        return {}
+    out = {}
+    for key, uom in db.query(models.DBBoqLine.key, models.DBBoqLine.uom).filter(models.DBBoqLine.key.in_(keys)).order_by(models.DBBoqLine.id).all():
+        if (uom or "").strip():
+            out[key] = uom
+    return out
+
+
 def boq_items_naming(db, keys):
     """A filter for the order lines that may be against these BOQ lines: tied to one of them, or a heading total on
     one of the projects they belong to. The heading totals are then sorted out by their parts."""
@@ -500,7 +527,9 @@ def boq_given_to_contractors(db, client_id, keys=None):
         models.DBSubcontractOrder.status.notin_(BOQ_NOT_LIVE)).all()}
     out = {}
     billed = {}
-    for it, order in q.all():
+    rows = q.all()
+    units = boq_units(db, {k for it, _ in rows for k, _ in boq_shares_of(it)})
+    for it, order in rows:
         if order.id in amended:
             continue
         if order.status == "CLOSED":
@@ -516,8 +545,15 @@ def boq_given_to_contractors(db, client_id, keys=None):
         for key, share in boq_shares_of(it):
             if keys is not None and key not in keys:
                 continue
-            g = out.setdefault(key, {"qty": 0.0, "cost": 0.0, "items": [], "orders": [], "share": {}})
-            g["qty"] += qty * share
+            g = out.setdefault(key, {"qty": 0.0, "cost": 0.0, "items": [], "orders": [], "share": {}, "rates": {},
+                                     "other_unit": False, "other_items": set()})
+            # Given in another unit than the BOQ's (metres against km): its money counts, its quantity cannot be added.
+            if same_unit(it.uom, units.get(key)):
+                g["qty"] += qty * share
+            else:
+                g["other_unit"] = True
+                g["other_items"].add(it.id)
+            g["rates"][it.id] = unit_rate(it.unit_rate or 0)
             g["cost"] += cost * share
             g["items"].append(it.id)
             g["share"][it.id] = share
@@ -542,7 +578,7 @@ def boq_over_allotments(db, client_id, keys):
     for l in db.query(models.DBBoqLine).filter(models.DBBoqLine.key.in_(list(keys)),
                                                models.DBBoqLine.revision_id.in_(list(current) or [0])).all():
         g = given.get(l.key)
-        if g and g["qty"] > (l.quantity or 0) + 0.0001:
+        if g and not g.get("other_unit") and g["qty"] > (l.quantity or 0) + 0.0001:
             out.append("%s: %s given to contractors against %s in the BOQ" % (boq_line_label(l), qty3(g["qty"]), qty3(l.quantity)))
     return out
 
@@ -573,14 +609,18 @@ def boq_tracker_data(db, client, boq):
             continue
         if l.kind not in BOQ_PRICED:
             continue
-        g = given.get(l.key, {"qty": 0.0, "cost": 0.0, "items": [], "orders": [], "share": {}})
-        contractor_rate = unit_rate(g["cost"] / g["qty"]) if g["qty"] else 0.0
-        executed = qty3(sum(done.get(i, 0.0) * g["share"].get(i, 1.0) for i in g["items"]))
-        contractor_billed = qty3(sum(billed.get(i, 0.0) * g["share"].get(i, 1.0) for i in g["items"]))
+        g = given.get(l.key, {"qty": 0.0, "cost": 0.0, "items": [], "orders": [], "share": {}, "rates": {}, "other_unit": False, "other_items": set()})
+        mixed = g.get("other_unit", False)
+        # Lines given in another unit than the BOQ's count in money only: their quantities are never added to the BOQ's.
+        same = [i for i in g["items"] if i not in g.get("other_items", ())]
+        contractor_rate = unit_rate(g["cost"] / g["qty"]) if g["qty"] and not mixed else 0.0
+        executed = qty3(sum(done.get(i, 0.0) * g["share"].get(i, 1.0) for i in same))
+        contractor_billed = qty3(sum(billed.get(i, 0.0) * g["share"].get(i, 1.0) for i in same))
+        billed_value = sum(billed.get(i, 0.0) * g["share"].get(i, 1.0) * g["rates"].get(i, contractor_rate) for i in g["items"])
         code = (l.item_code or "").upper()
         c_done, c_billed = qty3(client_done.get(code, 0.0)), qty3(client_billed.get(code, 0.0))
         row_flags = []
-        if (l.quantity or 0) > 0 and not g["qty"]:
+        if (l.quantity or 0) > 0 and not g["qty"] and not mixed:
             row_flags.append("no_contractor")
         if g["qty"] > (l.quantity or 0) + 0.0001:
             row_flags.append("over_allotted")
@@ -593,14 +633,15 @@ def boq_tracker_data(db, client, boq):
         totals["value"] += l.amount or 0
         totals["given_cost"] += g["cost"]
         totals["client_billed"] += c_billed * (l.rate or 0)
-        totals["contractor_billed"] += contractor_billed * contractor_rate
+        totals["contractor_billed"] += billed_value
         rows.append({"kind": l.kind, "key": l.key, "group_code": l.group_code or "", "description": l.description, "uom": l.uom or "",
                      "item_code": l.item_code or "", "quantity": qty3(l.quantity), "rate": unit_rate(l.rate), "amount": money(l.amount),
                      "given": qty3(g["qty"]), "contractor_rate": contractor_rate, "contractor_cost": money(g["cost"]), "orders": g["orders"],
                      "left_to_give": qty3(max(0.0, (l.quantity or 0) - g["qty"])),
                      "left_to_execute": qty3(max(0.0, (l.quantity or 0) - max(executed, c_done))),
                      "executed": executed, "contractor_billed": contractor_billed, "client_executed": c_done, "client_billed": c_billed,
-                     "margin_percent": round(((l.rate or 0) - contractor_rate) / l.rate * 100, 1) if g["qty"] and l.rate else None,
+                     "margin_percent": round(((l.rate or 0) - contractor_rate) / l.rate * 100, 1) if contractor_rate and l.rate else None,
+                     "other_unit": mixed,
                      "percent_done": round(max(executed, c_done) / l.quantity * 100, 1) if l.quantity else 0.0,
                      "flags": row_flags})
     return {"boq": boq_head(db, boq, rev), "rows": rows, "flags": flags,

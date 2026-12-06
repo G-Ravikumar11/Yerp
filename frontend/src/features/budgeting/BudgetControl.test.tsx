@@ -79,13 +79,22 @@ describe('A work order against the HO QS budget', () => {
     expect(screen.getByText(/2.1 Brick masonry - not budgeted, ₹3,66,000.00/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Budget them/ })).toHaveAttribute('href', '/projects/budgeting?job=1')
   })
-  it('shows quantity and value past what is left with the rule each follows', () => {
-    const l = { key: 'exc', item: '1.1 Excavation', unit: 'cum', this_order_qty: 250, this_order_value: 40000, available_qty: 200, available_value: 32000, budget_per_unit: 160 }
-    wrap(<OrderBudgetPanel check={{ ...base, over_quantity: [{ ...l, short_qty: 50 }], over_value: [{ ...l, short_value: 8000 }] }} />)
+  it('shows the BOQ quantity past what is left as the Master to override, and money past the budget as a lock', () => {
+    const l = { key: 'exc', item: '1.1 Excavation', unit: 'cum', this_order_qty: 250, this_order_value: 40000, available_qty: 200, available_value: 32000, budget_per_unit: 160, budget_value: 80000, given_value: 48000, qty_known: true }
+    wrap(<OrderBudgetPanel check={{ ...base, can_send: false, over_quantity: [{ ...l, short_qty: 50 }], over_value: [{ ...l, short_value: 8000 }], lines: [l] }} />)
     expect(screen.getByText(/Master overrides this at approval/)).toBeInTheDocument()
     expect(screen.getByText(/250 cum on this order, 200 cum left \(50 cum short\)/)).toBeInTheDocument()
-    expect(screen.getByText(/send it with the reason/)).toBeInTheDocument()
-    expect(screen.getByText(/₹8,000.00 more/)).toBeInTheDocument()
+    expect(screen.getByText(/Past the budget - this order cannot be sent or approved/)).toBeInTheDocument()
+    expect(screen.getByText(/₹40,000.00 on this order, ₹32,000.00 left \(₹8,000.00 over\)/)).toBeInTheDocument()
+    const row = within(screen.getByRole('table', { name: 'This order against the budget' })).getByText('1.1 Excavation').closest('tr') as HTMLElement
+    expect(row.textContent).toMatch(/₹80,000.00.*₹48,000.00.*₹40,000.00.*₹8,000.00 over/)
+  })
+  it('weighs a line given in another unit in money only', () => {
+    const l = { key: 'exc', item: '1.1 Excavation', unit: 'cum', this_order_qty: null, this_order_value: 78000, available_qty: null, available_value: 80000, budget_per_unit: 160, budget_value: 80000, given_value: 0, qty_known: false }
+    wrap(<OrderBudgetPanel check={{ ...base, lines: [l] }} />)
+    expect(screen.getByText(/every line of this order is within its budget/)).toBeInTheDocument()
+    expect(screen.getByText('(another unit - money only)')).toBeInTheDocument()
+    expect(screen.getByRole('table', { name: 'This order against the budget' }).textContent).toMatch(/₹2,000.00$/)
   })
   it('says so when all is within the budget, and nothing where the budget does not apply', () => {
     const { unmount } = wrap(<OrderBudgetPanel check={base} />)
