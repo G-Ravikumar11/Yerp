@@ -176,12 +176,20 @@ describe('The budget is shown in rupees', () => {
       </QueryClientProvider>,
     )
     await user.click(await screen.findByRole('checkbox', { name: 'Take Basement 02' }))
-    const unit = screen.getByRole('combobox', { name: 'Unit of Basement 02' }) as HTMLInputElement
+    const unit = screen.getByRole('combobox', { name: 'Unit of Basement 02' }) as HTMLSelectElement
     expect(unit.value).toBe('Sqm')                                // the BOQ's to start with
     expect(screen.queryByText(/weighed in money/)).toBeNull()
-    await user.clear(unit)
-    await user.type(unit, 'Rmt')
+    // Every unit is offered, not only the one in the box; the BOQ's once, marked.
+    const offered = [...unit.options].map((o) => o.text)
+    expect(offered[0]).toBe('Sqm (BOQ)')
+    expect(offered).toEqual(expect.arrayContaining(['cum', 'rmt', 'rft', 'nos', 'kg', 'LS', 'Other unit...']))
+    expect(offered.filter((t) => t.toLowerCase().startsWith('sqm'))).toHaveLength(1)
+    await user.selectOptions(unit, 'rmt')
     expect(screen.getByText('BOQ in Sqm - weighed in money')).toBeTruthy()
+    // A unit not in the list is typed.
+    await user.selectOptions(unit, 'Other unit...')
+    const typed = screen.getByRole('textbox', { name: 'Unit of Basement 02' })
+    await user.type(typed, 'Rmt')
     const qty = screen.getByRole('textbox', { name: 'Quantity of Basement 02' })
     await user.clear(qty)
     await user.type(qty, '400')

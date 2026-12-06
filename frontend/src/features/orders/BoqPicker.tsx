@@ -13,6 +13,8 @@ interface Pick {
   rate: string
   /** The unit the contractor is given it in: the BOQ's to start with, any other can be chosen. */
   uom: string
+  /** "Other unit" chosen: the unit is typed. */
+  typing?: boolean
 }
 
 type Left = 'all' | 'open' | 'none' | 'part' | 'full'
@@ -21,6 +23,21 @@ type Left = 'all' | 'open' | 'none' | 'part' | 'full'
  * orders give against it in rupees, this one included; `money_left` what its budget still allows (budgeted lines only).
  * `given` and `left` are in the BOQ's unit - for a budgeted line, what that money is worth at the budget rate. */
 type Line = AvailableLine & { spent?: number; money_left?: number }
+
+/** Units a contractor is commonly given work in; the ones used on orders so far are added to them. */
+const COMMON_UNITS = ['cum', 'sqm', 'sft', 'rmt', 'rft', 'nos', 'kg', 'MT', 'ltr', 'LS', 'Each', 'Point', 'Set', 'Day', 'Month', 'Trip']
+const OTHER_UNIT = '__other'
+
+/** Every unit to choose from, the BOQ line's own first, each once whatever its case. */
+const unitChoices = (boqUnit: string | undefined, used: string[]) => {
+  const seen = new Set<string>()
+  return [boqUnit ?? '', ...used, ...COMMON_UNITS].filter((u) => {
+    const k = u.trim().toLowerCase()
+    if (!k || seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
 
 const sameUnit = (a?: string, b?: string) => !a?.trim() || !b?.trim() || a.trim().toLowerCase() === b.trim().toLowerCase()
 
@@ -546,11 +563,6 @@ export function BoqPicker({
               </div>
 
               <div className="max-h-[26rem] overflow-y-auto rounded-lg border border-border">
-                <datalist id="boq-picker-units">
-                  {units.map((u) => (
-                    <option key={u} value={u} />
-                  ))}
-                </datalist>
                 <table aria-label="Lines of the project BOQ" className="w-full text-[13px]">
                   <thead className="sticky top-0 z-10 bg-surface text-left text-[11px] uppercase tracking-wide text-muted-foreground">
                     <tr>
@@ -563,7 +575,7 @@ export function BoqPicker({
                       <th className="px-2 py-2 text-right">Given</th>
                       <th className="px-2 py-2 text-right">Left</th>
                       <th className="w-28 px-2 py-2 text-right">Quantity</th>
-                      <th className="w-24 px-2 py-2">Unit</th>
+                      <th className="min-w-[7.5rem] px-2 py-2">Unit</th>
                       <th className="w-32 px-2 py-2 text-right">Contractor rate</th>
                     </tr>
                   </thead>
@@ -657,14 +669,39 @@ export function BoqPicker({
                           <td className="px-2 py-1">
                             {p && (
                               <>
-                                <input
-                                  aria-label={`Unit of ${l.description}`}
-                                  list="boq-picker-units"
-                                  placeholder="Unit"
-                                  className="h-8 w-full rounded-md border border-input bg-background px-2"
-                                  value={p.uom}
-                                  onChange={(e) => set(k, 'uom', e.target.value)}
-                                />
+                                {(() => {
+                                  const choices = unitChoices(l.uom, units)
+                                  const typed = p.typing || (!!p.uom.trim() && !choices.some((u) => u.toLowerCase() === p.uom.trim().toLowerCase()))
+                                  return typed ? (
+                                    <input
+                                      aria-label={`Unit of ${l.description}`}
+                                      placeholder="Type the unit"
+                                      // eslint-disable-next-line jsx-a11y/no-autofocus
+                                      autoFocus={p.typing && !p.uom}
+                                      className="h-8 w-full min-w-[7rem] rounded-md border border-input bg-background px-2"
+                                      value={p.uom}
+                                      onChange={(e) => set(k, 'uom', e.target.value)}
+                                    />
+                                  ) : (
+                                    <select
+                                      aria-label={`Unit of ${l.description}`}
+                                      className="h-8 w-full min-w-[7rem] rounded-md border border-input bg-background px-1.5"
+                                      value={choices.find((u) => u.toLowerCase() === p.uom.trim().toLowerCase()) ?? ''}
+                                      onChange={(e) =>
+                                        setPicks((s) => ({ ...s, [k]: { ...s[k], ...(e.target.value === OTHER_UNIT ? { uom: '', typing: true } : { uom: e.target.value, typing: false }) } }))
+                                      }
+                                    >
+                                      {!p.uom.trim() && <option value="">Choose</option>}
+                                      {choices.map((u) => (
+                                        <option key={u} value={u}>
+                                          {u}
+                                          {u === l.uom ? ' (BOQ)' : ''}
+                                        </option>
+                                      ))}
+                                      <option value={OTHER_UNIT}>Other unit...</option>
+                                    </select>
+                                  )
+                                })()}
                                 {!sameUnit(p.uom, l.uom) && <span className="block text-[10px] text-warning">BOQ in {l.uom} - weighed in money</span>}
                               </>
                             )}
