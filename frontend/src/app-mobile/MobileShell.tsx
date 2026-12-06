@@ -5,6 +5,8 @@ import { Button, Skeleton } from '@/components/ui'
 import { CompanyNotice } from '@/components/company/CompanyNotice'
 import { PageErrorBoundary } from '@/components/layout/PageErrorBoundary'
 import { SyncIndicator } from '@/components/layout/SyncIndicator'
+import { ErrorPage } from '@/components/errors/ErrorPage'
+import { useErrorPage } from '@/stores/errorPage'
 import { useInbox } from '@/api/approvals'
 import { attachNavigator } from '@/lib/deepLink'
 import { useNativeTabBar } from '@/lib/glassTabBar'
@@ -67,6 +69,14 @@ export default function MobileShell() {
     window.scrollTo({ top: 0 })
     setAdding(false)
   }, [pathname])
+  // A press the server turned away, or that never reached it (too far from the site, a server fault, no signal), is answered with
+  // the error page over the screen, as on the website; without it here the screen stayed as it was and said nothing. It belongs to
+  // the screen it happened on: going somewhere else closes it.
+  const shownError = useErrorPage((s) => s.shown)
+  const clearError = useErrorPage((s) => s.clear)
+  useEffect(() => {
+    clearError()
+  }, [pathname, clearError])
 
   return (
     // --tabbar is the height of the bottom bar: shorter when the phone is turned on its side, so the screen keeps its room.
@@ -75,6 +85,7 @@ export default function MobileShell() {
       className="relative isolate min-h-dvh [--tabbar:78px] [@media(max-height:480px)]:[--tabbar:70px]"
       style={bar.height ? ({ '--tabbar': `${bar.height}px` } as CSSProperties) : undefined}
     >
+      {shownError && <ErrorPage overlay kind={shownError.kind} code={shownError.code} errorRef={shownError.ref} message={shownError.message} onBack={clearError} />}
       {!isTab && (
         <header className="sticky top-0 z-30 flex h-12 items-center gap-1 border-b border-border bg-[var(--app-glass)] backdrop-blur-xl pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]">
           <button type="button" onClick={() => (window.history.length > 1 ? go(-1) : go('/'))} className="flex h-10 items-center gap-0.5 rounded-xl pl-1 pr-3 text-[15px] font-medium text-primary active:opacity-60">
