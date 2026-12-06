@@ -12,6 +12,7 @@ import { isMine, useOffline } from '@/stores/offline'
 import { type Theme, useUI } from '@/stores/ui'
 import { ConfirmDialog } from '@/components/ui'
 import { AboutApp } from './AboutApp'
+import { PhoneRow } from './PhoneRow'
 import { Label, LargeTitle, Sheet } from './ui'
 
 const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
@@ -82,6 +83,8 @@ export default function MorePage() {
           <span className="max-w-[40%] shrink-0 truncate rounded-full bg-primary-soft px-3 py-1.5 text-xs font-bold text-primary">{user?.type === 'owner' && user.teamRole === 'owner' ? 'Master' : user?.roleLabel}</span>
         ) : null}
       </Sheet>
+
+      {user?.type === 'employee' && <PhoneRow />}
 
       <label className="mt-3.5 flex h-[52px] items-center gap-2.5 rounded-full border border-border bg-card px-4 text-muted-foreground shadow-[var(--app-card-shadow)] focus-within:border-foreground">
         <Search className="size-[18px] shrink-0" />
