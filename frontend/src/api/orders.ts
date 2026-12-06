@@ -272,6 +272,9 @@ export interface Contractor {
   pan: string
   gst_number: string
   nature_of_work: string
+  registered_project?: string
+  /** The projects they are on: the one their registration form names, and every one they have a work order on. */
+  job_ids?: number[]
   /** The TDS the law sets for paying them: 1% a person or HUF, 2% anybody else, 20% with no PAN. */
   tds_rate?: number | null
   tds_basis?: string

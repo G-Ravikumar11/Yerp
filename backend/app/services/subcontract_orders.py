@@ -571,6 +571,33 @@ def contractor_dict(c):
             "created_at": c.created_at or "", "is_active": c.is_active is not False}
 
 
+def _plain(text):
+    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
+
+
+def contractor_projects(db, client_id, contractors):
+    """{contractor id: [project ids]}: the projects a contractor is on - the one their registration form names (the form's
+    project is typed, so it is matched to a project's number or name, "ICONICA" to YIP-ICONICA-001) and every project
+    they already have a work order on that was not cancelled or rejected. A new order lists a project's contractors."""
+    out = {c.id: set() for c in contractors}
+    if not out:
+        return {}
+    O = models.DBSubcontractOrder
+    for cid, jid in db.query(O.contractor_id, O.job_id).filter(
+            O.client_id == client_id, O.contractor_id.in_(list(out)), O.job_id.isnot(None),
+            O.status.notin_(("CANCELLED", "REJECTED"))).distinct().all():
+        out[cid].add(jid)
+    jobs = [(j.id, _plain(j.number), _plain(j.name)) for j in db.query(models.DBJob).filter(models.DBJob.client_id == client_id).all()]
+    for c in contractors:
+        said = _plain(c.registered_project)
+        if len(said) < 4:
+            continue
+        for jid, number, name in jobs:
+            if said in (number, name) or (len(number) >= 4 and number in said) or said in number or said in name                     or (len(name) >= 6 and name in said):
+                out[c.id].add(jid)
+    return {k: sorted(v) for k, v in out.items()}
+
+
 def next_vendor_code(db, client_id):
     """The next number in the series the vendor codes already run in - IV0001,
     IV0002 as the registration forms are numbered - or the prefix set in

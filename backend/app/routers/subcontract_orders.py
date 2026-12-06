@@ -394,9 +394,12 @@ def wo_list_contractors(request: Request, q: str = "", status: str = "", db: Ses
     with_whom = {c.id: approval_steps.waits_with(db, "contractor", c) for c in waiting}
     master = me is None and not is_colleague(request)
 
+    from app.services.subcontract_orders import contractor_projects
+    on = contractor_projects(db, client.id, rows)
+
     def row(c):
         name, approver = with_whom.get(c.id, ("", None))
-        return dict(contractor_dict(c), waiting_on=name,
+        return dict(contractor_dict(c), waiting_on=name, job_ids=on.get(c.id, []),
                     my_turn=c.id in with_whom and (master or (me is not None and approver == me.id)))
     return {"contractors": [row(c) for c in rows],
             "summary": {"registered": len([c for c in every if (c.registration_status or "APPROVED") == "APPROVED"]),
