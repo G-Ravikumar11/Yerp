@@ -134,3 +134,25 @@ def test_the_boq_tracker_adds_no_quantity_given_in_another_unit_and_flags_nothin
     pulled = tenant.post("/api/wo/orders/%d/boq-lines" % draft(tenant, job_id=jid)["id"],
                          json={"lines": [{"key": lines["EXC"]["key"], "quantity": 100, "rate": 1}]}).json()
     assert pulled["warnings"] == []
+
+
+def test_the_boq_picker_shows_the_budget_given_and_left_in_rupees_in_any_unit(tenant):
+    jid, lines = setup(tenant)
+    labour(tenant, jid, lines["EXC"]["key"], 160)
+    first = order(tenant, lines["EXC"], 2000, 30, uom="sqm")   # 60,000 in another unit, still a draft
+    boq_id = tenant.get("/api/boqs").json()["boqs"][0]["id"]
+
+    def exc(order_id=None):
+        url = "/api/boqs/%d/available" % boq_id + ("?order_id=%d" % order_id if order_id else "")
+        return next(l for l in tenant.get(url).json()["lines"] if l.get("key") == lines["EXC"]["key"])
+
+    # Built from another order, the draft counts: its money, though not its quantity (sqm against cum).
+    row = exc()
+    assert (row["budget_value"], row["given_value"], row["qty_known"], row["given"]) == (80000, 60000, False, 0)
+    # Built from the draft itself, its own lines are on the screen, so the server leaves them out.
+    row = exc(first["id"])
+    assert (row["given_value"], row["qty_known"]) == (0, True)
+    # A line in the BOQ's unit counts its quantity too.
+    order(tenant, lines["EXC"], 50, 160)
+    row = exc(first["id"])
+    assert (row["given_value"], row["given"], row["left"]) == (8000, 50, 450)

@@ -37,7 +37,6 @@ from app.services.boq import (
     boq_fill_plan,
     boq_quantities_lost,
     boq_client_orders,
-    boq_given_to_contractors,
     boq_link_orders,
     boq_head,
     boq_heads,
@@ -391,12 +390,18 @@ def boq_make_client_order(boq_id: int, body: dict, request: Request, db: Session
 
 
 @router.get("/api/boqs/{boq_id}/available")
-def boq_available(boq_id: int, request: Request, db: Session = Depends(get_db)):
-    """The BOQ's priced lines with how much of each is still to be given to a contractor - for adding lines to an order."""
+def boq_available(boq_id: int, request: Request, order_id: Optional[int] = None, db: Session = Depends(get_db)):
+    """The BOQ's priced lines with how much of each is still to be given to a contractor - for adding lines to an order.
+
+    The budget is money: per line, what the budget allows the contractors in all (`budget_value`) and what the other work
+    orders give against it (`given_value`), drafts included, in any unit. The order being built (`order_id`) is left out,
+    and the order it revises: its lines are on the screen, which adds them in as they change. `given` and `left` are in the BOQ's unit; `qty_known` is false once some of the line went out in another
+    unit, and then only its money tells what is left."""
+    from app.services.budget_control import committed_by_line
+    from app.services.budgeting import unit_costs
     client = require_erp_read(request, db)
     boq = boq_or_404(db, client.id, boq_id)
     rev = boq_revision_of(db, boq)
-    given = boq_given_to_contractors(db, client.id)
     lines = db.query(models.DBBoqLine).filter(models.DBBoqLine.revision_id == rev.id).order_by(
         models.DBBoqLine.display_order, models.DBBoqLine.id).all()
     # Every heading over a line, main and sub, with the text written under it; and a contractor rate to start from.
@@ -406,6 +411,10 @@ def boq_available(boq_id: int, request: Request, db: Session = Depends(get_db)):
     # The client's rate is the selling price: beside a contractor rate it is the margin, so only those who see the budget
     # get it. Everybody building an order sees what the budget allows a contractor, or that a line is not budgeted.
     sees_rates = session_can(request, db, "budget.view") or session_can(request, db, "budget.edit")
+    costs = unit_costs(db, client.id, boq.job_id) if boq.job_id else {}
+    per_unit = {k: (c["LABOUR"] + c["OTHER"]) for k, c in costs.items() if c}
+    units = {l.key: l.uom for l in lines if l.kind in BOQ_PRICED}
+    given = committed_by_line(db, client.id, boq.job_id, exclude_order_id=order_id, per_unit=per_unit, units=units, drafts=True) if boq.job_id else {}
     rows = []
     for l in lines:
         if l.kind == "section" and l.key not in heads:
@@ -415,12 +424,15 @@ def boq_available(boq_id: int, request: Request, db: Session = Depends(get_db)):
             rows.append({"kind": "section", "key": l.key, "item_no": h["item_no"], "group_code": h["group_code"],
                          "description": l.description, "level": h["level"], "path": h["path"], "notes": "\n".join(h["notes"])})
         elif l.kind in BOQ_PRICED:
-            g = given.get(l.key, {"qty": 0.0})
+            g = given.get(l.key, {"qty": 0.0, "value": 0.0, "mixed": False})
             rate, source = suggest.get(l.key, (0.0, ""))
+            budgeted = source == "budget"
             rows.append({"kind": l.kind, "key": l.key, "item_no": l.item_no or "", "group_code": l.group_code or "",
                          "description": l.description, "uom": l.uom or "", "material": grades.get(l.key, ""), "remarks": l.remarks or "",
                          "item_code": l.item_code or "", "quantity": qty3(l.quantity), "rate": unit_rate(l.rate) if sees_rates else None,
-                         "budget_rate": rate if source == "budget" else 0.0, "budgeted": source == "budget",
+                         "budget_rate": rate if budgeted else 0.0, "budgeted": budgeted,
+                         "budget_value": money(per_unit.get(l.key, 0.0) * (l.quantity or 0)) if budgeted else 0.0,
+                         "given_value": money(g["value"]), "qty_known": not g["mixed"],
                          "given": qty3(g["qty"]), "left": qty3(max(0.0, (l.quantity or 0) - g["qty"])),
                          "path": path.get(l.key, []), "suggested_rate": rate, "rate_from": source})
     return {"boq": boq_head(db, boq, rev), "lines": rows, "rates_hidden": not sees_rates}

@@ -1997,8 +1997,8 @@ def wo_add_boq_lines(order_id: int, body: dict, request: Request, db: Session = 
     leave_out = {str(h) for h in body.get("leave_out") or []}   # headings the person said not to bring
 
     def check(l, qty):
-        if (given.get(l.key) or {}).get("other_unit"):
-            return                                  # given before in another unit: only its money is weighed, on the budget
+        if (given.get(l.key) or {}).get("other_unit") or suggest.get(l.key, (0, ""))[1] == "budget":
+            return                                  # a budgeted line is weighed in money, on the budget; one given in another unit too
         total = (given.get(l.key) or {"qty": 0.0})["qty"] + qty
         if total > (l.quantity or 0) + 0.0001:
             warn.append("%s: %s would be given in all against %s in the BOQ" % (l.description[:30], qty3(total), qty3(l.quantity)))

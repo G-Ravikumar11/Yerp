@@ -19,10 +19,11 @@ const lines: AvailableLine[] = [
   item('m', 'Podium beams', ['rcc', 'b02'], 'M40', 10, 'Cum'),
 ]
 
+const served = { lines }
 const post = vi.fn(async (_url: string, _body: unknown) => ({ lines: [], headings: [], rows: [], warnings: [] }))
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
-  get: vi.fn(async (url: string) => (url === '/api/boqs' ? { boqs: [{ id: 2, job_id: 8, number: 'BOQ-0001', revision: 'R0' }] } : { boq: {}, lines })),
+  get: vi.fn(async (url: string) => (url === '/api/boqs' ? { boqs: [{ id: 2, job_id: 8, number: 'BOQ-0001', revision: 'R0' }] } : { boq: {}, lines: served.lines })),
   post: (url: string, body: unknown) => post(url, body),
 }))
 
@@ -130,5 +131,39 @@ describe('A heading shows what the lines under it add up to', () => {
       row({ quantity: 3, unit_rate: 600, activity_no: '3', boq_key: 'c' }),
     ]
     expect(headingTotals(rows)).toEqual([1005, null, null, null])
+  })
+})
+
+describe('The budget is shown in rupees', () => {
+  // Basement 02: 1,048.718 Sqm in the BOQ, budgeted at 280 a Sqm, so 2,93,641.04 for contractors in all.
+  const b02: AvailableLine = {
+    kind: 'item', key: 'b02', group_code: '', description: 'Basement 02', path: [], material: '', uom: 'Sqm', quantity: 1048.718, rate: 690,
+    budget_rate: 280, budgeted: true, budget_value: 293641.04, given_value: 0, qty_known: true, given: 0, left: 1048.718, suggested_rate: 280, rate_from: 'budget',
+  }
+  it("counts this order's own lines in any unit, shows what is left, and stops a line past it", async () => {
+    served.lines = [b02]
+    const user = userEvent.setup()
+    // Already on this order: Basement 02 in running metres, 100 at 616.22 = 61,622.
+    const current = [{ is_header: false, boq_key: 'b02', boq_parts: [], uom: 'Rmt', quantity: 100, unit_rate: 616.22 }]
+    render(
+      <QueryClientProvider client={client()}>
+        <BoqPicker orderId={27} jobId={8} open onOpenChange={() => {}} onAdd={() => {}} current={current} />
+      </QueryClientProvider>,
+    )
+    const table = await screen.findByRole('table', { name: 'Lines of the project BOQ' })
+    const row = within(table).getByRole('checkbox', { name: 'Take Basement 02' }).closest('tr')!
+    expect(within(row).getByText('₹2,93,641.04')).toBeTruthy()           // the budget in all, not 280 a unit
+    expect(within(row).getByText('₹61,622.00')).toBeTruthy()             // given: this order's line in Rmt
+    expect(within(row).getByText('₹2,32,019.04')).toBeTruthy()           // left
+    await user.click(within(row).getByRole('checkbox', { name: 'Take Basement 02' }))
+    // What is left buys 828.639 Sqm at the budget rate.
+    expect((screen.getByRole('textbox', { name: 'Quantity of Basement 02' }) as HTMLInputElement).value).toBe('828.639')
+    expect(screen.getByRole('button', { name: /Add 1 line/ }).hasAttribute('disabled')).toBe(false)
+    const rate = screen.getByRole('textbox', { name: 'Contractor rate of Basement 02' })
+    await user.clear(rate)
+    await user.type(rate, '300')
+    expect(screen.getByText(/past the budget left/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Add 1 line/ }).hasAttribute('disabled')).toBe(true)
+    served.lines = lines
   })
 })

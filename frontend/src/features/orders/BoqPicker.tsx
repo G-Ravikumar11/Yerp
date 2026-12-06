@@ -14,6 +14,42 @@ interface Pick {
 
 type Left = 'all' | 'open' | 'none' | 'part' | 'full'
 
+/** A BOQ line as the picker weighs it: with this order's own lines on the screen counted in. `spent` is what the work
+ * orders give against it in rupees, this one included; `money_left` what its budget still allows (budgeted lines only).
+ * `given` and `left` are in the BOQ's unit - for a budgeted line, what that money is worth at the budget rate. */
+type Line = AvailableLine & { spent?: number; money_left?: number }
+
+const sameUnit = (a?: string, b?: string) => !a?.trim() || !b?.trim() || a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/** Per BOQ line, what this order's lines on the screen give against it: money (a heading's line shared out by its parts'
+ * budgets, as the lock shares it) and quantity in the BOQ's own unit. */
+function onScreen(current: Partial<ScheduleRow>[], byKey: Map<string, AvailableLine>) {
+  const mine = new Map<string, { value: number; qty: number }>()
+  const add = (key: string, value: number, qty: number) => {
+    const m = mine.get(key) ?? { value: 0, qty: 0 }
+    mine.set(key, { value: m.value + value, qty: m.qty + qty })
+  }
+  for (const r of current) {
+    if (r.is_header) continue
+    const qty = r.quantity ?? 0
+    const value = qty * (r.unit_rate ?? 0)
+    const parts = (r.boq_parts ?? []).filter((p) => byKey.has(p.key))
+    if (parts.length) {
+      const weights = parts.map((p) => p.qty * (byKey.get(p.key)?.budget_rate ?? 0))
+      const whole = weights.reduce((n, w) => n + w, 0)
+      const qtyWhole = parts.reduce((n, p) => n + p.qty, 0)
+      parts.forEach((p, i) => {
+        const byQty = qtyWhole > 0 ? p.qty / qtyWhole : 0
+        const share = whole > 0 && weights.every((w) => w > 0) ? weights[i] / whole : byQty
+        add(p.key, value * share, sameUnit(r.uom, byKey.get(p.key)?.uom) ? qty * byQty : 0)
+      })
+    } else if (r.boq_key && byKey.has(r.boq_key)) {
+      add(r.boq_key, value, sameUnit(r.uom, byKey.get(r.boq_key)?.uom) ? qty : 0)
+    }
+  }
+  return mine
+}
+
 const LEFT_FILTERS: { value: Left; label: string }[] = [
   { value: 'all', label: 'All lines' },
   { value: 'open', label: 'Still to give' },
@@ -83,7 +119,7 @@ export function BoqPicker({
 }) {
   const boqs = useBoqs()
   const boq = (boqs.data?.boqs ?? []).find((b) => b.job_id === jobId)
-  const avail = useAvailable(open && boq ? boq.id : 0)
+  const avail = useAvailable(open && boq ? boq.id : 0, orderId)
   const [picks, setPicks] = useState<Record<string, Pick>>({})
   const [search, setSearch] = useState('')
   const [section, setSection] = useState('')
@@ -106,7 +142,25 @@ export function BoqPicker({
     setOnlyTicked(false)
   }, [open, startMode])
 
-  const lines = useMemo(() => avail.data?.lines ?? [], [avail.data])
+  // The budget is money, in any unit: what is left on a line is its budget less what the work orders sent or approved give
+  // against it and what this order's lines on the screen give.
+  const lines = useMemo<Line[]>(() => {
+    const raw = avail.data?.lines ?? []
+    const byKey = new Map(raw.filter((l) => l.kind !== 'section' && l.key).map((l) => [l.key!, l]))
+    const mine = onScreen(current, byKey)
+    return raw.map((l) => {
+      if (l.kind === 'section' || l.kind === 'note' || !l.key) return l
+      const m = mine.get(l.key) ?? { value: 0, qty: 0 }
+      const spent = roundTo((l.given_value ?? 0) + m.value, 2)
+      const per = l.budget_rate ?? 0
+      if (l.budgeted && per > 0) {
+        const moneyLeft = roundTo((l.budget_value ?? 0) - spent, 2)
+        return { ...l, spent, money_left: moneyLeft, given: roundTo(spent / per, 3), left: Math.max(0, roundTo(moneyLeft / per, 3)) }
+      }
+      const given = roundTo((l.given ?? 0) + m.qty, 3)
+      return { ...l, spent, given, left: Math.max(0, roundTo((l.quantity ?? 0) - given, 3)) }
+    })
+  }, [avail.data, current])
   const heads = useMemo(() => new Map(lines.filter((l) => l.kind === 'section').map((l) => [l.key!, l])), [lines])
   const items = useMemo(() => lines.filter((l) => l.kind !== 'section' && l.kind !== 'note'), [lines])
   const deepest = useMemo(() => Math.max(0, ...[...heads.values()].map((h) => h.level ?? 0)), [heads])
@@ -183,9 +237,14 @@ export function BoqPicker({
   const pricedCount = items.length
   const ticked = Object.entries(picks)
   const incomplete = ticked.some(([, p]) => !(Number(p.quantity) > 0) || !(Number(p.rate) > 0))
-  // A contractor is given at most what the BOQ still has left; more than that is an extra item or change to the BOQ first.
-  const roomOf = (key: string) => lines.find((l) => l.key === key)?.left ?? 0
-  const over = ticked.filter(([key, p]) => Number(p.quantity) > roomOf(key) + 1e-9)
+  // A budgeted line is given at most what its budget has left, in money; a line with no budget at most what the BOQ has
+  // left, in its unit (more than that is an extra item or change to the BOQ first).
+  const lineOf = (key: string) => lines.find((l) => l.key === key)
+  const overOf = (l: Line | undefined, p: Pick) =>
+    !l ? 0 : l.money_left !== undefined ? roundTo((Number(p.quantity) || 0) * (Number(p.rate) || 0) - l.money_left, 2) : Number(p.quantity) - (l.left ?? 0)
+  const pastBudget = ticked.filter(([key, p]) => lineOf(key)?.money_left !== undefined && overOf(lineOf(key), p) > 0.5)
+  const pastBoq = ticked.filter(([key, p]) => lineOf(key)?.money_left === undefined && overOf(lineOf(key), p) > 1e-9)
+  const over = [...pastBudget, ...pastBoq]
   const value = ticked.reduce((n, [, p]) => n + (Number(p.quantity) || 0) * (Number(p.rate) || 0), 0)
   const takeable = shown.filter((l) => l.kind !== 'section' && (l.left ?? 0) > 0)
   const allTaken = takeable.length > 0 && takeable.every((l) => picks[l.key!])
@@ -273,7 +332,7 @@ export function BoqPicker({
       title="Build the work order from the project BOQ"
       description={
         boq
-          ? `${boq.number} ${boq.revision}. The quantity offered is what is still to be given to a contractor. The contractor rate is filled in from the budget (or the rate last given) and can be changed.`
+          ? `${boq.number} ${boq.revision}. The budget is in rupees: Given is what the other work orders (drafts too) and this one already give on a line, in any unit,, and Left is what its budget still allows. The quantity offered is what that money buys at the budget rate; the contractor rate is filled in from the budget (or the rate last given) and can be changed.`
           : undefined
       }
       footer={
@@ -290,7 +349,12 @@ export function BoqPicker({
                     <a href={`${import.meta.env.BASE_URL}projects/budgeting`} target="_blank" rel="noreferrer" className="underline">they are budgeted</a>
                   </span>
                 )}
-                {over.length > 0 && <span className="text-danger"> · {over.length === 1 ? 'a line asks' : `${over.length} lines ask`} for more than the BOQ has left - raise an extra item or change on the BOQ first</span>}
+                {pastBudget.length > 0 && (
+                  <span className="text-danger">
+                    {' '}· {pastBudget.length === 1 ? 'a line goes' : `${pastBudget.length} lines go`} past the budget left - lower the quantity or the rate, or raise the budget first
+                  </span>
+                )}
+                {pastBoq.length > 0 && <span className="text-danger"> · {pastBoq.length === 1 ? 'a line asks' : `${pastBoq.length} lines ask`} for more than the BOQ has left - raise an extra item or change on the BOQ first</span>}
               </>
             ) : headings ? (
               'Tick the headings this contractor is to do. Each becomes one line, under its main heading.'
@@ -525,6 +589,8 @@ export function BoqPicker({
                       const room = l.left ?? 0
                       const st = standing(l)
                       const p = picks[k]
+                      const money = l.money_left !== undefined
+                      const past = p ? overOf(l, p) > (money ? 0.5 : 1e-9) : false
                       return (
                         <tr key={k} className={cn('border-t border-border', p && 'bg-primary/5')}>
                           <td className="px-3 py-1.5">
@@ -539,18 +605,48 @@ export function BoqPicker({
                             {formatQty(l.quantity ?? 0)} {l.uom}
                           </td>
                           <td className="tabular px-2 py-1.5 text-right text-muted-foreground" title={l.rate === null ? 'Shown to those who see budgets and margins' : undefined}>{l.rate ? formatRate(l.rate) : '-'}</td>
-                          <td className="tabular px-2 py-1.5 text-right">{l.budgeted ? <span title="Labour + plant & other per unit, from the Budgeting tab">{formatRate(l.budget_rate ?? 0)}</span> : <Badge tone="danger">Not budgeted</Badge>}</td>
-                          <td className="px-2 py-1.5 text-right">
-                            {st === 'none' ? <span className="text-muted-foreground">-</span> : <Badge tone={st === 'full' ? 'success' : 'warning'}>{formatQty(l.given ?? 0)}</Badge>}
+                          <td className="tabular px-2 py-1.5 text-right">
+                            {l.budgeted ? (
+                              <span title="Labour + plant & other per unit x the BOQ quantity, from the Budgeting tab">
+                                {money ? formatINR(l.budget_value ?? 0) : formatRate(l.budget_rate ?? 0)}
+                                {money && <span className="block text-[11px] text-muted-foreground">{formatRate(l.budget_rate ?? 0)} / {l.uom || 'unit'}</span>}
+                              </span>
+                            ) : (
+                              <Badge tone="danger">Not budgeted</Badge>
+                            )}
                           </td>
-                          <td className={cn('tabular px-2 py-1.5 text-right', !room && 'text-muted-foreground')}>{formatQty(room)}</td>
+                          <td className="px-2 py-1.5 text-right">
+                            {st === 'none' ? (
+                              <span className="text-muted-foreground">-</span>
+                            ) : (
+                              <Badge tone={st === 'full' ? 'success' : 'warning'}>{money ? formatINR(l.spent ?? 0) : `${formatQty(l.given ?? 0)} ${l.uom ?? ''}`.trim()}</Badge>
+                            )}
+                          </td>
+                          <td className={cn('tabular px-2 py-1.5 text-right', !room && 'text-muted-foreground', money && (l.money_left ?? 0) < -0.5 && 'text-danger')}>
+                            {money ? formatINR(l.money_left ?? 0) : `${formatQty(room)} ${l.uom ?? ''}`.trim()}
+                            {money && p && (
+                              <span className={cn('block text-[11px]', past ? 'text-danger' : 'text-muted-foreground')}>
+                                {formatINR((l.money_left ?? 0) - (Number(p.quantity) || 0) * (Number(p.rate) || 0))} after this
+                              </span>
+                            )}
+                          </td>
                           <td className="px-2 py-1">
-                            {p && <input aria-label={`Quantity of ${l.description}`} inputMode="decimal" aria-invalid={Number(p.quantity) > room + 1e-9 || undefined} title={Number(p.quantity) > room + 1e-9 ? `Only ${formatQty(room)} ${l.uom} left in the BOQ` : undefined} className="h-8 w-full rounded-md border border-input bg-background px-2 text-right aria-[invalid=true]:border-danger aria-[invalid=true]:text-danger" value={p.quantity} onChange={(e) => set(k, 'quantity', e.target.value)} />}
+                            {p && (
+                              <input
+                                aria-label={`Quantity of ${l.description}`}
+                                inputMode="decimal"
+                                aria-invalid={past || undefined}
+                                title={past ? (money ? `Only ${formatINR(l.money_left ?? 0)} left in the budget` : `Only ${formatQty(room)} ${l.uom} left in the BOQ`) : undefined}
+                                className="h-8 w-full rounded-md border border-input bg-background px-2 text-right aria-[invalid=true]:border-danger aria-[invalid=true]:text-danger"
+                                value={p.quantity}
+                                onChange={(e) => set(k, 'quantity', e.target.value)}
+                              />
+                            )}
                           </td>
                           <td className="px-2 py-1">
                             {p && (
                               <>
-                                <input aria-label={`Contractor rate of ${l.description}`} inputMode="decimal" placeholder="Rs / unit" className="h-8 w-full rounded-md border border-input bg-background px-2 text-right" value={p.rate} onChange={(e) => set(k, 'rate', e.target.value)} />
+                                <input aria-label={`Contractor rate of ${l.description}`} inputMode="decimal" placeholder="Rs / unit" aria-invalid={(past && money) || undefined} className="h-8 w-full rounded-md border border-input bg-background px-2 text-right aria-[invalid=true]:border-danger aria-[invalid=true]:text-danger" value={p.rate} onChange={(e) => set(k, 'rate', e.target.value)} />
                                 {(l.suggested_rate ?? 0) > 0 && Number(p.rate) === l.suggested_rate && <span className="block text-right text-[10px] text-muted-foreground">{SOURCE[l.rate_from ?? ''] ?? ''}</span>}
                               </>
                             )}

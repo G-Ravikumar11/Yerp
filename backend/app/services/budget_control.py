@@ -67,13 +67,15 @@ def value_shares(item, per_unit):
     return [(key, w / whole) for (key, _), w in zip(shares, weights)]
 
 
-def committed_by_line(db, client_id, job_id, exclude_order_id=None, per_unit=None, units=None):
+def committed_by_line(db, client_id, job_id, exclude_order_id=None, per_unit=None, units=None, drafts=False):
     """{BOQ key: {"qty", "value", "mixed"}} given to sub contractors on the project's committed orders, the order being
     checked left out (it is weighed against what the others have left) - and the order it revises, which it stands for.
-    `mixed`: some of it was given in another unit than the BOQ's, so its quantity is not known."""
+    `mixed`: some of it was given in another unit than the BOQ's, so its quantity is not known. With `drafts`, orders
+    still being written count too (the BOQ picker shows what is allotted, so the same work is not drafted twice)."""
     from app.services.boq import boq_shares_of, same_unit
     O, I = models.DBSubcontractOrder, models.DBSubcontractItem
-    orders = {o.id: o for o in db.query(O).filter(O.client_id == client_id, O.job_id == job_id, O.status.notin_(NOT_COMMITTED)).all()}
+    skip = tuple(s for s in NOT_COMMITTED if s != "DRAFT") if drafts else NOT_COMMITTED
+    orders = {o.id: o for o in db.query(O).filter(O.client_id == client_id, O.job_id == job_id, O.status.notin_(skip)).all()}
     if exclude_order_id:
         checked = db.query(O.supersedes_id).filter(O.id == exclude_order_id).scalar()
         orders.pop(exclude_order_id, None)
