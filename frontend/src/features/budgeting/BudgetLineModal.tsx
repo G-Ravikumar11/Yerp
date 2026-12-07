@@ -6,6 +6,8 @@ import { budgetControlKeys } from '@/api/budgetControl'
 import { budgetKey, budgetMaterials, COST_KINDS, pct, resolveBudgetWastage, saveBudgetLine, type BudgetItem, type BudgetRow, type CostKind, type MaterialOption, type WastageAnswer } from '@/api/budgeting'
 import { useAction } from '@/lib/mutate'
 import { useDebounced } from '@/lib/hooks'
+import { toast } from '@/stores/toast'
+import { pasteBudget, type PasteField } from './budgetPaste'
 import { formatINR, cn, formatRate } from '@/lib/utils'
 
 const blank = (kind: CostKind): BudgetItem => ({ kind, description: '', uom: '', coefficient: 1, rate: 0, item_code: '', wastage_percent: 0 })
@@ -53,6 +55,17 @@ export function BudgetLineModal({ job, row, overhead, contingency, onClose }: { 
     else { set(n, { description: text, item_code: '' }); setSearch(text) }
   }
 
+  // A row or block copied from Excel, pasted into any box: it spreads to the boxes on the right and the lines below, as in Excel.
+  const onPaste = (e: React.ClipboardEvent) => {
+    const box = (e.target as HTMLElement).closest<HTMLElement>('[data-paste-field]')
+    if (!box) return
+    const done = pasteBudget(items, Number(box.dataset.pasteRow), box.dataset.pasteField as PasteField, e.clipboardData.getData('text/plain'), blank)
+    if (!done) return
+    e.preventDefault()
+    setItems(done.items)
+    toast.brief(done.lines === 1 ? 'Line pasted' : `${done.lines} lines pasted`)
+  }
+
   // A material's cost carries its wastage once, at the percentage the server gave.
   const each = (n: number) => items[n].coefficient * items[n].rate * (1 + (answer(n)?.effective_wastage_percent ?? 0) / 100)
   const unit = (k: CostKind) => items.reduce((s, i, n) => (i.kind === k ? s + each(n) : s), 0)
@@ -93,7 +106,8 @@ export function BudgetLineModal({ job, row, overhead, contingency, onClose }: { 
           </ul>
         </div>
       )}
-      <div className="space-y-2">
+      <div className="space-y-2" onPaste={onPaste}>
+        <p className="text-xs text-muted-foreground">Copy one or more rows in Excel and paste into any box here: they fill the boxes to the right and the lines below.</p>
         <div className={cn('hidden gap-2 text-xs text-muted-foreground md:grid', grid)}>
           <span>Type</span><span>What</span><span>Unit</span><span className="text-right">Qty per {row.uom || 'unit'}</span><span className="text-right">Rate</span><span className="text-right">Wastage %</span><span className="text-right">Cost per {row.uom || 'unit'}</span><span />
         </div>
@@ -103,14 +117,14 @@ export function BudgetLineModal({ job, row, overhead, contingency, onClose }: { 
           const waste = a ? (base * a.effective_wastage_percent) / 100 : 0
           return (
             <div key={n} className={cn('grid grid-cols-2 items-center gap-2 rounded-md border border-border p-2 md:border-0 md:p-0', grid)}>
-              <Select aria-label="Type" value={it.kind} options={COST_KINDS} onChange={(e) => set(n, { kind: e.target.value as CostKind })} />
-              <Input aria-label="What" list={it.kind === 'MATERIAL' ? 'budget-materials' : undefined} className="col-span-2 md:col-span-1" placeholder={it.kind === 'MATERIAL' ? 'Cement, sand, steel...' : it.kind === 'LABOUR' ? 'Mason, helper, bar bender...' : 'Machine hire, sub-contract...'}
+              <Select aria-label="Type" data-paste-row={n} data-paste-field="kind" value={it.kind} options={COST_KINDS} onChange={(e) => set(n, { kind: e.target.value as CostKind })} />
+              <Input aria-label="What" data-paste-row={n} data-paste-field="description" list={it.kind === 'MATERIAL' ? 'budget-materials' : undefined} className="col-span-2 md:col-span-1" placeholder={it.kind === 'MATERIAL' ? 'Cement, sand, steel...' : it.kind === 'LABOUR' ? 'Mason, helper, bar bender...' : 'Machine hire, sub-contract...'}
                 value={it.description} onChange={(e) => describe(n, e.target.value)} />
-              <Input aria-label="Unit" placeholder={it.kind === 'LABOUR' ? 'day' : 'unit'} value={it.uom} onChange={(e) => set(n, { uom: e.target.value })} />
-              <NumField aria-label="Quantity per unit" value={it.coefficient} onValue={(v) => set(n, { coefficient: v })} />
-              <NumField aria-label="Rate" value={it.rate} onValue={(v) => set(n, { rate: v })} />
+              <Input aria-label="Unit" data-paste-row={n} data-paste-field="uom" placeholder={it.kind === 'LABOUR' ? 'day' : 'unit'} value={it.uom} onChange={(e) => set(n, { uom: e.target.value })} />
+              <NumField aria-label="Quantity per unit" data-paste-row={n} data-paste-field="coefficient" value={it.coefficient} onValue={(v) => set(n, { coefficient: v })} />
+              <NumField aria-label="Rate" data-paste-row={n} data-paste-field="rate" value={it.rate} onValue={(v) => set(n, { rate: v })} />
               {it.kind === 'MATERIAL'
-                ? <NumField aria-label="Budgeting wastage %" title="The budget's own wastage %. Used only where the store has no norm for this material on this BOQ item." value={it.wastage_percent ?? 0} onValue={(v) => set(n, { wastage_percent: Math.min(100, Math.max(0, v || 0)) })} />
+                ? <NumField aria-label="Budgeting wastage %" data-paste-row={n} data-paste-field="wastage_percent" title="The budget's own wastage %. Used only where the store has no norm for this material on this BOQ item." value={it.wastage_percent ?? 0} onValue={(v) => set(n, { wastage_percent: Math.min(100, Math.max(0, v || 0)) })} />
                 : <span className="text-right text-xs text-muted-foreground max-md:hidden">-</span>}
               <p className="tabular text-right text-sm">{it.kind === 'MATERIAL' && !a ? '...' : formatINR(each(n))}</p>
               <Button variant="ghost" size="icon-sm" aria-label="Remove" onClick={() => setItems((all) => all.filter((_, i) => i !== n))}><Trash2 /></Button>

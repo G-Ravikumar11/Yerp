@@ -75,3 +75,18 @@ describe('Budget line: which wastage % is used', () => {
     expect(saved.items).toEqual([{ kind: 'MATERIAL', description: 'Cement', uom: 'kg', coefficient: 2, rate: 10, item_code: 'RM-1', wastage_percent: 8 }])
   })
 })
+
+describe('Budget line: pasting from Excel', () => {
+  it('a copied row fills the boxes across, and a second row adds a line', async () => {
+    const { fireEvent } = await import('@testing-library/react')
+    mount([])
+    const what = screen.getAllByLabelText('What')[0]
+    fireEvent.paste(what, { clipboardData: { getData: () => 'Cement\tbag\t0.4\t380\nMason\tday\t0.1\t900\n' } })
+    await waitFor(() => expect((screen.getAllByLabelText('What')[0] as HTMLInputElement).value).toBe('Cement'))
+    expect((screen.getAllByLabelText('Unit')[0] as HTMLInputElement).value).toBe('bag')
+    expect((screen.getAllByLabelText('Quantity per unit')[0] as HTMLInputElement).value).toBe('0.4')
+    expect((screen.getAllByLabelText('Rate')[0] as HTMLInputElement).value).toBe('380')
+    expect((screen.getAllByLabelText('What')[1] as HTMLInputElement).value).toBe('Mason')
+    expect((screen.getAllByLabelText('Rate')[1] as HTMLInputElement).value).toBe('900')
+  })
+})
