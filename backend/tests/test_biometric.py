@@ -288,3 +288,27 @@ def test_a_number_for_nobody_says_which_machines_it_punched_on(tenant):
                        {"employee_code": "4400", "time": at("12:00"), "device": "82"}])
     u = tenant.get("/api/biometric/status").json()["unmatched"][0]
     assert u["biometric_id"] == "4400" and sorted(u["devices"]) == ["82", "91"] and u["last_device"] == "91"
+
+
+def test_a_persons_punch_history_by_day_and_as_a_workbook(tenant):
+    key = key_for(tenant)
+    emp = coded(tenant, "E-91")
+    yesterday = (date.today() - timedelta(days=2)).isoformat()          # TODAY here is itself yesterday
+    send(tenant, key, [{"employee_code": "E-91", "time": at("08:55", yesterday), "device": "82", "direction": "in"},
+                       {"employee_code": "E-91", "time": at("17:30", yesterday), "device": "82", "direction": "out"},
+                       {"employee_code": "E-91", "time": at("09:05"), "device": "91", "direction": "in"},
+                       {"employee_code": "77", "time": at("09:00"), "device": "91"}])          # somebody else's
+    h = tenant.get("/api/biometric/employees/%d/punches" % emp["id"]).json()
+    assert [p["at"][11:16] for p in h["punches"]] == ["08:55", "17:30", "09:05"]
+    assert h["punches"][0]["machine"] == "Machine 82" and h["punches"][0]["site"] == "Head office" and h["punches"][1]["direction"] == "out"
+    days = {d["date"]: d for d in h["days"]}
+    assert days[yesterday]["first"] == "08:55:00" and days[yesterday]["last"] == "17:30:00" and days[yesterday]["punches"] == 2
+    assert days[yesterday]["clock_out"] == "17:30:00" and days[yesterday]["hours"] > 8
+    # A range: only the days asked for.
+    only = tenant.get("/api/biometric/employees/%d/punches?start=%s&end=%s" % (emp["id"], TODAY, TODAY)).json()
+    assert [p["at"][11:16] for p in only["punches"]] == ["09:05"]
+    assert tenant.get("/api/biometric/employees/%d/punches?start=%s&end=%s" % (emp["id"], TODAY, yesterday)).status_code == 400
+    assert tenant.get("/api/biometric/employees/999999/punches").status_code == 404
+    book = tenant.get("/api/biometric/punches.xlsx?employee_id=%d" % emp["id"])
+    assert book.status_code == 200 and book.content[:2] == b"PK"
+    assert tenant.get("/api/biometric/punches.xlsx").status_code == 200          # everybody

@@ -1,4 +1,6 @@
 """Attendance from the biometric machines: where the office program sends punches, and HR's page for it."""
+from typing import Optional
+
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
@@ -6,6 +8,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.core.audit import log_audit
 from app.core.auth import require_items_access, require_owner
+from app.core.sheets import sheet_response
 from app.db import get_db, get_read_db
 from app.models.biometric import DBBiometricDevice
 from app.services import biometric as bio
@@ -121,3 +124,33 @@ def rematch(request: Request, db: Session = Depends(get_db)):
     found = bio.rematch(db, client.id)
     db.commit()
     return {"ok": True, "matched": found, "message": "%d punch%s matched to their people." % (found, "" if found == 1 else "es")}
+
+
+@router.get("/api/biometric/employees/{employee_id}/punches")
+def employee_punches(employee_id: int, request: Request, start: Optional[str] = None, end: Optional[str] = None, db: Session = Depends(get_read_db)):
+    """Every punch one person made between two days (30 days to today by default), and the days they make up."""
+    client = require_items_access(request, db, HR)
+    if not db.query(models.DBEmployee.id).filter(models.DBEmployee.id == employee_id, models.DBEmployee.client_id == client.id).first():
+        raise HTTPException(404, "No such employee.")
+    return bio.punch_history(db, client.id, employee_id, start, end)
+
+
+@router.get("/api/biometric/punches.xlsx")
+def punches_sheet(request: Request, employee_id: int = 0, start: Optional[str] = None, end: Optional[str] = None, db: Session = Depends(get_read_db)):
+    """The punches as a workbook: one person's, or everybody's. Each punch, then each day with its first and last punch."""
+    client = require_items_access(request, db, HR)
+    if employee_id and not db.query(models.DBEmployee.id).filter(models.DBEmployee.id == employee_id, models.DBEmployee.client_id == client.id).first():
+        raise HTTPException(404, "No such employee.")
+    h = bio.punch_history(db, client.id, employee_id or None, start, end)
+    who = h["days"][0]["employee"] if employee_id and h["days"] else ("" if employee_id else "Everybody")
+    if employee_id and not who:
+        e = db.get(models.DBEmployee, employee_id)
+        who = ("%s %s" % (e.first_name or "", e.last_name or "")).strip()
+    preamble = [("BIOMETRIC PUNCHES", client.company_name or ""), ("Who", who, "From", h["from"], "To", h["to"]), ()]
+    rows = [(p["employee"], p["code"], p["at"][:10], p["at"][11:19], p["machine"], p["site"], p["direction"].capitalize(), p["name_on_machine"])
+            for p in h["punches"]]
+    closing = [(), ("EACH DAY",), ("Employee", "Date", "First punch", "Last punch", "Punches", "Clock-in", "Clock-out", "Hours", "Status")]
+    closing += [(d["employee"], d["date"], d["first"], d["last"], d["punches"], d["clock_in"], d["clock_out"], d["hours"], d["status"]) for d in h["days"]]
+    name = "punches_%s_%s_to_%s.xlsx" % ((who or "employee").replace(" ", "_")[:40], h["from"], h["to"])
+    return sheet_response(("Employee", "Code", "Date", "Time", "Machine", "Site", "In / out", "Name on the machine"), rows, name,
+                          preamble=preamble, closing=closing)

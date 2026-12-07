@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Check, Cpu, Download, KeyRound, MapPin, RefreshCw, Search, Users, X } from 'lucide-react'
+import { Check, Cpu, Download, Fingerprint, KeyRound, MapPin, RefreshCw, Search, Users, X } from 'lucide-react'
 import { Badge, Button, Card, ConfirmDialog, Input, Modal, Select, Stat, StatGrid, Tabs } from '@/components/ui'
 import { apiUrl, get, post, put } from '@/lib/api'
 import { toast } from '@/stores/toast'
 import { projectLabel, useProjects } from '@/api/projects'
 import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
+import { PunchHistory } from './PunchHistory'
 import { filtering, machineShown, namesDiffer, NO_FILTERS, numberShown, officeProblems, personShown, spoken, type BioFilters, type OfficeReport } from './biometricReport'
 
 interface Device { id: number; device_code: string; name: string; job_id: number | null; site: string; last_punch_at: string }
@@ -50,6 +51,8 @@ export function BiometricTab() {
   const [key, setKey] = useState('')
   const [f, setF] = useState<BioFilters>(NO_FILTERS)
   const [part, setPart] = useState<Part>('people')
+  // Whose punches are open: a person, everybody (null), or nobody's (undefined).
+  const [history, setHistory] = useState<{ id: number; name: string } | null | undefined>(undefined)
   const pick = <K extends keyof BioFilters>(k: K, v: BioFilters[K]) => setF((x) => ({ ...x, [k]: v }))
   const [today] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
   const [asking, setAsking] = useState(false)
@@ -168,6 +171,7 @@ export function BiometricTab() {
           { value: 'machines', label: 'Machines', count: machines.length },
         ]} />
         {part === 'numbers' && manage && <Button size="sm" variant="outline" loading={rematch.isPending} onClick={() => rematch.mutate()}><RefreshCw /> Match again</Button>}
+        {part === 'people' && <Button size="sm" variant="outline" onClick={() => setHistory(null)}><Download /> Everybody's punches</Button>}
       </div>
 
       <Card className="overflow-hidden">
@@ -198,7 +202,7 @@ export function BiometricTab() {
           shownPeople.length === 0 ? <Empty icon={<Users />} text={people.length ? 'Nobody matches the filters.' : 'No employees yet.'} /> : (
             <>
               <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">A punch is matched on the employee code. Fill a number only where the machine knows the person by another one.</p>
-              <ul className="divide-y divide-border">{shownPeople.slice(0, SHOWN).map((p) => <PersonRow key={p.id} p={p} manage={manage} today={today} machineName={machineName} />)}</ul>
+              <ul className="divide-y divide-border">{shownPeople.slice(0, SHOWN).map((p) => <PersonRow key={p.id} p={p} manage={manage} today={today} machineName={machineName} onOpen={() => setHistory({ id: p.id, name: p.name })} />)}</ul>
             </>
           )
         )}
@@ -223,6 +227,7 @@ export function BiometricTab() {
         )}
       </Card>
 
+      {history !== undefined && <PunchHistory person={history} onClose={() => setHistory(undefined)} />}
       <ConfirmDialog open={confirmPackage} onOpenChange={setConfirmPackage} title="Make a new set-up package?" confirmLabel="Download"
         description="It carries a new key, so the key in use stops working: the program on the office computer sends nothing until it is set up again from this package." loading={downloading} onConfirm={() => void downloadPackage()} />
       <ConfirmDialog open={asking} onOpenChange={setAsking} title={s?.connected ? 'Make a new key?' : 'Make the key'} confirmLabel="Make the key"
@@ -277,7 +282,7 @@ function Initial({ name, tone }: { name: string; tone?: 'warning' }) {
   return <span className={`grid size-9 shrink-0 place-items-center rounded-full text-sm font-semibold ${tone === 'warning' ? 'bg-warning-soft text-warning' : 'bg-muted text-muted-foreground'}`} aria-hidden>{(name.trim()[0] ?? '?').toUpperCase()}</span>
 }
 
-function PersonRow({ p, manage, today, machineName }: { p: Person; manage: boolean; today: string; machineName: (code: string) => string }) {
+function PersonRow({ p, manage, today, machineName, onOpen }: { p: Person; manage: boolean; today: string; machineName: (code: string) => string; onOpen: () => void }) {
   const [id, setId] = useState(p.biometric_id)
   const save = useAction(() => put<{ message: string }>(`/api/biometric/employees/${p.id}`, { biometric_id: id }), { invalidate: INVALIDATE })
   const lp = p.last_punch
@@ -288,7 +293,7 @@ function PersonRow({ p, manage, today, machineName }: { p: Person; manage: boole
       <Initial name={p.name} />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-          {p.name}
+          <button type="button" className="text-left hover:text-primary hover:underline underline-offset-2" title="Every punch, day by day" onClick={onOpen}>{p.name}</button>
           <span className="font-mono text-xs font-normal text-muted-foreground">{p.employee_code || 'no code'}</span>
           {inToday && <Badge tone="success" dot>In today</Badge>}
         </p>
@@ -298,6 +303,7 @@ function PersonRow({ p, manage, today, machineName }: { p: Person; manage: boole
         </p>
       </div>
       <div className="flex items-center gap-2">
+        <Button size="sm" variant="ghost" aria-label={`Punches of ${p.name}`} onClick={onOpen}><Fingerprint /> Punches</Button>
         <Input aria-label={`Number on the machine for ${p.name}`} disabled={!manage} className="h-9 w-36 font-mono" value={id} placeholder={p.employee_code || 'Number'} onChange={(e) => setId(e.target.value)} />
         {manage && id !== p.biometric_id && <Button size="sm" loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}
       </div>

@@ -443,3 +443,68 @@ def status(db, client_id):
                        "status": e.status or "", "last_punch": last_punch.get(e.id)}
                       for e in people if (e.status or "active") not in ("terminated", "left", "inactive")],
     }
+
+
+# --- A person's punches ---------------------------------------------------------------------------------------------------
+
+HISTORY_MAX_DAYS = 366
+
+
+def history_range(start, end):
+    """The days asked for, checked: YYYY-MM-DD each, the start not after the end, at most a year."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    end = (end or today)[:10]
+    start = (start or (datetime.strptime(end, "%Y-%m-%d") - timedelta(days=29)).strftime("%Y-%m-%d"))[:10]
+    try:
+        a, b = datetime.strptime(start, "%Y-%m-%d"), datetime.strptime(end, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(400, "Dates are YYYY-MM-DD.")
+    if a > b:
+        raise HTTPException(400, "The start is after the end.")
+    if (b - a).days >= HISTORY_MAX_DAYS:
+        raise HTTPException(400, "Ask for a year at most.")
+    return start, end
+
+
+def punch_history(db, client_id, employee_id, start, end):
+    """Every punch of one person (or of everybody, employee_id None) between two days, and each day it makes up:
+    {"punches": [...], "days": [{"employee_id", "date", "first", "last", "punches", "hours", "status"}]}."""
+    from app.services.hr import employee_name
+    start, end = history_range(start, end)
+    P = DBBiometricPunch
+    q = db.query(P).filter(P.client_id == client_id, P.employee_id.isnot(None),
+                           P.punched_at >= start + " 00:00:00", P.punched_at <= end + " 23:59:59")
+    if employee_id:
+        q = q.filter(P.employee_id == employee_id)
+    rows = q.order_by(P.employee_id, P.punched_at).all()
+    devices = {d.device_code: d for d in db.query(DBBiometricDevice).filter(DBBiometricDevice.client_id == client_id).all()}
+    jobs = {j.id: j.name for j in db.query(models.DBJob.id, models.DBJob.name).filter(models.DBJob.client_id == client_id).all()}
+    ids = {r.employee_id for r in rows} | ({employee_id} if employee_id else set())
+    people = {e.id: e for e in db.query(models.DBEmployee).filter(models.DBEmployee.client_id == client_id,
+                                                                    models.DBEmployee.id.in_(ids)).all()} if ids else {}
+    A = models.DBAttendance
+    att = {(a.employee_id, a.date): a for a in db.query(A).filter(A.client_id == client_id, A.date >= start, A.date <= end,
+                                                                   A.employee_id.in_(ids)).all()} if ids else {}
+
+    def machine(code):
+        d = devices.get(code)
+        return {"machine": (d.name if d and d.name else ("Machine %s" % code if code else "")),
+                "site": (jobs.get(d.job_id, "") if d and d.job_id else "Head office")}
+
+    punches, days = [], {}
+    for r in rows:
+        e = people.get(r.employee_id)
+        punches.append({"employee_id": r.employee_id, "employee": employee_name(e), "code": (e.employee_id or "") if e else "",
+                        "at": r.punched_at, "device": r.device_code or "", **machine(r.device_code or ""),
+                        "direction": r.direction or "", "name_on_machine": r.employee_name or ""})
+        k = (r.employee_id, r.punched_at[:10])
+        d = days.setdefault(k, {"employee_id": r.employee_id, "employee": employee_name(e), "date": k[1], "first": r.punched_at[11:19],
+                                "last": r.punched_at[11:19], "punches": 0})
+        d["punches"] += 1
+        d["last"] = r.punched_at[11:19]
+    out = []
+    for k, d in sorted(days.items(), key=lambda kv: (kv[1]["employee"], kv[0][1]), reverse=False):
+        a = att.get(k)
+        out.append({**d, "clock_in": (a.clock_in or "") if a else "", "clock_out": (a.clock_out or "") if a else "",
+                    "hours": float(a.total_hours or 0) if a else 0.0, "status": (a.status or "") if a else ""})
+    return {"from": start, "to": end, "punches": punches, "days": out}
