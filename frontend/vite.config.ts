@@ -21,7 +21,9 @@ export default defineConfig(({ mode, command }) => {
     // relative base would break as soon as a nested screen like /projects/diary is reloaded.
     base: isMobile ? '/' : command === 'build' ? '/next/' : '/',
     // Built into frontend/dist, which is not committed: the deploy builds it (see nixpacks.toml).
-    build: { outDir: 'dist', emptyOutDir: true },
+    // Chrome 109 is the last Chrome on Windows 7, 8 and Server 2012, which the biometric office machines run: the code
+    // is built down to it (Vite's own default starts at Chrome 111).
+    build: { outDir: 'dist', emptyOutDir: true, target: ['chrome109', 'edge109', 'firefox114', 'safari16.4', 'ios16.4'] },
     // Each build gets its own stamp, so data saved on the device by an older build is never trusted by a newer one.
     // The same stamp is written to dist/build.json: the server puts it on every answer, and an open app that sees a
     // newer one loads it (src/lib/freshness.ts).

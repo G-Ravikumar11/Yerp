@@ -1,3 +1,4 @@
+import './lib/polyfills'
 import { Capacitor } from '@capacitor/core'
 
 // Two apps share one build: the company's public front page at "/" and the ERP under "/next/". Each is its own
