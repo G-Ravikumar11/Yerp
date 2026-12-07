@@ -882,3 +882,20 @@ def test_another_persons_phone_id_does_not_carry_an_approval(tenant, portal, sta
         db.commit()
     assert register_with(portal, AndroidPhone()).json()["status"] == "PENDING"
 
+
+def test_a_phone_approved_before_it_sent_its_id_learns_it_from_a_punch(tenant, portal, staff, android):
+    with database.SessionLocal() as db:
+        assert db.query(models.DBEmployeeDevice).filter(models.DBEmployeeDevice.employee_id == staff["id"]).first().hardware_id in ("", None)
+    assert portal.post(url("in"), json={**android.signed(portal, "in"), "hardware_id": HW}).status_code == 200
+    again = AndroidPhone()
+    assert register_with(portal, again).json()["status"] == "APPROVED"
+
+
+def test_putting_the_app_on_again_clears_a_request_still_waiting(tenant, portal, staff):
+    first = AndroidPhone()
+    assert register_with(portal, first).status_code == 200
+    approve(tenant, staff["id"])
+    assert register_with(portal, AndroidPhone(), hardware_id="ee" * 16).json()["status"] == "PENDING"   # some other phone asked meanwhile
+    assert register_with(portal, AndroidPhone()).json()["status"] == "APPROVED"
+    assert device_of(staff["id"], "PENDING") == []
+

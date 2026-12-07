@@ -186,13 +186,18 @@ def _supersede_waiting(db, emp_id, keep_id=None):
             old.status, old.revoked_at, old.revoke_reason = REJECTED, stamp(), "Replaced by a newer request."
 
 
+def clean_hardware(body) -> str:
+    """The phone's own id as the app sends it (a hash in hex); anything else is dropped."""
+    return "".join(c for c in str((body or {}).get("hardware_id") or "").strip().lower() if c in "0123456789abcdef")[:64]
+
+
 def register_android(db, client_id, emp, body) -> dict:
     body = body or {}
     device_id = str(body.get("device_id") or "").strip()[:64]
     if not device_id:
         raise HTTPException(400, "The app did not say which phone this is.")
     key = key_text(parse_android_key(body.get("public_key")))
-    hardware_id = "".join(c for c in str(body.get("hardware_id") or "").strip().lower() if c in "0123456789abcdef")[:64]
+    hardware_id = clean_hardware(body)
     details = {"model": str(body.get("model") or "")[:80], "os_version": str(body.get("os_version") or "")[:40],
                "app_version": str(body.get("app_version") or "")[:40]}
     mine = db.query(models.DBEmployeeDevice).filter(
@@ -229,6 +234,7 @@ def register_android(db, client_id, emp, body) -> dict:
             before.status, before.revoked_at, before.revoke_reason = REVOKED, stamp(), "The app was put on again on the same phone; the new key took over."
             row.status, row.approved_by_name, row.approved_at = APPROVED, before.approved_by_name or "Approved before", before.approved_at or stamp()
             row.request_note = ""
+            _supersede_waiting(db, emp.id, keep_id=row.id)
             db.commit()
             return device_view(row)
     _supersede_waiting(db, emp.id, keep_id=row.id)
@@ -453,6 +459,10 @@ def gate(db, client_id, emp, purpose, body, settings, ip="", device_info="", sel
     if not claim(db, code):
         refuse(db, client_id, emp, "That code has been used already. Ask for a new one.", code, ip, device_info)
     dev.last_used_at = stamp()
+    # A phone approved before the app told the server its own id learns it here, from a punch only that phone's key could sign, so
+    # putting the app on again later is recognised too.
+    if dev.kind == ANDROID and not dev.hardware_id and clean_hardware(body):
+        dev.hardware_id = clean_hardware(body)
     db.flush()
     return Signed(code, dev, selfie)
 
