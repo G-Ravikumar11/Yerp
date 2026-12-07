@@ -39,6 +39,10 @@ export interface MyPhone {
   last_used_at?: string
 }
 
+/** What a person is asked before their request goes to the Master: a changed phone, or a phone the Master turned down. */
+export const WHY_CHANGED = 'Why is your phone changing?'
+export const WHY_AGAIN = 'Why should the Master approve this phone?'
+
 export const phoneKeys = { me: ['staff', 'phone'] as const, key: ['staff', 'phone', 'key'] as const }
 
 // Always read fresh when the screen opens, and keep reading while the app is open: the Master's decision must show without a restart.
@@ -69,7 +73,7 @@ export async function registerThisAndroid(note?: string): Promise<MyPhone> {
     status = await keyStatus()
   }
   const { model, os } = modelFromAgent()
-  return post<MyPhone>('/api/employee/device/register', { device_id: status.deviceId, public_key: status.publicKey, model, os_version: os, app_version: await appVersion(), ...(note ? { note } : {}) })
+  return post<MyPhone>('/api/employee/device/register', { device_id: status.deviceId, public_key: status.publicKey, model, os_version: os, app_version: await appVersion(), ...(status.hardwareId ? { hardware_id: status.hardwareId } : {}), ...(note ? { note } : {}) })
 }
 
 /* --- the position, as the phone says it ---------------------------------------------------------------- */
@@ -163,7 +167,7 @@ export async function sendWebPunch(ready: Ready) {
 
 /* --- what the clock card should show ------------------------------------------------------------------ */
 
-export type Blocked = { state: 'blocked'; title: string; text: string; /** Something the person can do about it. */ action?: { label: string; run: (note?: string) => void; busy: boolean; /** Ask why first: the person's note goes to the Master with the request. */ askWhy?: boolean }; /** The My phone screen, for an iPhone on the website. */ setup?: boolean }
+export type Blocked = { state: 'blocked'; title: string; text: string; /** Something the person can do about it. */ action?: { label: string; run: (note?: string) => void; busy: boolean; /** Ask why first (this is the question): the person's note goes to the Master with the request. */ askWhy?: string }; /** The My phone screen, for an iPhone on the website. */ setup?: boolean }
 
 export type ClockGate =
   | { state: 'loading' }
@@ -227,14 +231,14 @@ function useStrictGate(me: ReturnType<typeof useMyPhone>): ClockGate {
     const mine = m.kind === 'android_key' && !!k.deviceId && m.device_id === k.deviceId
     if (m.status === 'APPROVED' && mine) return { state: 'android' }
     if (m.status === 'APPROVED' || (m.status === 'PENDING' && !mine)) {
-      return { state: 'blocked', title: 'This is not your registered phone', text: 'Clock in from the phone the Master approved for you. If you have changed your phone, ask the Master to approve this one instead.', action: { label: asked ? 'Asked: waiting for the Master' : 'I changed my phone', run: (note) => registerNow.mutate(note), busy: registerNow.isPending || asked, askWhy: !asked } }
+      return { state: 'blocked', title: 'This is not your registered phone', text: 'Clock in from the phone the Master approved for you. If you have changed your phone (or put the app on again), ask the Master to approve this one instead.', action: { label: asked ? 'Asked: waiting for the Master' : 'I changed my phone', run: (note) => registerNow.mutate(note), busy: registerNow.isPending || asked, askWhy: asked ? undefined : WHY_CHANGED } }
     }
     if (m.status === 'PENDING') return { state: 'blocked', title: 'Waiting for the Master to approve this phone', text: 'You can clock in as soon as it is approved. You will get a notice.' }
     return {
       state: 'blocked',
       title: 'This phone is not approved. Ask the Master.',
       text: m.revoke_reason ? `The Master said: ${m.revoke_reason}` : 'The Master has not approved this phone for clock-in.',
-      action: { label: 'Ask again', run: () => registerNow.mutate(), busy: registerNow.isPending },
+      action: { label: 'Ask again', run: (note) => registerNow.mutate(note), busy: registerNow.isPending, askWhy: asked ? undefined : WHY_AGAIN },
     }
   }
 

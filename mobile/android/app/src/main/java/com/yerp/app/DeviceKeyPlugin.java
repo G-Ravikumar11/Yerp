@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.provider.Settings;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyPermanentlyInvalidatedException;
 import android.security.keystore.KeyProperties;
@@ -26,6 +27,7 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.PrivateKey;
@@ -95,6 +97,24 @@ public class DeviceKeyPlugin extends Plugin {
         return id == null ? "" : id;
     }
 
+    /**
+     * The phone itself, as Android knows it: the ANDROID_ID (one per phone, app signing key and user; it survives uninstalling and
+     * installing the app again, and changes only on a factory reset), kept as a hash so the raw value never leaves the phone.
+     * The server uses it to see that an app put on again is the phone the Master already approved.
+     */
+    private String hardwareId() {
+        try {
+            String raw = Settings.Secure.getString(getContext().getContentResolver(), Settings.Secure.ANDROID_ID);
+            if (raw == null || raw.isEmpty()) return "";
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(("yerp-phone|" + raw).getBytes(StandardCharsets.UTF_8));
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < 16; i++) out.append(String.format("%02x", hash[i]));
+            return out.toString();
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
     private String publicKeyText() {
         try {
             KeyStore ks = store();
@@ -129,6 +149,7 @@ public class DeviceKeyPlugin extends Plugin {
         out.put("canAuthenticate", canAuthenticate());
         out.put("deviceId", key.isEmpty() ? "" : deviceId(false));
         out.put("publicKey", key);
+        out.put("hardwareId", hardwareId());
         call.resolve(out);
     }
 

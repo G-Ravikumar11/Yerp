@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Fingerprint, Smartphone } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Badge, Button } from '@/components/ui'
-import { isApplePhone, phoneKeys, registerPasskey, registerThisAndroid, useMyPhone, type MyPhone } from '@/api/phone'
+import { WHY_AGAIN, isApplePhone, phoneKeys, registerPasskey, registerThisAndroid, useMyPhone, type MyPhone } from '@/api/phone'
 import { deviceKeyAvailable, keyStatus } from '@/lib/deviceKey'
 import { formatDate } from '@/lib/format'
 import { useAction } from '@/lib/mutate'
@@ -28,7 +28,7 @@ export default function PhonePage() {
   const key = useQuery({ queryKey: phoneKeys.key, queryFn: keyStatus, enabled: deviceKeyAvailable(), staleTime: 0, refetchOnMount: 'always' })
   // This phone is the approved one: there is nothing to ask for.
   const mineHere = status === 'APPROVED' && m?.kind === 'android_key' && !!key.data?.deviceId && m.device_id === key.data.deviceId
-  const asking = status === 'APPROVED' ? 'I changed my phone' : status === 'PENDING' ? 'Ask again' : 'Ask for approval'
+  const asking = status === 'APPROVED' ? 'I changed my phone' : status === 'PENDING' || status === 'REJECTED' || status === 'REVOKED' ? 'Ask again' : 'Ask for approval'
 
   return (
     <>
@@ -58,8 +58,8 @@ export default function PhonePage() {
           {deviceKeyAvailable() ? (
             <>
               <p className="text-muted-foreground">This phone makes its own key the first time you open the app. The key stays inside the phone and signs each clock-in only after you unlock it.</p>
-              {mineHere ? null : status === 'APPROVED'
-                ? <ChangePhoneAsk label={asking} busy={android.isPending} onSend={(note) => android.mutate(note)} />
+              {mineHere ? null : status === 'APPROVED' || status === 'REJECTED' || status === 'REVOKED'
+                ? <ChangePhoneAsk question={status === 'APPROVED' ? undefined : WHY_AGAIN} label={asking} busy={android.isPending} onSend={(note) => android.mutate(note)} />
                 : <Button className="mt-3" loading={android.isPending} onClick={() => android.mutate(undefined)}><Smartphone /> {asking}</Button>}
             </>
           ) : app ? (

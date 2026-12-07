@@ -29,7 +29,7 @@ describe('a person who signs in on a phone that is not their registered one', ()
   it('is told so, and is not sent to the Master behind their back', async () => {
     get.mockResolvedValue({ status: 'APPROVED', kind: 'android_key', device_id: 'old-phone', ...signedOnly })
     const { result } = gate()
-    await waitFor(() => expect(result.current).toMatchObject({ state: 'blocked', title: 'This is not your registered phone', action: { label: 'I changed my phone', askWhy: true } }))
+    await waitFor(() => expect(result.current).toMatchObject({ state: 'blocked', title: 'This is not your registered phone', action: { label: 'I changed my phone', askWhy: 'Why is your phone changing?' } }))
     await new Promise((r) => setTimeout(r, 50))
     expect(post).not.toHaveBeenCalled()
   })
@@ -40,6 +40,13 @@ describe('a person who signs in on a phone that is not their registered one', ()
     await waitFor(() => expect(result.current.state).toBe('blocked'))
     if (result.current.state === 'blocked') result.current.action?.run('My old phone broke')
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/employee/device/register', expect.objectContaining({ device_id: 'new-phone', note: 'My old phone broke' })))
+  })
+
+  it('tells the server which phone it is, so an app put on again is not taken for a new phone', async () => {
+    key = { ...key, hardwareId: 'abc123' } as typeof key
+    get.mockResolvedValue({ status: 'none', ...signedOnly })
+    gate()
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/employee/device/register', expect.objectContaining({ hardware_id: 'abc123' })))
   })
 
   it('still sets up by itself the very first time, when the server has no phone for them', async () => {

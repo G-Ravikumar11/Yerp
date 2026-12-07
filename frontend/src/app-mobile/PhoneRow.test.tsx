@@ -64,7 +64,12 @@ describe('the Menu line for the clock-in phone', () => {
     mount()
     expect(await screen.findByText('Turned down')).toBeTruthy()
     expect(screen.getByText('The Master said: Not your own phone')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Ask again' })).toBeTruthy()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Ask again' }))
+    expect(sent).toEqual([])
+    await user.type(screen.getByLabelText('Why should the Master approve this phone?'), 'It is my own phone')
+    await user.click(screen.getByRole('button', { name: 'Send to Master' }))
+    expect((sent[0][1] as { note?: string }).note).toBe('It is my own phone')
   })
 
   it('asks why before sending, and sends the reason to the Master', async () => {

@@ -16,6 +16,8 @@ export interface DeviceKeyStatus {
   canAuthenticate: boolean
   deviceId: string
   publicKey: string
+  /** The phone itself (a hash of its Android id): the same after the app is uninstalled and put on again. Missing in older apps. */
+  hardwareId?: string
 }
 
 interface DeviceKeyPlugin {

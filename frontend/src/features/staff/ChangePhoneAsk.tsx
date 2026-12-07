@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { WHY_CHANGED } from '@/api/phone'
 import { Button, Textarea } from '@/components/ui'
 
 /** The longest note the server keeps with a request (backend/app/services/device_clock.py). */
@@ -9,7 +10,7 @@ export const NOTE_MAX = 300
  * They say why the phone is changing (the old one broke, was lost, was replaced), and "Send to Master" sends that note with the
  * request, so the Master reads the reason beside the approval.
  */
-export function ChangePhoneAsk({ label, busy, onSend, className }: { label: string; busy?: boolean; onSend: (note: string) => void; className?: string }) {
+export function ChangePhoneAsk({ label, busy, onSend, className, question = WHY_CHANGED }: { label: string; busy?: boolean; onSend: (note: string) => void; className?: string; question?: string }) {
   const [open, setOpen] = useState(false)
   const [note, setNote] = useState('')
   const ready = note.trim().length >= 3
@@ -26,11 +27,11 @@ export function ChangePhoneAsk({ label, busy, onSend, className }: { label: stri
       className="mt-3 space-y-2"
       onSubmit={(e) => { e.preventDefault(); if (ready && !busy) onSend(note.trim()) }}
     >
-      <label htmlFor="change-phone-why" className="block text-[13px] font-semibold">Why is your phone changing?</label>
+      <label htmlFor="change-phone-why" className="block text-[13px] font-semibold">{question}</label>
       <Textarea
         id="change-phone-why" rows={3} maxLength={NOTE_MAX} value={note} autoFocus
         onChange={(e) => setNote(e.target.value)}
-        placeholder="For example: my old phone broke, or I bought a new phone"
+        placeholder={question === WHY_CHANGED ? 'For example: my old phone broke, or I bought a new phone' : 'For example: this is my own phone, I only changed it last week'}
       />
       <div className="flex gap-2">
         <Button type="submit" size="sm" loading={busy} disabled={!ready}>Send to Master</Button>
