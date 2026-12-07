@@ -191,7 +191,7 @@ export const SITE = {
     { label: 'Plant & machinery', value: '' },
   ] as { label: string; value: string }[],
 
-  // What the owner decides about the live figures. The safe man-hours are shown only once past `safeHoursFrom`; a project's
+  // What the owner decides about the live figures. The live safe man-hours counter (opening) shows only once past `safeHoursFrom`; a project's
   // "% done" (from its programme) only when `showProgress` is ticked.
   options: { safeHoursFrom: 100000, showProgress: false },
 

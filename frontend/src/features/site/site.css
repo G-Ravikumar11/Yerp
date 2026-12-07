@@ -147,6 +147,16 @@ h1,h2,h3,h4{font-family:var(--cond);color:var(--ink);font-weight:700;text-transf
 @keyframes pulse{50%{opacity:.25}}
 .tblock .note{font-size:.88rem;line-height:1.45;color:var(--text)}
 .tblock .note b{font:700 1.05rem/1.1 var(--cond);text-transform:uppercase;color:var(--ink);display:block;margin-bottom:.2rem}
+/* The live safe man-hours: one more strip of the title block, the hours in blue, minutes and seconds in red pen. */
+.mhours{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:1.5rem;row-gap:.35rem;align-items:center;border:1.5px solid var(--line);background:var(--sheet);padding:1rem 1.1rem;margin-top:clamp(40px,5vw,64px)}
+.tblock+.mhours{border-top:0;margin-top:0}
+.mhours>small:first-child{font:700 1.05rem/1.15 var(--cond);letter-spacing:.02em;text-transform:uppercase;color:var(--ink);align-self:end}
+.mhours>small:last-child{font:500 .62rem/1.3 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);align-self:start}
+.mhours>small.live{color:var(--red);display:flex;gap:.35rem;align-items:center}
+.mhours>small.live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--red);animation:pulse 2s infinite;flex:none}
+.mhours p{grid-column:2;grid-row:1/span 2;margin:0;font:700 clamp(2.4rem,5.4vw,3.8rem)/.9 var(--cond);color:var(--line);white-space:nowrap}
+.mhours .rest{font:500 .4em/1 var(--mono);color:var(--red);margin-left:.2em;letter-spacing:.02em}
+@media (max-width:640px){.mhours{grid-template-columns:minmax(0,1fr)}.mhours p{grid-column:1;grid-row:auto}}
 @media (max-width:900px){.tblock{grid-template-columns:repeat(2,minmax(0,1fr))}.tblock>div{border-bottom:1px solid var(--line)}.tblock>div:nth-child(2n){border-right:0}.tblock>div:last-child{grid-column:1/-1;border-bottom:0;border-right:0}}
 .clients{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem 2rem;padding-block:1.4rem;border-bottom:1px solid var(--hair);margin-top:2rem}
 .clients small{font:500 .68rem/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
@@ -261,11 +271,6 @@ h1,h2,h3,h4{font-family:var(--cond);color:var(--ink);font-weight:700;text-transf
 .creds dl div:last-child{border-bottom:0}
 .creds dt{padding:.75rem .9rem;font:500 .7rem/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);border-right:1px solid var(--hair)}
 .creds dd{padding:.75rem .9rem;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
-.hours{border:1.5px solid var(--line);padding:1.4rem;background:var(--sheet);display:grid;gap:.4rem;justify-items:start}
-.hours small{font:500 .66rem/1.3 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-.hours b{font:700 clamp(2.8rem,6vw,4.4rem)/.9 var(--cond);color:var(--line)}
-.hours p{font-size:.92rem}
-.hours .btn{margin-top:.6rem}
 
 /* start a project */
 .quote{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}

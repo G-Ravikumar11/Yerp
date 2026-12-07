@@ -6,10 +6,13 @@ Public: no sign-in. It is the company's own website, so the company is the one t
 page). Only totals, what a project's card says and the published words and pictures leave here - never a value, a cost,
 a person or a contact, and never the draft. An enquiry comes in as a new lead in the Tender Pipeline and rings the bell.
 """
+import threading
+import time
+from datetime import datetime
 from typing import Any, List
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -22,7 +25,7 @@ from app.core.security import rate_limiter
 from app.db import get_db, get_read_db
 from app.services import website_careers, website_content
 from app.services.crm import _log_lead, next_lead_number
-from app.services.safety_hours import safe_hours
+from app.services.man_hours import worked_hours
 from app.validators.common import validate_email_address
 
 router = APIRouter()
@@ -103,7 +106,7 @@ def _figures(db, c, content, cards, chosen, photo_url):
         "numbers": {
             "projects_delivered": db.query(J.id).filter(J.client_id == c.id, J.status == FINISHED).count(),
             "ongoing_sites": db.query(J.id).filter(J.client_id == c.id, J.status.in_(RUNNING)).count(),
-            "safe_man_hours": safe_hours(db, c.id)["safe_hours"],
+            "safe_man_hours": round(_man_hours(db, c)["hours"]),
         },
         "projects": [{
             "id": j.id, "name": j.name or "", "client": j.customer_name or "", "sector": shown[j.id]["sector"],
@@ -129,6 +132,38 @@ def site_figures(db: Session = Depends(get_read_db)):
     c = _company(db)
     return _figures(db, c, website_content.published(db, c.id), {},
                     _chosen(website_content.published_projects(db, c.id)), "/api/public/site/photos/%d")
+
+
+# The live man-hours counter. Worked out at most once a minute per company, however many people have the site open; in
+# between, the hours go on from the last count at one hour an hour for each person at work then. Browsers and proxies keep
+# an answer for a few seconds only, so a page opened again does not start from a figure a minute old.
+MAN_HOURS_FOR = 60
+MAN_HOURS_KEPT = 15
+_man_hours_seen = {}
+_man_hours_lock = threading.Lock()
+_clock = time.time
+
+
+def _man_hours(db, c):
+    now = _clock()
+    with _man_hours_lock:
+        hit = _man_hours_seen.get(c.id)
+    if not hit or now - hit[0] >= MAN_HOURS_FOR:
+        hit = (now, worked_hours(db, c.id, datetime.fromtimestamp(now)))
+        with _man_hours_lock:
+            _man_hours_seen[c.id] = hit
+    at, got = hit
+    return {"hours": got["hours"] + got["working_now"] * (now - at) / 3600, "working_now": got["working_now"]}
+
+
+@router.get("/api/public/safe-man-hours")
+def safe_man_hours(db: Session = Depends(get_read_db)):
+    """The man-hours worked without a lost-time incident, as the website counts them, and how fast they are going up now
+    (`per_hour`: hours added each hour, one for each person at work). Totals only - never who, where or how long."""
+    c = _company(db)
+    got = _man_hours(db, c)
+    return JSONResponse({"hours": round(got["hours"], 2), "per_hour": got["working_now"]},
+                        headers={"Cache-Control": "public, max-age=%d" % MAN_HOURS_KEPT})
 
 
 def _image(db, f, thumb, cache):

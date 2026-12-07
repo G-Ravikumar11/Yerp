@@ -55,7 +55,7 @@ export default function SitePage() {
   useLayoutEffect(() => {
     if (reduceMotion() || !root.current) return
     const ctx = gsap.context(() => {
-      gsap.utils.toArray<HTMLElement>('.dtitle, .tblock, .reg, .tile, .stage, .psheet, .qs, .creds, form.enq, .jobs, .titleblock').forEach((el) =>
+      gsap.utils.toArray<HTMLElement>('.dtitle, .tblock, .mhours, .reg, .tile, .stage, .psheet, .qs, .creds, form.enq, .jobs, .titleblock').forEach((el) =>
         gsap.from(el, { opacity: 0.35, y: 14, duration: 0.8, ease: 'power2.out', scrollTrigger: { trigger: el, start: 'top 92%', once: true } }))
     }, root)
     let rt = 0
@@ -74,7 +74,7 @@ export default function SitePage() {
     projects: () => <Projects no={no('projects')} live={live} />,
     build: () => <Build no={no('build')} choose={choose} />,
     process: () => <Process no={no('process')} />,
-    quality: () => <Quality no={no('quality')} live={live} />,
+    quality: () => <Quality no={no('quality')} />,
     quote: () => <Quote no={no('quote')} type={type} setType={setType} toast={toast.show} />,
     careers: () => <Careers no={no('careers')} companyId={live?.company_id} openings={live?.openings ?? []} />,
     story: () => <Story no={no('story')} />,

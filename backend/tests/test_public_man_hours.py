@@ -1,0 +1,112 @@
+"""The website's live man-hours counter: site labour and site staff hours from the first record on, never reset by an
+injury, still running for anyone clocked in at a site today; public, cached, totals only."""
+from datetime import date, datetime, timedelta
+
+import pytest
+
+from app import db as database, models
+from app.routers import website
+from app.services.man_hours import worked_hours
+
+
+@pytest.fixture
+def ours(account, monkeypatch):
+    """This tenant is the company the website is for, with nothing remembered from another test."""
+    with database.SessionLocal() as s:
+        cid = s.query(models.DBClient.id).filter(models.DBClient.email == account["email"]).scalar()
+    monkeypatch.setattr(website, "_company", lambda db: db.get(models.DBClient, cid))
+    monkeypatch.setattr(website, "_man_hours_seen", {})
+    return cid
+
+
+def d(n):
+    return (date.today() - timedelta(days=n)).isoformat()
+
+
+def site(tenant, name="Counter site"):
+    j = tenant.post("/api/jobs", json={"name": name, "customer_name": "Kokapet LLP"}).json()
+    return j.get("id") or j["job"]["id"]
+
+
+def diary(tenant, job, on, heads, hours=8):
+    res = tenant.post("/api/diary", json={"job_id": job, "diary_date": on, "weather": "Clear", "working_hours": hours,
+                                          "labour": [{"trade": "Mason", "headcount": heads, "hours": hours, "rate": 900}]})
+    assert res.status_code == 200, res.text
+
+
+def person(cid, first="Ravi"):
+    with database.SessionLocal() as s:
+        e = models.DBEmployee(client_id=cid, employee_id="E-" + first, first_name=first, last_name="Kumar", email=first + "@x.in",
+                              status="active")
+        s.add(e)
+        s.commit()
+        return e.id
+
+
+def day(cid, emp, on, job=None, clock_in="09:00:00", clock_out="", hours=0.0):
+    with database.SessionLocal() as s:
+        s.add(models.DBAttendance(client_id=cid, employee_id=emp, date=on, job_id=job, clock_in=clock_in, clock_out=clock_out,
+                                  total_hours=hours, status="completed" if clock_out else "present"))
+        s.commit()
+
+
+def test_labour_and_site_staff_add_up_and_an_injury_does_not_reset_it(tenant, client, ours):
+    j = site(tenant)
+    diary(tenant, j, d(5), 10)                                          # 80
+    emp = person(ours)
+    day(ours, emp, d(4), j, clock_out="17:00:00", hours=8)              # 8 at the site
+    day(ours, emp, d(3), None, clock_out="17:00:00", hours=8)           # office: not counted
+    res = tenant.post("/api/safety/incidents", json={
+        "job_id": j, "happened_on": d(2), "kind": "Lost time injury", "lost_days": 3, "happened_at": "10:00", "location": "A",
+        "description": "Slipped", "injured_name": "Ravi", "injury": "", "treatment": "", "immediate_action": "Cordoned"})
+    assert res.status_code == 200, res.text
+    got = client.get("/api/public/safe-man-hours")
+    assert got.status_code == 200
+    assert got.json() == {"hours": 88, "per_hour": 0}
+    assert "max-age" in got.headers["cache-control"] and got.headers["cache-control"].startswith("public")
+    assert client.get("/api/public/site").json()["numbers"]["safe_man_hours"] == 88
+
+
+def test_someone_clocked_in_at_a_site_today_counts_as_it_runs(tenant, ours):
+    j = site(tenant)
+    a, b, c = person(ours, "Ravi"), person(ours, "Sita"), person(ours, "Office")
+    now = datetime.now().replace(hour=13, minute=30, second=0, microsecond=0)
+    today = now.strftime("%Y-%m-%d")
+    day(ours, a, today, j, clock_in="09:00:00")                          # 4.5 so far
+    day(ours, b, today, j, clock_in="08:00:00", clock_out="12:00:00", hours=4)
+    day(ours, c, today, None, clock_in="09:00:00")                      # office: not counted
+    day(ours, a, (now - timedelta(days=1)).strftime("%Y-%m-%d"), j, clock_in="09:00:00")   # yesterday, never clocked out
+    with database.SessionLocal() as s:
+        got = worked_hours(s, ours, now)
+        assert got == {"hours": pytest.approx(8.5), "working_now": 1}
+        # A forgotten clock-out stops counting at the auto clock-out (10 hours by default).
+        late = worked_hours(s, ours, now.replace(hour=23))
+        assert late == {"hours": pytest.approx(14), "working_now": 0}
+
+
+def test_the_count_goes_on_between_counts_and_is_worked_out_once_a_minute(ours, monkeypatch, client):
+    calls = []
+    monkeypatch.setattr(website, "worked_hours", lambda db, cid, now: calls.append(now) or {"hours": 100.0, "working_now": 2})
+    clock = [1_000_000.0]
+    monkeypatch.setattr(website, "_clock", lambda: clock[0])
+    assert client.get("/api/public/safe-man-hours").json() == {"hours": 100, "per_hour": 2}
+    clock[0] += 36                                                      # 36 seconds, two people: 0.02 of an hour
+    assert client.get("/api/public/safe-man-hours").json() == {"hours": 100.02, "per_hour": 2}
+    assert len(calls) == 1
+    clock[0] += 24                                                      # a minute since the count: counted again
+    client.get("/api/public/safe-man-hours")
+    assert len(calls) == 2
+
+
+def test_it_says_nothing_about_any_person(tenant, client, ours):
+    j = site(tenant)
+    emp = person(ours, "Lakshmi")
+    day(ours, emp, date.today().isoformat(), j, clock_in="00:00:01")
+    body = client.get("/api/public/safe-man-hours").json()
+    assert set(body) == {"hours", "per_hour"}
+    assert "Lakshmi" not in str(body) and "E-Lakshmi" not in str(body)
+
+
+def test_it_needs_no_sign_in_and_takes_no_writes(client, ours):
+    assert client.get("/api/public/safe-man-hours").status_code == 200
+    assert client.post("/api/public/safe-man-hours").status_code == 405

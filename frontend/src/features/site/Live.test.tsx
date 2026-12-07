@@ -40,16 +40,13 @@ describe('The projects register', () => {
 })
 
 describe('Quality, safety and credentials', () => {
-  it('shows a credential only with a real value, and the safe man-hours only past the level set', () => {
+  it('shows a credential only with a real value, and leaves the safe man-hours to the live counter in the opening', () => {
     const credentials = [{ label: 'GSTIN', value: '36ABCDE1234F1Z5' }, { label: 'ISO certification', value: 'owner to fill' }, { label: 'RERA', value: '' }]
-    const { container, unmount } = render(withContent({ credentials }, <Quality no={5} live={live([], { safe_man_hours: 50000 })} />))
+    const { container } = render(withContent({ credentials }, <Quality no={5} />))
     expect(within(container).getByText('36ABCDE1234F1Z5')).toBeTruthy()
     expect(within(container).queryByText('ISO certification')).toBeNull()
     expect(container.textContent).not.toMatch(/owner to fill|on request|sample/i)
-    expect(within(container).queryByText(/Safe man-hours/i)).toBeNull()                       // 50,000 is under 1,00,000
-    unmount()
-    render(withContent({ credentials }, <Quality no={5} live={live([], { safe_man_hours: 241600 })} />))
-    expect(screen.getByText('2,41,600')).toBeTruthy()
+    expect(within(container).queryByText(/Safe man-hours/i)).toBeNull()
   })
 })
 

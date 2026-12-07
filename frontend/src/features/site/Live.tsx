@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { credentialShown, type RegisterRow, type Sheet } from './data/content'
 import { DTitle, stateName, waNumber } from './Parts'
-import { imgSrc, inr, sitePath } from './lib'
+import { imgSrc, sitePath } from './lib'
 import { useContent } from './siteContent'
 import { apiPath, sendEnquiry, type Live, type LiveProject } from './siteApi'
 
@@ -106,15 +106,12 @@ export function Projects({ no, live }: { no: number; live: Live | null }) {
   )
 }
 
-/** Quality and safety: the three policies, the credentials register (only items with a real value) and the safe man-hours,
- *  shown once past the level the company set. */
-export function Quality({ no, live }: { no: number; live: Live | null }) {
+/** Quality and safety: the three policies and the credentials register (only items with a real value). The safe man-hours
+ *  are the live counter in the opening (ManHours.tsx). */
+export function Quality({ no }: { no: number }) {
   const { SITE } = useContent()
   const policies = SITE.safety.filter((q) => q.title.trim())
   const creds = SITE.credentials.filter(credentialShown)
-  const hours = live?.numbers.safe_man_hours ?? 0
-  const from = SITE.options.safeHoursFrom ?? 0
-  const showHours = hours > 0 && hours >= from
   const ask = <a className="btn btn--line" href="#quote">Request documents</a>
   return (
     <section className="sec" id="quality" aria-labelledby="quality-h"><div className="wrap">
@@ -131,22 +128,12 @@ export function Quality({ no, live }: { no: number; live: Live | null }) {
           ))}
         </div>
       )}
-      {(creds.length > 0 || showHours) && (
-        <div className={`creds${creds.length && showHours ? '' : ' creds--one'}`}>
-          {creds.length > 0 && (
-            <div>
-              <dl aria-label="Credentials">{creds.map((c) => <div key={c.label}><dt>{c.label}</dt><dd>{c.value}</dd></div>)}</dl>
-              {!showHours && <div style={{ marginTop: '1.2rem' }}>{ask}</div>}
-            </div>
-          )}
-          {showHours && (
-            <div className="hours">
-              <small>Safe man-hours since the last lost-time injury</small>
-              <b className="num">{inr(hours)}</b>
-              <p>Counted live from site attendance and incident records.</p>
-              {ask}
-            </div>
-          )}
+      {creds.length > 0 && (
+        <div className="creds creds--one">
+          <div>
+            <dl aria-label="Credentials">{creds.map((c) => <div key={c.label}><dt>{c.label}</dt><dd>{c.value}</dd></div>)}</dl>
+            <div style={{ marginTop: '1.2rem' }}>{ask}</div>
+          </div>
         </div>
       )}
     </div></section>

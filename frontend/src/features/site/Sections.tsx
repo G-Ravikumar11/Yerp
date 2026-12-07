@@ -3,6 +3,7 @@ import { typeFor } from './data/content'
 import { DTitle, waNumber } from './Parts'
 import { goTo } from './Nav'
 import { asset, imgSrc, inr } from './lib'
+import { ManHours } from './ManHours'
 import { useContent } from './siteContent'
 import type { Live, Opening } from './siteApi'
 
@@ -29,7 +30,7 @@ export function figures(live: Live | null, site: ReturnType<typeof useContent>['
 }
 
 /** The opening: kicker, headline, the two buttons, the site photograph framed with dimension lines and its callout, the
- *  figures in a title block, and who we build for. */
+ *  figures in a title block, the live safe man-hours, and who we build for. */
 export function Hero({ live }: { live: Live | null }) {
   const { COMPANY, SITE } = useContent()
   const h = SITE.hero
@@ -69,6 +70,7 @@ export function Hero({ live }: { live: Live | null }) {
           {(h.noteTitle || h.note) && <div className="note">{h.noteTitle && <b>{h.noteTitle}</b>}{h.note}</div>}
         </dl>
       )}
+      <ManHours />
       {clients.length > 0 && <div className="clients"><small>Building for</small>{clients.map((c) => <span key={c}>{c}</span>)}</div>}
     </div></section>
   )

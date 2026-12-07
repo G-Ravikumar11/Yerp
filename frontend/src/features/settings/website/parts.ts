@@ -40,6 +40,7 @@ export const PARTS: Part[] = [
         },
       },
       { key: 'clients', title: 'Building for', spec: { kind: 'strings', label: 'Clients', item: 'Client', hint: 'Only names you can confirm. Left off the page while empty.' } },
+      { key: 'options', path: ['safeHoursFrom'], title: 'Safe man-hours', spec: { kind: 'number', label: 'Show the live safe man-hours counter once they pass', hint: 'Every hour worked on our sites - labour from the site diaries and staff clocked in at a site - from the first record on, counting live while people are at work. Suggested: 1,00,000.' } },
     ],
   },
   {
@@ -92,7 +93,6 @@ export const PARTS: Part[] = [
       heading('quality'),
       { key: 'safety', spec: { kind: 'list', label: 'Policies', item: 'Policy', title: (v) => String(v.title ?? ''), of: { code: text('Red label', 'HSE, QA, QC'), title: text('Title'), text: long('What we do') }, blank: () => ({ code: '', title: '', text: '' }) } },
       { key: 'credentials', spec: { kind: 'list', label: 'Credentials', item: 'Credential', title: (v) => String(v.label ?? ''), of: { label: text('Name', 'e.g. Contractor registration, ISO 9001, GSTIN, RERA'), value: long('Value', 'The class, number or certificate - only what we can show a copy of. Left empty, it is not shown.') }, blank: () => ({ label: '', value: '' }) } },
-      { key: 'options', path: ['safeHoursFrom'], title: 'Safe man-hours', spec: { kind: 'number', label: 'Show the safe man-hours once they pass', hint: 'Counted live from attendance and incidents. Suggested: 1,00,000.' } },
     ],
   },
   {
