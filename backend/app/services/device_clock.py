@@ -147,6 +147,7 @@ def device_view(d) -> dict:
         "device_id": d.device_id or "", "public_key": d.public_key if d.kind == ANDROID else "",
         "requested_at": d.requested_at or "", "approved_by_name": d.approved_by_name or "", "approved_at": d.approved_at or "",
         "revoked_at": d.revoked_at or "", "revoke_reason": d.revoke_reason or "", "last_used_at": d.last_used_at or "",
+        "note": d.request_note or "",
     }
 
 
@@ -166,9 +167,15 @@ def my_status(db, client_id, employee_id) -> dict:
     return out
 
 
+def clean_note(body) -> str:
+    """What the person wrote about why their phone is changing: one line of plain words, kept short."""
+    return " ".join(str((body or {}).get("note") or "").split())[:300]
+
+
 def _tell_master(db, client_id, emp, d):
+    why = (" Reason: %s" % d.request_note) if d.request_note else ""
     tell_approvers(db, client_id, "Phone registration: %s" % person(emp),
-                   "%s asks to clock in from this %s (%s). Approve it or turn it down." % (person(emp), KIND_LABEL.get(d.kind, d.kind).lower(), d.model or "phone"),
+                   "%s asks to clock in from this %s (%s). Approve it or turn it down.%s" % (person(emp), KIND_LABEL.get(d.kind, d.kind).lower(), d.model or "phone", why),
                    link="/next/approvals")
 
 
@@ -201,7 +208,7 @@ def register_android(db, client_id, emp, body) -> dict:
     for d in mine:
         if d.status == APPROVED:
             d.status, d.revoked_at, d.revoke_reason = REVOKED, stamp(), "The phone made a new key (the app was reinstalled or a fingerprint was added)."
-    row = models.DBEmployeeDevice(client_id=client_id, employee_id=emp.id, kind=ANDROID, device_id=device_id, public_key=key, status=PENDING, **details)
+    row = models.DBEmployeeDevice(client_id=client_id, employee_id=emp.id, kind=ANDROID, device_id=device_id, public_key=key, status=PENDING, request_note=clean_note(body), **details)
     db.add(row)
     db.flush()
     _supersede_waiting(db, emp.id, keep_id=row.id)
@@ -297,7 +304,7 @@ def register_passkey(db, client_id, emp, body) -> dict:
     row = models.DBEmployeeDevice(
         client_id=client_id, employee_id=emp.id, kind=PASSKEY, credential_id=credential_id, public_key=b64(done.credential_public_key),
         sign_count=done.sign_count or 0, aaguid=str(done.aaguid or ""), backup_state=str(getattr(done, "credential_backed_up", "") or ""),
-        model=str(body.get("model") or "")[:80], browser=str(body.get("browser") or "")[:80], status=PENDING)
+        model=str(body.get("model") or "")[:80], browser=str(body.get("browser") or "")[:80], status=PENDING, request_note=clean_note(body))
     db.add(row)
     db.flush()
     _supersede_waiting(db, emp.id, keep_id=row.id)
@@ -506,6 +513,6 @@ def inbox_rows(db, client_id, row_builder):
     for d in listing(db, client_id, PENDING):
         out.append(row_builder(
             "device", "Phone registration", d["id"], d["employee"], 0, party=d["employee"], raised_by=d["employee"], since=d["requested_at"],
-            what="%s: %s" % (d["kind_label"], d["model"] or "phone") + (" (%s)" % d["os_version"] if d["os_version"] else ""),
+            what="%s: %s" % (d["kind_label"], d["model"] or "phone") + (" (%s)" % d["os_version"] if d["os_version"] else "") + ((" - Reason: %s" % d["note"]) if d["note"] else ""),
             reject_label="Turn down", note_to_approve=False, mine=True, waiting_on="the Master", doc_id=d["employee_id"]))
     return out

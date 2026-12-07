@@ -168,6 +168,8 @@ HR_PAYROLL_COLUMNS = (
     ("biometric_punches", "employee_name", "VARCHAR DEFAULT ''"),
     # Device-locked clock-in: the passkey user handle, and whether only a signed punch counts.
     ("employees", "webauthn_user_handle", "VARCHAR DEFAULT ''"), ("attendance_settings", "signed_clock_only", "BOOLEAN DEFAULT FALSE"),
+    # Why a person is changing their phone, in their own words, for the Master to read beside the approval.
+    ("employee_devices", "request_note", "VARCHAR DEFAULT ''"),
 )
 
 # One overtime entry per person per day. Run after any duplicates are removed, or the index cannot be built.

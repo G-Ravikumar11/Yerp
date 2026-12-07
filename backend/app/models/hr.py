@@ -588,6 +588,7 @@ class DBEmployeeDevice(Base):
     revoked_at = Column(String, default="")
     revoke_reason = Column(String, default="")
     last_used_at = Column(String, default="")
+    request_note = Column(String, default="")             # why the person is changing their phone, in their own words
 
 
 class DBClockChallenge(Base):

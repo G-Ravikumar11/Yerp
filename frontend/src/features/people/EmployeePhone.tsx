@@ -46,7 +46,7 @@ export function EmployeePhone({ id }: { id: number }) {
 
       {waiting.map((r) => (
         <div key={r.id} className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
-          <div className="min-w-0"><Badge tone={TONE.PENDING} dot>{WORDS.PENDING}</Badge> <span className="ml-1">{line(r)}</span> <span className="text-muted-foreground">asked {day(r.requested_at)}</span></div>
+          <div className="min-w-0"><Badge tone={TONE.PENDING} dot>{WORDS.PENDING}</Badge> <span className="ml-1">{line(r)}</span> <span className="text-muted-foreground">asked {day(r.requested_at)}</span>{r.note && <p className="mt-1 text-foreground">Reason: {r.note}</p>}</div>
           <div className="flex gap-2">
             <Button size="sm" loading={approve.isPending} onClick={() => approve.mutate(r)}>{current ? 'Approve and replace the old one' : 'Approve'}</Button>
             <Button size="sm" variant="outline" onClick={() => { setReason(''); setTarget({ row: r, what: 'reject' }) }}>Turn down</Button>

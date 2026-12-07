@@ -1,11 +1,13 @@
 import { Capacitor } from '@capacitor/core'
+import { useQuery } from '@tanstack/react-query'
 import { Fingerprint, Smartphone } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Badge, Button } from '@/components/ui'
 import { isApplePhone, phoneKeys, registerPasskey, registerThisAndroid, useMyPhone, type MyPhone } from '@/api/phone'
-import { deviceKeyAvailable } from '@/lib/deviceKey'
+import { deviceKeyAvailable, keyStatus } from '@/lib/deviceKey'
 import { formatDate } from '@/lib/format'
 import { useAction } from '@/lib/mutate'
+import { ChangePhoneAsk } from './ChangePhoneAsk'
 
 const TONE = { APPROVED: 'success', PENDING: 'warning', REJECTED: 'danger', REVOKED: 'danger', none: 'neutral' } as const
 const WORDS = { APPROVED: 'Approved', PENDING: 'Waiting for the Master', REJECTED: 'Turned down', REVOKED: 'Taken off', none: 'No phone yet' } as const
@@ -23,7 +25,10 @@ export default function PhonePage() {
   const android = useAction(registerThisAndroid, { ...refresh, success: 'Sent to the Master for approval.' })
   const passkey = useAction(registerPasskey, { ...refresh, success: 'Sent to the Master for approval.' })
   const status = m?.status ?? 'none'
-  const asking = status === 'APPROVED' ? 'Use this phone instead' : status === 'PENDING' ? 'Ask again' : 'Ask for approval'
+  const key = useQuery({ queryKey: phoneKeys.key, queryFn: keyStatus, enabled: deviceKeyAvailable(), staleTime: 0, refetchOnMount: 'always' })
+  // This phone is the approved one: there is nothing to ask for.
+  const mineHere = status === 'APPROVED' && m?.kind === 'android_key' && !!key.data?.deviceId && m.device_id === key.data.deviceId
+  const asking = status === 'APPROVED' ? 'I changed my phone' : status === 'PENDING' ? 'Ask again' : 'Ask for approval'
 
   return (
     <>
@@ -53,7 +58,9 @@ export default function PhonePage() {
           {deviceKeyAvailable() ? (
             <>
               <p className="text-muted-foreground">This phone makes its own key the first time you open the app. The key stays inside the phone and signs each clock-in only after you unlock it.</p>
-              <Button className="mt-3" loading={android.isPending} onClick={() => android.mutate()}><Smartphone /> {asking}</Button>
+              {mineHere ? null : status === 'APPROVED'
+                ? <ChangePhoneAsk label={asking} busy={android.isPending} onSend={(note) => android.mutate(note)} />
+                : <Button className="mt-3" loading={android.isPending} onClick={() => android.mutate(undefined)}><Smartphone /> {asking}</Button>}
             </>
           ) : app ? (
             <p className="text-muted-foreground">{m?.signed_only === true
@@ -62,7 +69,9 @@ export default function PhonePage() {
           ) : isApplePhone() ? (
             <>
               <p className="text-muted-foreground">On an iPhone you clock in from this website. Make a passkey on this iPhone (Face ID, Touch ID or your passcode); the Master approves it once, and each clock-in then needs a selfie and your face or passcode.</p>
-              <Button className="mt-3" loading={passkey.isPending} onClick={() => passkey.mutate()}><Fingerprint /> {status === 'none' ? 'Set up this iPhone' : asking.replace('this phone', 'this iPhone')}</Button>
+              {status === 'APPROVED'
+                ? <ChangePhoneAsk label={asking} busy={passkey.isPending} onSend={(note) => passkey.mutate(note)} />
+                : <Button className="mt-3" loading={passkey.isPending} onClick={() => passkey.mutate(undefined)}><Fingerprint /> {status === 'none' ? 'Set up this iPhone' : asking.replace('this phone', 'this iPhone')}</Button>}
             </>
           ) : (
             <p className="text-muted-foreground">Clock in from the Y ERP app on your phone. On an Android phone the app sets itself up the first time you open it; on an iPhone, open this page on the iPhone.</p>
