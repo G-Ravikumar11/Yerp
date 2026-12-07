@@ -349,18 +349,28 @@ namespace YerpBiometric
             return null;
         }
 
-        /// <summary>When the machines' punches last reached this database (from the newest DeviceLogs tables), "" when none
-        /// is found. Long ago means the attendance software is not downloading from the machines.</summary>
+        /// <summary>When the machines' punches last reached this database, "" when none is found. Long ago means the
+        /// attendance software is not downloading from the machines. This month's table and the two before are read first,
+        /// by the name the program reads punches from, and only then older ones: a table named for a month still to come,
+        /// or one whose name does not sort as expected, must not make a live database look years old. A time more than a
+        /// day ahead (a machine whose clock was wrong) is not counted.</summary>
         public static string NewestPunch(IDb db)
         {
             try
             {
-                var raw = TablesLike(db, "DeviceLogs[_]%").OrderBy(MonthOrder).ToList();
-                foreach (var t in raw.AsEnumerable().Reverse().Take(3))
+                var have = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var t in TablesLike(db, "DeviceLogs[_]%")) have[t] = t;
+                var now = DateTime.Now;
+                var limit = now.AddDays(1);
+                var current = now.Year * 100 + now.Month;
+                var order = MonthTables(now.AddMonths(-2), now).AsEnumerable().Reverse().Where(have.ContainsKey).Select(n => have[n]).ToList();
+                order.AddRange(have.Values.Where(t => MonthOrder(t) > 0 && MonthOrder(t) <= current && !order.Contains(t))
+                                          .OrderByDescending(MonthOrder).Take(3));
+                foreach (var t in order)
                 {
                     var col = Pick(Columns(db, t), "LogDate", "PunchTime", "LogTime");
                     if (col == null) continue;
-                    var rows = db.Query("SELECT MAX(" + Q(col) + ") FROM " + Q(t));
+                    var rows = db.Query("SELECT MAX(" + Q(col) + ") FROM " + Q(t) + " WHERE " + Q(col) + " <= @p0", limit);
                     if (rows.Count > 0 && rows[0][0] is DateTime) return ((DateTime)rows[0][0]).ToString(TimeFormat, CultureInfo.InvariantCulture);
                 }
             }
@@ -705,17 +715,8 @@ namespace YerpBiometric
                 }
                 // When the machines' punches last reached this database: if that is long ago, nothing is downloading them.
                 DateTime? last = null;
-                foreach (var t in raw.AsEnumerable().Reverse().Take(3))
-                {
-                    var col = Attendance.Pick(Attendance.Columns(db, t), "LogDate", "PunchTime", "LogTime");
-                    if (col == null) continue;
-                    try
-                    {
-                        var v = db.Query("SELECT MAX([" + col + "]) FROM [" + t.Replace("]", "]]") + "]")[0][0];
-                        if (v != null && v != DBNull.Value) { last = Convert.ToDateTime(v, CultureInfo.InvariantCulture); break; }
-                    }
-                    catch (Exception) { }
-                }
+                DateTime parsed;
+                if (DateTime.TryParseExact(Attendance.NewestPunch(db), Attendance.TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed)) last = parsed;
                 if (last == null) Console.WriteLine("   last punch in the database: none found");
                 else
                 {

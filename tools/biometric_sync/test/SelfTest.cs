@@ -37,7 +37,7 @@ namespace YerpBiometric
                 var name = s.Split(new[] { "FROM [" }, StringSplitOptions.None)[1].Split(']')[0];
                 var t = tables[name];
                 var at = Array.IndexOf(t.Key, col);
-                var times = t.Value.Select(r => r[at]).OfType<DateTime>().ToList();
+                var times = t.Value.Select(r => r[at]).OfType<DateTime>().Where(v => args.Length == 0 || v <= (DateTime)args[0]).ToList();
                 return new List<object[]> { new object[] { times.Count > 0 ? (object)times.Max() : null } };
             }
             if (s.Contains("FROM Employees")) return tables["Employees"].Value;
@@ -203,6 +203,19 @@ namespace YerpBiometric
             got = Attendance.Gather(Cfg(), new FakeDb(stale), today);
             Check("old DeviceLogs tables do not hide today's AttendanceLogs", got.Key == "AttendanceLogs" && got.Value.Count == 1, got.Key);
             Check("the newest punch in the database is read", Attendance.NewestPunch(new FakeDb(stale)) == "2019-05-02 09:00:00");
+
+            // The office's database: punches arrive in this month's table, but a table named for a month still to come (empty)
+            // and an old one from 2020 sit beside it. It must not be read as "newest punch 2020".
+            var nowT = DateTime.Now;
+            var thisMonth = string.Format("DeviceLogs_{0}_{1}", nowT.Month, nowT.Year);
+            var later = nowT.AddMonths(3);
+            var live = new Dictionary<string, KeyValuePair<string[], List<object[]>>> {
+                { "DeviceLogs_12_2020", T(new[] { "UserId", "LogDate", "DeviceId" }, new object[] { "5", new DateTime(2020, 12, 27, 8, 32, 0), 1 }) },
+                { string.Format("DeviceLogs_{0}_{1}", later.Month, later.Year), T(new[] { "UserId", "LogDate", "DeviceId" }) },
+                { thisMonth, T(new[] { "UserId", "LogDate", "DeviceId" }, new object[] { "5", nowT.Date.AddHours(8).AddMinutes(25), 82 },
+                               new object[] { "6", nowT.AddYears(5), 82 }) },
+            };
+            Check("a live database is not read as years old", Attendance.NewestPunch(new FakeDb(live)) == nowT.Date.AddHours(8).AddMinutes(25).ToString(Attendance.TimeFormat), Attendance.NewestPunch(new FakeDb(live)));
 
             // When the database cannot be read, Y ERP is told why - so its Biometric tab shows it.
             bodies.Clear();
