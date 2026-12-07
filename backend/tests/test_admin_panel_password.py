@@ -23,3 +23,16 @@ def test_a_proper_password_from_the_environment_opens_it(client, monkeypatch):
     main.ensure_admin_user()
     assert attempt(client, "wrong-password-here").status_code not in (302, 303)
     assert attempt(client, "Panel-Password-2026").status_code in (302, 303)
+
+
+def test_a_session_with_some_other_token_does_not_open_the_panel():
+    import asyncio
+    from app.core.admin import AdminAuth
+
+    class Req:
+        def __init__(self, session): self.session = session
+
+    auth = AdminAuth(secret_key="x")
+    assert asyncio.run(auth.authenticate(Req({"token": "anything"}))) is False
+    assert asyncio.run(auth.authenticate(Req({"token": "admin_token"}))) is False        # no panel user: not made by the panel's own sign-in
+    assert asyncio.run(auth.authenticate(Req({"token": "admin_token", "admin_panel_user": "admin"}))) is True
