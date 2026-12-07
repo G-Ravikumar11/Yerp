@@ -111,7 +111,9 @@ def keep_report(db, client_id, report, refused, now):
             "newest_in_db": newest.strftime("%Y-%m-%d %H:%M:%S") if newest else "", "read": number("read"),
             "ahead": number("ahead"), "refused": refused,
             "clock_off_minutes": int(round((office - now).total_seconds() / 60)) if office else None,
-            "version": text("version", 10)}
+            "version": text("version", 10),
+            # Who the program ran as and what it saw in the database, for working out why it reads nothing.
+            "account": text("account", 120), "detail": text("detail", 600)}
     put_setting(db, client_id, LAST_REPORT, json.dumps(kept))
 
 
@@ -307,10 +309,26 @@ SETUP_FILES = ("YerpBiometric.cs", "build.bat", "SETUP.bat", "run_check.bat", "r
                "make_reader_login.sql", "README.md")
 
 
+TOOL_FOLDER = Path(__file__).resolve().parents[3] / "tools" / "biometric_sync"
+_program = {}
+
+
+def program():
+    """The office program's source as this server has it, with its version: the first 16 hex of SHA-256 of the source with
+    LF line ends - the office program works its own out the same way, and fetches this one when the two differ."""
+    path = TOOL_FOLDER / "YerpBiometric.cs"
+    stamp = path.stat().st_mtime if path.exists() else None
+    if _program.get("stamp") != stamp:
+        source = path.read_text(encoding="utf-8-sig").replace("\r\n", "\n") if path.exists() else ""
+        _program.update(stamp=stamp, source=source,
+                        version=hashlib.sha256(source.encode("utf-8")).hexdigest()[:16] if source else "")
+    return {"version": _program["version"], "source": _program["source"]}
+
+
 def setup_package(db, client, base_url):
     """The office program as a zip, with its config.ini already holding this company's address and a NEW key (the one
     before it stops working). Unzip on the office computer and double-click SETUP.bat."""
-    folder = Path(__file__).resolve().parents[3] / "tools" / "biometric_sync"
+    folder = TOOL_FOLDER
     key = new_key(db, client.id)
     crlf = lambda text: text.replace("\r\n", "\n").replace("\n", "\r\n")        # batch files need Windows line ends
     config = ("; Made by Y ERP for %s. Safe to edit by hand; the set-up fills in the database part.\n"

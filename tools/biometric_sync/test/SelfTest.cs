@@ -260,6 +260,13 @@ namespace YerpBiometric
             Check("age in words", Setup.Age("2020-12-27 08:32:00").StartsWith("27 Dec 2020 08:32 (") && Setup.Age("") == "no punches");
             Check("a database error says what to do", Program.Explain(new ApplicationException("Cannot open database \"etimetracklite\" requested by the login.")).Contains("SETUP.bat as administrator"));
 
+            // Updating itself: a version is the same whatever the line ends, and differs when the program does.
+            var lf = "class A {}\nclass B {}\n";
+            Check("a version does not depend on line ends", Updater.VersionOf(lf) == Updater.VersionOf(lf.Replace("\n", "\r\n")) && Updater.VersionOf(lf).Length == 16);
+            Check("a changed program has another version", Updater.VersionOf(lf) != Updater.VersionOf(lf + "// fix\n"));
+            Check("a run says who it ran as and which program it is", bodies.Count > 0 && ((Dictionary<string, object>)bodies[bodies.Count - 1]["report"]).ContainsKey("account")
+                  && ((Dictionary<string, object>)bodies[bodies.Count - 1]["report"]).ContainsKey("program"));
+
             Console.WriteLine(string.Format("{0} passed, {1} failed", passed, failed));
             return failed == 0 ? 0 : 1;
         }

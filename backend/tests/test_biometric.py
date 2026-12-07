@@ -191,11 +191,13 @@ def test_the_office_program_s_report_is_kept_and_shown(tenant):
     res = tenant.post("/api/biometric/punches", headers={"X-Biometric-Key": key}, json={
         "punches": [], "agent": "OFFICE-PC (not read)",
         "report": {"error": "Login failed for user 'NT AUTHORITY\\SYSTEM'.", "source": "not read", "computer_time": office_clock,
-                   "newest_in_db": "2026-10-02 18:01:00", "read": 0, "ahead": 2, "version": 4}})
+                   "newest_in_db": "2026-10-02 18:01:00", "read": 0, "ahead": 2, "version": 4,
+                   "account": "OFFICE-PC$", "detail": "language us_english; AttendanceDate datetime; rows since 2026-12-05: 0"}})
     assert res.status_code == 200, res.text
     r = tenant.get("/api/biometric/status").json()["report"]
     assert "Login failed" in r["error"] and r["newest_in_db"] == "2026-10-02 18:01:00" and r["ahead"] == 2
     assert 93 <= r["clock_off_minutes"] <= 96
+    assert r["account"] == "OFFICE-PC$" and "rows since" in r["detail"]
     # The next good run clears the error; a punch refused here is counted.
     future = (datetime.now() + timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")
     tenant.post("/api/biometric/punches", headers={"X-Biometric-Key": key}, json={
@@ -217,3 +219,16 @@ def test_the_set_up_package_reads_two_days_back_and_has_room_for_a_proxy(tenant)
     setup = z.read("biometric_sync/SETUP.bat").decode()
     # A folder like "biometric_sync (1)" must not break it: no path inside an if ( ... ) block.
     assert "goto admin" in setup and "if errorlevel 1 (" not in setup
+
+
+def test_the_office_program_is_told_of_a_newer_version_and_can_fetch_it_with_its_key(tenant):
+    """The office program updates itself: every answer names the version this server has, and the source is given to
+    the company's key only."""
+    import hashlib
+    key = key_for(tenant)
+    answer = send(tenant, key, []).json()
+    got = tenant.get("/api/biometric/program", headers={"X-Biometric-Key": key}).json()
+    assert answer["program"] == got["version"] and len(got["version"]) == 16
+    assert "class Updater" in got["source"] and "\r" not in got["source"]
+    assert hashlib.sha256(got["source"].encode("utf-8")).hexdigest()[:16] == got["version"]
+    assert tenant.get("/api/biometric/program", headers={"X-Biometric-Key": "wrong"}).status_code == 401

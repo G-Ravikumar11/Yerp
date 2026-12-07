@@ -26,7 +26,16 @@ def receive_punches(body: dict = Body(...), x_biometric_key: str = Header(defaul
     result = bio.take_punches(db, client, [r for r in rows if isinstance(r, dict)], agent=body.get("agent") or "",
                               report=body.get("report") if isinstance(body.get("report"), dict) else None)
     db.commit()
-    return result
+    # The version of the office program this server has: one that differs fetches it from /api/biometric/program and
+    # updates itself, so a fix reaches the office without anybody reinstalling.
+    return {**result, "program": bio.program()["version"]}
+
+
+@router.get("/api/biometric/program")
+def office_program(x_biometric_key: str = Header(default=""), db: Session = Depends(get_read_db)):
+    """The office program's source, for it to update itself. Only with the company's key."""
+    bio.client_for_key(db, x_biometric_key)
+    return bio.program()
 
 
 @router.get("/api/biometric/ping")

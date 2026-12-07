@@ -378,6 +378,47 @@ namespace YerpBiometric
             return "";
         }
 
+        /// <summary>What the database looks like to this account when a run reads nothing from AttendanceLogs: who it signed
+        /// in as and in which language (a login's language changes how SQL Server reads a date kept as text), the date
+        /// column's type, how many rows it sees since `since`, the newest date and a sample in-time. Sent to Y ERP, so why a
+        /// run reads nothing can be seen there without anybody at the office.</summary>
+        public static string Diagnose(IDb db, DateTime since)
+        {
+            var parts = new List<string>();
+            try
+            {
+                var r = db.Query("SELECT SUSER_SNAME(), @@LANGUAGE, DB_NAME()")[0];
+                parts.Add("signed in as " + Str(r[0]) + ", language " + Str(r[1]) + ", database " + Str(r[2]));
+            }
+            catch (Exception exc) { parts.Add("who: " + Program.Short(exc)); }
+            Dictionary<string, string> cols;
+            try { cols = Columns(db, "AttendanceLogs"); } catch (Exception exc) { parts.Add("columns: " + Program.Short(exc)); return string.Join("; ", parts); }
+            string day = Pick(cols, "AttendanceDate"), tIn = Pick(cols, "InTime");
+            if (day == null) { parts.Add("AttendanceLogs has no AttendanceDate (" + cols.Count + " columns seen)"); return string.Join("; ", parts); }
+            try
+            {
+                foreach (var r in db.Query("SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'AttendanceLogs' AND COLUMN_NAME IN (@p0, @p1)", day, tIn ?? day))
+                    parts.Add(Str(r[0]) + " " + Str(r[1]));
+            }
+            catch (Exception exc) { parts.Add("types: " + Program.Short(exc)); }
+            try { parts.Add("rows since " + since.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ": " + Str(db.Query("SELECT COUNT(*) FROM AttendanceLogs WHERE " + Q(day) + " >= @p0", since.Date)[0][0])); }
+            catch (Exception exc) { parts.Add("rows: " + Program.Short(exc)); }
+            try { parts.Add("all rows: " + Str(db.Query("SELECT COUNT(*) FROM AttendanceLogs")[0][0])); }
+            catch (Exception exc) { parts.Add("all rows: " + Program.Short(exc)); }
+            try { parts.Add("newest date: " + Str(db.Query("SELECT CONVERT(nvarchar(30), MAX(" + Q(day) + "), 120) FROM AttendanceLogs")[0][0])); }
+            catch (Exception exc) { parts.Add("newest: " + Program.Short(exc)); }
+            if (tIn != null)
+            {
+                try
+                {
+                    var rows = db.Query("SELECT TOP 1 CONVERT(nvarchar(30), " + Q(day) + ", 120), CONVERT(nvarchar(40), " + Q(tIn) + ") FROM AttendanceLogs WHERE " + Q(tIn) + " IS NOT NULL ORDER BY " + Q(day) + " DESC");
+                    if (rows.Count > 0) parts.Add("latest row: " + Str(rows[0][0]) + " in " + Str(rows[0][1]));
+                }
+                catch (Exception exc) { parts.Add("sample: " + Program.Short(exc)); }
+            }
+            return string.Join("; ", parts);
+        }
+
         /// <summary>The raw logs are used when a month table near the time being read exists (this month or the one before):
         /// DeviceLogs tables left from years ago must not hide today's attendance in AttendanceLogs.</summary>
         public static bool RecentRawLogs(IDb db, DateTime since)
@@ -430,7 +471,7 @@ namespace YerpBiometric
             catch (UriFormatException) { throw new ApplicationException("The Y ERP address in config.ini is not a web address: " + url); }
             req.Method = body == null ? "GET" : "POST";
             req.Timeout = 40000; req.ReadWriteTimeout = 40000;
-            req.UserAgent = "yerp-biometric-sync/4 (.NET)";
+            req.UserAgent = "yerp-biometric-sync/5 (.NET)";
             req.Headers["X-Biometric-Key"] = cfg.Get("yerp", "api_key").Trim();
             var proxy = cfg.Get("yerp", "proxy").Trim();
             if (proxy.Length > 0)
@@ -614,16 +655,24 @@ namespace YerpBiometric
             else since = DateTime.Today;                                                             // first run: today
             if (since > DateTime.Now) since = DateTime.Today;           // a "last sent" in the future (a clock put right since) must not stop it
             KeyValuePair<string, List<Punch>> got;
-            string newestInDb;
+            string newestInDb, detail = "";
             try
             {
-                if (db != null) { got = Attendance.Gather(cfg, db, since); newestInDb = Attendance.NewestPunch(db); }
-                else using (var conn = Connect(cfg)) { got = Attendance.Gather(cfg, conn, since); newestInDb = Attendance.NewestPunch(conn); }
+                if (db != null)
+                {
+                    got = Attendance.Gather(cfg, db, since); newestInDb = Attendance.NewestPunch(db);
+                    if (got.Value.Count == 0 && got.Key == "AttendanceLogs") detail = Attendance.Diagnose(db, since);
+                }
+                else using (var conn = Connect(cfg))
+                {
+                    got = Attendance.Gather(cfg, conn, since); newestInDb = Attendance.NewestPunch(conn);
+                    if (got.Value.Count == 0 && got.Key == "AttendanceLogs") detail = Attendance.Diagnose(conn, since);
+                }
             }
             catch (Exception exc)
             {
                 // Y ERP is told what went wrong, so its Biometric tab shows it without anybody opening sync.log here.
-                try { send("/api/biometric/punches", Body(new List<Punch>(), "not read", Report("", "", 0, 0, Explain(exc)))); }
+                try { Updater.Heard(send("/api/biometric/punches", Body(new List<Punch>(), "not read", Report("", "", 0, 0, Explain(exc))))); }
                 catch (Exception) { }
                 throw;
             }
@@ -637,20 +686,21 @@ namespace YerpBiometric
             // Reading AttendanceLogs, the raw DeviceLogs tables say nothing (an office can have left them years ago): the
             // newest punch is the newest one read.
             if (source != "DeviceLogs") newestInDb = punches.Count > 0 ? punches.Max(p => p.Time) : "";
-            var report = Report(source, newestInDb, got.Value.Count, ahead, "");
+            var report = Report(source, newestInDb, got.Value.Count, ahead, "", detail);
             var sentAlready = new HashSet<string>(state.Recent);
             var fresh = punches.Where(p => !sentAlready.Contains(p.Key)).ToList();
             if (fresh.Count == 0)
             {
-                Log.Info(string.Format("nothing new since {0} ({1}{2})", since.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), source,
-                    newestInDb.Length > 0 ? ", newest punch in the database " + newestInDb : ""));
-                send("/api/biometric/punches", Body(new List<Punch>(), source, report));            // still says "I am alive"
+                Log.Info(string.Format("nothing new since {0} ({1}, read {3}{2})", since.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), source,
+                    newestInDb.Length > 0 ? ", newest punch in the database " + newestInDb : "", got.Value.Count));
+                Updater.Heard(send("/api/biometric/punches", Body(new List<Punch>(), source, report)));   // still says "I am alive"
                 return 0;
             }
             int added = 0, unmatched = 0, refused = 0;
             for (int i = 0; i < fresh.Count; i += Batch)
             {
                 var res = send("/api/biometric/punches", Body(fresh.Skip(i).Take(Batch).ToList(), source, report));
+                Updater.Heard(res);
                 object n, um, rf;
                 if (res.TryGetValue("new", out n) && n != null) added += Convert.ToInt32(n, CultureInfo.InvariantCulture);
                 if (res.TryGetValue("refused", out rf) && rf != null) refused += Convert.ToInt32(rf, CultureInfo.InvariantCulture);
@@ -664,21 +714,23 @@ namespace YerpBiometric
             var keys = punches.Select(p => p.Key).ToList();
             state.Recent = keys.Skip(Math.Max(0, keys.Count - 20000)).ToList();
             state.Save(StatePath);
-            Log.Info(string.Format("sent {0} punches from {1}: {2} new{3}{4}", fresh.Count, source, added,
+            Log.Info(string.Format("sent {0} punches from {1} (read {5}): {2} new{3}{4}", fresh.Count, source, added,
                 unmatched > 0 ? string.Format(", {0} employee number{1} Y ERP does not know - see People > Attendance > Biometric", unmatched, unmatched == 1 ? "" : "s") : "",
-                refused > 0 ? string.Format(", {0} refused by Y ERP (no number, or dated more than 10 minutes ahead of its clock or 120 days back)", refused) : ""));
+                refused > 0 ? string.Format(", {0} refused by Y ERP (no number, or dated more than 10 minutes ahead of its clock or 120 days back)", refused) : "", got.Value.Count));
             return added;
         }
 
         /// <summary>How this run went, for Y ERP's Biometric tab: where it read, the newest punch in the attendance
         /// database, how many it read, how many were dated ahead of this computer's clock, the error if it could not read,
         /// and this computer's own clock (Y ERP compares it with its own).</summary>
-        static Dictionary<string, object> Report(string source, string newestInDb, int read, int ahead, string error)
+        static Dictionary<string, object> Report(string source, string newestInDb, int read, int ahead, string error, string detail = "")
         {
             var d = new Dictionary<string, object>();
             d["source"] = source; d["newest_in_db"] = newestInDb; d["read"] = read; d["ahead"] = ahead; d["error"] = error;
+            d["account"] = Environment.UserDomainName + "\\" + Environment.UserName; d["detail"] = detail;
+            d["program"] = Updater.OwnVersion();
             d["computer_time"] = DateTime.Now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
-            d["version"] = 4;
+            d["version"] = 5;
             return d;
         }
 
@@ -755,13 +807,22 @@ namespace YerpBiometric
             try
             {
                 if (list.Contains("--setup")) return Setup.Run();
+                if (list.Contains("--works")) { Console.WriteLine("ok " + Updater.OwnVersion()); return 0; }   // a new build proving it starts
+                var from = list.IndexOf("--update-from");                    // the same update by hand, from a .cs file here
+                if (from >= 0 && from + 1 < args.Length)
+                {
+                    var problem = Updater.Install(File.ReadAllText(args[from + 1], Encoding.UTF8));
+                    Console.WriteLine(problem ?? "updated to version " + Updater.OwnVersion());
+                    return problem == null ? 0 : 1;
+                }
                 if (!File.Exists(ConfigPath)) { Console.WriteLine("config.ini is missing. Run SETUP.bat, which makes it for you."); return 1; }
                 var cfg = Settings.Read(ConfigPath);
                 if (list.Contains("--check")) return Check(cfg) ? 0 : 1;
                 if (list.Contains("--once") || backfill > 0)
                 {
                     Log.Quiet = list.Contains("--quiet");
-                    RunOnce(cfg, backfill);
+                    try { RunOnce(cfg, backfill); }
+                    finally { Updater.Maybe(cfg); }      // even a run that could not read the database takes a newer program
                     return 0;
                 }
                 var every = Math.Max(30, cfg.GetInt("yerp", "every_seconds", 60));
@@ -770,6 +831,7 @@ namespace YerpBiometric
                 {
                     try { RunOnce(cfg, 0); }
                     catch (Exception exc) { Log.Error(Short(exc) + " - will try again"); }   // the network or the database being down is not the end
+                    Updater.Maybe(cfg);
                     Thread.Sleep(every * 1000);
                 }
             }
@@ -791,6 +853,108 @@ namespace YerpBiometric
         {
             object v;
             return d.TryGetValue(key, out v) ? v : null;
+        }
+    }
+
+    // --- updating itself from Y ERP ---------------------------------------------------------------------------------------
+
+    /// <summary>Y ERP says, in its answer to every send, which version of this program it has. When that is not the one
+    /// here, the new source is fetched with the same key, made into a program with the same C# compiler build.bat uses,
+    /// tried, and put in place of this one: the next minute's run is the new program. Nobody has to reinstall anything.
+    /// A version that will not build or start is not tried again for six hours, and this one keeps running.</summary>
+    public static class Updater
+    {
+        static string offered = "";
+        public static string SourcePath { get { return Path.Combine(Program.Here, "YerpBiometric.cs"); } }
+        static string FailedPath { get { return Path.Combine(Program.Here, "update-failed.txt"); } }
+
+        /// <summary>The same for the same program whatever its line ends: the first 16 hex of SHA-256 of the source with \n.</summary>
+        public static string VersionOf(string source)
+        {
+            var text = (source ?? "").Replace("\r\n", "\n");
+            using (var sha = SHA256.Create())
+                return string.Concat(sha.ComputeHash(Encoding.UTF8.GetBytes(text)).Take(8).Select(b => b.ToString("x2")));
+        }
+
+        public static string OwnVersion()
+        {
+            try { return File.Exists(SourcePath) ? VersionOf(File.ReadAllText(SourcePath, Encoding.UTF8)) : ""; }
+            catch (Exception) { return ""; }
+        }
+
+        /// <summary>Notes the version Y ERP has, from its answer to a send.</summary>
+        public static void Heard(Dictionary<string, object> answer)
+        {
+            object v;
+            if (answer != null && answer.TryGetValue("program", out v) && v != null) offered = Convert.ToString(v, CultureInfo.InvariantCulture).Trim();
+        }
+
+        /// <summary>Takes the version Y ERP has when it is not this one. Never throws: a failed update leaves this program running.</summary>
+        public static void Maybe(Settings cfg)
+        {
+            try
+            {
+                if (offered.Length == 0 || offered == OwnVersion()) return;
+                if (File.Exists(FailedPath))
+                {
+                    var lines = File.ReadAllLines(FailedPath);
+                    if (lines.Length > 0 && lines[0] == offered && File.GetLastWriteTime(FailedPath) > DateTime.Now.AddHours(-6)) return;
+                }
+                var got = Erp.Call(cfg, "/api/biometric/program");
+                object src, ver;
+                if (!got.TryGetValue("source", out src) || !got.TryGetValue("version", out ver)) return;
+                var source = Convert.ToString(src);
+                if (VersionOf(source) != Convert.ToString(ver)) { Fail(offered, "the program from Y ERP arrived damaged"); return; }
+                var problem = Install(source);
+                if (problem != null) { Fail(offered, problem); return; }
+                try { File.Delete(FailedPath); } catch (Exception) { }
+                Log.Info("updated itself to version " + VersionOf(source) + " from Y ERP");
+            }
+            catch (Exception exc) { Log.Warn("could not update itself: " + Program.Short(exc)); }
+        }
+
+        static void Fail(string version, string why)
+        {
+            Log.Warn("could not update itself to version " + version + ": " + why + " (tries again in 6 hours)");
+            try { File.WriteAllLines(FailedPath, new[] { version, why }); } catch (Exception) { }
+        }
+
+        /// <summary>Builds `source` beside this program, checks the new one starts, and swaps them. null when it worked.</summary>
+        public static string Install(string source)
+        {
+            var dir = Program.Here;
+            string nextCs = Path.Combine(dir, "YerpBiometric.next.cs"), nextExe = Path.Combine(dir, "YerpBiometric.next.exe");
+            string exe = Path.Combine(dir, "YerpBiometric.exe"), oldExe = Path.Combine(dir, "YerpBiometric.old.exe");
+            File.WriteAllText(nextCs, source.Replace("\r\n", "\n").Replace("\n", "\r\n"), new UTF8Encoding(false));
+            var csc = Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "csc.exe");
+            if (!File.Exists(csc)) return "no C# compiler at " + csc;
+            var built = Run(csc, "/nologo /target:exe /platform:anycpu /optimize+ /out:\"" + nextExe + "\" /r:System.Web.Extensions.dll \"" + nextCs + "\"", 120);
+            if (built != null || !File.Exists(nextExe)) return "it would not build: " + (built ?? "no program made");
+            var started = Run(nextExe, "--works", 30);
+            if (started != null) return "the new program would not start: " + started;
+            // A running program can be renamed on Windows (not overwritten): this one becomes .old, the new one takes its name.
+            try { if (File.Exists(oldExe)) File.Delete(oldExe); } catch (Exception) { }
+            File.Move(exe, oldExe);
+            try { File.Move(nextExe, exe); }
+            catch (Exception) { File.Move(oldExe, exe); throw; }
+            File.Copy(nextCs, SourcePath, true);
+            try { File.Delete(nextCs); } catch (Exception) { }
+            return null;
+        }
+
+        /// <summary>Runs a program and waits; null when it ended well, otherwise what it said.</summary>
+        static string Run(string file, string args, int seconds)
+        {
+            var p = new ProcessStartInfo(file, args) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true, WorkingDirectory = Program.Here };
+            using (var proc = Process.Start(p))
+            {
+                var output = proc.StandardOutput.ReadToEndAsync();
+                var errors = proc.StandardError.ReadToEndAsync();
+                if (!proc.WaitForExit(seconds * 1000)) { try { proc.Kill(); } catch (Exception) { } return "it did not finish in " + seconds + " seconds"; }
+                if (proc.ExitCode == 0) return null;
+                var said = (output.Result + errors.Result).Trim();
+                return said.Length > 300 ? said.Substring(0, 300) : said;
+            }
         }
     }
 
@@ -1066,10 +1230,15 @@ namespace YerpBiometric
         }
 
         /// <summary>The every-minute Windows task, as SYSTEM so it runs with nobody signed in. Needs an administrator.</summary>
-        static bool InstallTask()
+        static string TaskCommand(string runAs)
         {
             var exe = Path.Combine(Program.Here, "YerpBiometric.exe");
-            var problem = RunTool("schtasks", string.Format("/Create /F /TN \"{0}\" /SC MINUTE /MO 1 /RU SYSTEM /RL HIGHEST /TR \"\\\"{1}\\\" --once --quiet\"", Program.Task, exe));
+            return string.Format("/Create /F /TN \"{0}\" /SC MINUTE /MO 1 /RU {2} /RL HIGHEST /TR \"\\\"{1}\\\" --once --quiet\"", Program.Task, exe, runAs);
+        }
+
+        static bool InstallTask()
+        {
+            var problem = RunTool("schtasks", TaskCommand("SYSTEM"));
             if (problem == null) return true;
             Console.WriteLine("   Windows said: " + (problem.Length > 200 ? problem.Substring(0, 200) : problem));
             Console.WriteLine("   Right-click SETUP.bat and choose 'Run as administrator', then run it again.");
@@ -1079,8 +1248,11 @@ namespace YerpBiometric
         /// <summary>Runs the task once now and waits for it to say how it went in sync.log: the proof that the SYSTEM
         /// account can read the database, which this window (signed in as somebody else) cannot test itself.</summary>
         /// <summary>null: it worked; otherwise what went wrong, in words.</summary>
-        static string TaskWorks()
+        static string TaskWorks() { string tail; return TaskWorks(out tail); }
+
+        static string TaskWorks(out string tail)
         {
+            tail = "";
             var logPath = Path.Combine(Program.Here, "sync.log");
             long before = File.Exists(logPath) ? new FileInfo(logPath).Length : 0;
             var problem = RunTool("schtasks", string.Format("/Run /TN \"{0}\"", Program.Task));
@@ -1089,7 +1261,6 @@ namespace YerpBiometric
             {
                 Thread.Sleep(1000);
                 if (!File.Exists(logPath) || new FileInfo(logPath).Length <= before) continue;
-                string tail;
                 using (var f = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
                     f.Seek(before, SeekOrigin.Begin);
@@ -1314,13 +1485,40 @@ namespace YerpBiometric
             }
             Console.WriteLine(string.Format("   done: the task '{0}' runs every minute, with nobody signed in.", Program.Task));
             Console.WriteLine("   trying it once now, as Windows will every minute (up to a minute and a half) ...");
-            var wrong = TaskWorks();
+            string tail;
+            var wrong = TaskWorks(out tail);
             if (wrong != null)
             {
                 Console.WriteLine("   " + wrong);
                 Console.WriteLine("   The every-minute task does not work yet. Y ERP's Biometric tab shows what it reports;");
                 Console.WriteLine("   run SETUP.bat again, or send sync.log to whoever looks after Y ERP.");
                 return 1;
+            }
+            // The task runs as the computer's SYSTEM account, this window as the person signed in. If SQL Server shows SYSTEM no
+            // punches while it shows this account some, the task is made to run as this account instead.
+            int here_read = -1;
+            try { using (var c = Program.Connect(here)) here_read = Attendance.Gather(here, c, DateTime.Now.AddDays(-2)).Value.Count; } catch (Exception) { }
+            var taskRead = System.Text.RegularExpressions.Regex.Match(tail, @"\bread (\d+)\b");
+            if (here_read > 0 && taskRead.Success && taskRead.Groups[1].Value == "0")
+            {
+                var who = Environment.UserDomainName + "\\" + Environment.UserName;
+                Console.WriteLine(string.Format("   The task read 0 punches as the SYSTEM account, while this account ({0}) reads {1}.", who, here_read));
+                Console.WriteLine("   It can run as " + who + " instead (it still runs with nobody signed in).");
+                var secret = AskSecret("   Windows password of " + who + " (not shown; Enter to skip)");
+                if (secret.Length > 0)
+                {
+                    var problem = RunTool("schtasks", TaskCommand("\"" + who + "\" /RP \"" + secret.Replace("\"", "\\\"") + "\""));
+                    if (problem != null) Console.WriteLine("   Windows said: " + (problem.Length > 200 ? problem.Substring(0, 200) : problem));
+                    else
+                    {
+                        Console.WriteLine("   the task now runs as " + who + "; trying it again ...");
+                        wrong = TaskWorks(out tail);
+                        taskRead = System.Text.RegularExpressions.Regex.Match(tail, @"\bread (\d+)\b");
+                        if (wrong != null) Console.WriteLine("   " + wrong);
+                        else if (taskRead.Success && taskRead.Groups[1].Value != "0") Console.WriteLine("   now it reads " + taskRead.Groups[1].Value + " punches.");
+                        else Console.WriteLine("   it still reads none. Y ERP's Biometric tab shows what it sees; send a photo of it.");
+                    }
+                }
             }
             Console.WriteLine("   it works: the task read the database and reached Y ERP.");
             Console.WriteLine();

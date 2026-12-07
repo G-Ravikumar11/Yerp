@@ -27,6 +27,12 @@ describe("What the office biometric program reports, in words", () => {
     expect(officeProblems(report({ newest_in_db: '2026-12-05 18:00:00' }), new Date('2026-12-07T08:00:00'))).toEqual([])
   })
 
+  it('says what the program sees when it reads nothing', () => {
+    const got = officeProblems(report({ source: 'AttendanceLogs', read: 0, account: 'NT AUTHORITY/SYSTEM', detail: 'rows since 2026-12-05: 0' }), NOW, '2026-12-07 17:49:23')
+    expect(got).toHaveLength(1)
+    expect(got[0].text).toMatch(/read no punches .*running as NT AUTHORITY\/SYSTEM.*rows since 2026-12-05: 0/)
+  })
+
   it('does not call the office stale when punches arrived today from AttendanceLogs', () => {
     // The office: raw DeviceLogs stop in 2020, the program reads AttendanceLogs, and punches came in today.
     const office = report({ source: 'AttendanceLogs', newest_in_db: '2020-12-27 08:32:02', read: 0 })

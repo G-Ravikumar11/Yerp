@@ -15,6 +15,10 @@ export interface OfficeReport {
   refused: number
   /** The office computer's clock against the server's, in minutes (+ ahead). */
   clock_off_minutes: number | null
+  /** The Windows account the program ran as. */
+  account?: string
+  /** What it saw in the database when it read nothing: sign-in, language, column types, rows. */
+  detail?: string
 }
 
 /** What is wrong at the office, from the program's own report, in words for whoever looks after it.
@@ -35,6 +39,7 @@ export function officeProblems(r: OfficeReport | null | undefined, today = new D
   if (off !== null && off !== undefined && Math.abs(off) > 10)
     out.push({ tone: 'warning', text: `The office computer's clock is ${Math.abs(off) >= 120 ? `${Math.round(Math.abs(off) / 60)} hours` : `${Math.abs(off)} minutes`} ${off > 0 ? 'ahead' : 'behind'}. Set its date and time right (and the machines' clocks with it).` })
   if (r.ahead > 0) out.push({ tone: 'warning', text: `${r.ahead} punch${r.ahead === 1 ? ' is' : 'es are'} dated after the office computer's clock - a machine's clock is fast. Set it right on the machine.` })
+  if (r.detail) out.push({ tone: 'warning', text: `It read no punches from the last two days${r.account ? ` (running as ${r.account})` : ''}. What it sees: ${r.detail}` })
   if (r.refused > 0) out.push({ tone: 'warning', text: `${r.refused} punch${r.refused === 1 ? ' was' : 'es were'} refused: no number on it, or dated more than 10 minutes ahead or 120 days back.` })
   return out
 }

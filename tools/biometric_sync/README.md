@@ -30,6 +30,14 @@ Internet is needed only for reaching Y ERP itself.
 
 To bring in more history later: `YerpBiometric.exe --backfill 30` (in this folder).
 
+## It updates itself
+
+Every answer from Y ERP names the version of this program it has. When that is not the one here, the program fetches
+the new source with its key, makes it with the same compiler `build.bat` uses, checks the new one starts, and puts it in
+place (the one before is kept as `YerpBiometric.old.exe`). The next minute's run is the new program, so fixes reach the
+office without anybody reinstalling. A version that will not build or start is left alone for six hours and this one
+keeps running; `sync.log` says which. By hand: `YerpBiometric.exe --update-from some.cs`.
+
 ## In Y ERP afterwards
 
 The Biometric tab says **Working** when punches are arriving.
@@ -55,6 +63,9 @@ The Biometric tab says **Working** when punches are arriving.
 - **".NET Framework 4.5 or newer"**: see *Which Windows* above.
 - **"key is not in use"** or **401**: a new package or key was made in Y ERP. Download the package again and run
   `SETUP.bat`.
+- **The task reads no punches** although `run_check.bat` shows them: SQL Server shows the computer's SYSTEM account, which
+  the every-minute task runs as, less than the person signed in. The set-up notices this and offers to run the task as
+  that Windows account (it asks for its password once). Y ERP's Biometric tab shows what the task sees.
 - **Login failed** in `sync.log`: run `SETUP.bat` again; it gives the access afresh.
 - **"newest punch ... days ago"** in the set-up: the database found is an old copy; eTimeTrackLite saves today's
   punches somewhere else. The set-up looks at every SQL Server and database on the computer and takes the one with the
