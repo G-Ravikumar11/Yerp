@@ -419,6 +419,28 @@ namespace YerpBiometric
             return string.Join("; ", parts);
         }
 
+        /// <summary>The newest punch in the database whichever table eTimeTrackLite fills: the raw DeviceLogs, or the daily
+        /// AttendanceLogs (its newest day up to now; an office can have stopped filling DeviceLogs years ago). "" when none.</summary>
+        public static string NewestAny(IDb db)
+        {
+            var best = NewestPunch(db);
+            try
+            {
+                var day = Pick(Columns(db, "AttendanceLogs"), "AttendanceDate");
+                if (day != null)
+                {
+                    var rows = db.Query("SELECT MAX(" + Q(day) + ") FROM " + Q("AttendanceLogs") + " WHERE " + Q(day) + " <= @p0", DateTime.Now);
+                    if (rows.Count > 0 && rows[0][0] is DateTime)
+                    {
+                        var d = ((DateTime)rows[0][0]).ToString(TimeFormat, CultureInfo.InvariantCulture);
+                        if (string.CompareOrdinal(d, best) > 0) best = d;
+                    }
+                }
+            }
+            catch (Exception) { }
+            return best;
+        }
+
         /// <summary>The raw logs are used when a month table near the time being read exists (this month or the one before):
         /// DeviceLogs tables left from years ago must not hide today's attendance in AttendanceLogs.</summary>
         public static bool RecentRawLogs(IDb db, DateTime since)
@@ -639,6 +661,17 @@ namespace YerpBiometric
             return msg;
         }
 
+        /// <summary>Attendance.Diagnose, at most every 30 minutes (it counts the whole table): in between, the last one.</summary>
+        static string Diagnosis(IDb db, DateTime since)
+        {
+            var path = Path.Combine(Here, "diagnosis-" + string.Concat(Environment.UserName.Where(char.IsLetterOrDigit)) + ".txt");   // one for each account it runs as
+            try { if (File.Exists(path) && File.GetLastWriteTime(path) > DateTime.Now.AddMinutes(-30)) return File.ReadAllText(path, Encoding.UTF8); }
+            catch (Exception) { }
+            var found = Attendance.Diagnose(db, since);
+            try { File.WriteAllText(path, found, new UTF8Encoding(false)); } catch (Exception) { }
+            return found;
+        }
+
         static string AgentName(string source) { return Environment.MachineName + " (" + source + ")"; }
 
         /// <summary>Sends what is new. `db` is given by the tests; otherwise the attendance database is opened here.</summary>
@@ -660,13 +693,13 @@ namespace YerpBiometric
             {
                 if (db != null)
                 {
-                    got = Attendance.Gather(cfg, db, since); newestInDb = Attendance.NewestPunch(db);
-                    if (got.Value.Count == 0 && got.Key == "AttendanceLogs") detail = Attendance.Diagnose(db, since);
+                    got = Attendance.Gather(cfg, db, since); newestInDb = got.Key == "DeviceLogs" ? Attendance.NewestPunch(db) : "";
+                    if (got.Value.Count == 0 && got.Key == "AttendanceLogs") detail = Diagnosis(db, since);
                 }
                 else using (var conn = Connect(cfg))
                 {
-                    got = Attendance.Gather(cfg, conn, since); newestInDb = Attendance.NewestPunch(conn);
-                    if (got.Value.Count == 0 && got.Key == "AttendanceLogs") detail = Attendance.Diagnose(conn, since);
+                    got = Attendance.Gather(cfg, conn, since); newestInDb = got.Key == "DeviceLogs" ? Attendance.NewestPunch(conn) : "";
+                    if (got.Value.Count == 0 && got.Key == "AttendanceLogs") detail = Diagnosis(conn, since);
                 }
             }
             catch (Exception exc)
@@ -771,7 +804,7 @@ namespace YerpBiometric
                 // When the machines' punches last reached this database: if that is long ago, nothing is downloading them.
                 DateTime? last = null;
                 DateTime parsed;
-                if (DateTime.TryParseExact(Attendance.NewestPunch(db), Attendance.TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed)) last = parsed;
+                if (DateTime.TryParseExact(Attendance.NewestAny(db), Attendance.TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed)) last = parsed;
                 if (last == null) Console.WriteLine("   last punch in the database: none found");
                 else
                 {
@@ -831,7 +864,12 @@ namespace YerpBiometric
                 {
                     try { RunOnce(cfg, 0); }
                     catch (Exception exc) { Log.Error(Short(exc) + " - will try again"); }   // the network or the database being down is not the end
-                    Updater.Maybe(cfg);
+                    if (Updater.Maybe(cfg))
+                    {
+                        // This window keeps running the old program; the new one takes over and this one ends.
+                        Process.Start(new ProcessStartInfo(Path.Combine(Here, "YerpBiometric.exe"), string.Join(" ", args.Select(a => "\"" + a + "\""))) { UseShellExecute = true, WorkingDirectory = Here });
+                        return 0;
+                    }
                     Thread.Sleep(every * 1000);
                 }
             }
@@ -889,28 +927,36 @@ namespace YerpBiometric
             if (answer != null && answer.TryGetValue("program", out v) && v != null) offered = Convert.ToString(v, CultureInfo.InvariantCulture).Trim();
         }
 
-        /// <summary>Takes the version Y ERP has when it is not this one. Never throws: a failed update leaves this program running.</summary>
-        public static void Maybe(Settings cfg)
+        /// <summary>Takes the version Y ERP has when it is not this one; true when it did. Never throws: a failed update
+        /// leaves this program running.</summary>
+        public static bool Maybe(Settings cfg)
         {
             try
             {
-                if (offered.Length == 0 || offered == OwnVersion()) return;
+                if (offered.Length == 0 || offered == OwnVersion()) return false;
+                // A program is only taken over an encrypted, checked connection to Y ERP itself.
+                if (!cfg.Get("yerp", "url").Trim().StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return false;
                 if (File.Exists(FailedPath))
                 {
                     var lines = File.ReadAllLines(FailedPath);
-                    if (lines.Length > 0 && lines[0] == offered && File.GetLastWriteTime(FailedPath) > DateTime.Now.AddHours(-6)) return;
+                    if (lines.Length > 0 && lines[0] == offered && File.GetLastWriteTime(FailedPath) > DateTime.Now.AddHours(-6)) return false;
                 }
                 var got = Erp.Call(cfg, "/api/biometric/program");
                 object src, ver;
-                if (!got.TryGetValue("source", out src) || !got.TryGetValue("version", out ver)) return;
+                if (!got.TryGetValue("source", out src) || !got.TryGetValue("version", out ver)) return false;
                 var source = Convert.ToString(src);
-                if (VersionOf(source) != Convert.ToString(ver)) { Fail(offered, "the program from Y ERP arrived damaged"); return; }
+                if (source.Length < 1000 || VersionOf(source) != Convert.ToString(ver)) { Fail(offered, "the program from Y ERP arrived damaged"); return false; }
                 var problem = Install(source);
-                if (problem != null) { Fail(offered, problem); return; }
+                if (problem != null) { Fail(offered, problem); return false; }
                 try { File.Delete(FailedPath); } catch (Exception) { }
                 Log.Info("updated itself to version " + VersionOf(source) + " from Y ERP");
+                return true;
             }
-            catch (Exception exc) { Log.Warn("could not update itself: " + Program.Short(exc)); }
+            catch (Exception exc)
+            {
+                Log.Warn("could not update itself: " + Program.Short(exc));
+                return false;
+            }
         }
 
         static void Fail(string version, string why)
@@ -925,6 +971,7 @@ namespace YerpBiometric
             var dir = Program.Here;
             string nextCs = Path.Combine(dir, "YerpBiometric.next.cs"), nextExe = Path.Combine(dir, "YerpBiometric.next.exe");
             string exe = Path.Combine(dir, "YerpBiometric.exe"), oldExe = Path.Combine(dir, "YerpBiometric.old.exe");
+            try { if (File.Exists(nextExe)) File.Delete(nextExe); } catch (Exception) { }
             File.WriteAllText(nextCs, source.Replace("\r\n", "\n").Replace("\n", "\r\n"), new UTF8Encoding(false));
             var csc = Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "csc.exe");
             if (!File.Exists(csc)) return "no C# compiler at " + csc;
@@ -933,10 +980,17 @@ namespace YerpBiometric
             var started = Run(nextExe, "--works", 30);
             if (started != null) return "the new program would not start: " + started;
             // A running program can be renamed on Windows (not overwritten): this one becomes .old, the new one takes its name.
-            try { if (File.Exists(oldExe)) File.Delete(oldExe); } catch (Exception) { }
-            File.Move(exe, oldExe);
+            try { if (File.Exists(oldExe)) File.Delete(oldExe); }
+            catch (Exception exc) { return "the program before the last update is still running (" + Program.Short(exc) + ")"; }
+            try { File.Move(exe, oldExe); }
+            catch (Exception exc) { return "could not move this program aside: " + Program.Short(exc); }
             try { File.Move(nextExe, exe); }
-            catch (Exception) { File.Move(oldExe, exe); throw; }
+            catch (Exception exc)
+            {
+                try { File.Move(oldExe, exe); } catch (Exception) { }
+                return "could not put the new program in place: " + Program.Short(exc);
+            }
+            // The source goes last: until it is replaced, this program still counts as the old version and tries again.
             File.Copy(nextCs, SourcePath, true);
             try { File.Delete(nextCs); } catch (Exception) { }
             return null;
@@ -1053,7 +1107,7 @@ namespace YerpBiometric
             var output = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var name in databases)
             {
-                try { db.Use(name); output[name] = Attendance.NewestPunch(db); }
+                try { db.Use(name); output[name] = Attendance.NewestAny(db); }
                 catch (SqlException) { output[name] = ""; }
             }
             try { db.Use("master"); } catch (SqlException) { }
@@ -1499,7 +1553,8 @@ namespace YerpBiometric
             int here_read = -1;
             try { using (var c = Program.Connect(here)) here_read = Attendance.Gather(here, c, DateTime.Now.AddDays(-2)).Value.Count; } catch (Exception) { }
             var taskRead = System.Text.RegularExpressions.Regex.Match(tail, @"\bread (\d+)\b");
-            if (here_read > 0 && taskRead.Success && taskRead.Groups[1].Value == "0")
+            var readsNone = here_read > 0 && taskRead.Success && taskRead.Groups[1].Value == "0";
+            if (readsNone)
             {
                 var who = Environment.UserDomainName + "\\" + Environment.UserName;
                 Console.WriteLine(string.Format("   The task read 0 punches as the SYSTEM account, while this account ({0}) reads {1}.", who, here_read));
@@ -1515,10 +1570,19 @@ namespace YerpBiometric
                         wrong = TaskWorks(out tail);
                         taskRead = System.Text.RegularExpressions.Regex.Match(tail, @"\bread (\d+)\b");
                         if (wrong != null) Console.WriteLine("   " + wrong);
-                        else if (taskRead.Success && taskRead.Groups[1].Value != "0") Console.WriteLine("   now it reads " + taskRead.Groups[1].Value + " punches.");
-                        else Console.WriteLine("   it still reads none. Y ERP's Biometric tab shows what it sees; send a photo of it.");
+                        else if (taskRead.Success && taskRead.Groups[1].Value != "0")
+                        {
+                            readsNone = false;
+                            Console.WriteLine("   now it reads " + taskRead.Groups[1].Value + " punches.");
+                        }
                     }
                 }
+            }
+            if (readsNone || wrong != null)
+            {
+                Console.WriteLine("   The every-minute task reaches Y ERP but reads no punches yet. Y ERP's Biometric tab shows what it");
+                Console.WriteLine("   sees; send a photo of it. When Y ERP has a fix the program takes it by itself - no reinstalling.");
+                return 1;
             }
             Console.WriteLine("   it works: the task read the database and reached Y ERP.");
             Console.WriteLine();

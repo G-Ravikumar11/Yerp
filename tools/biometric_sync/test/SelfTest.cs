@@ -203,6 +203,8 @@ namespace YerpBiometric
             got = Attendance.Gather(Cfg(), new FakeDb(stale), today);
             Check("old DeviceLogs tables do not hide today's AttendanceLogs", got.Key == "AttendanceLogs" && got.Value.Count == 1, got.Key);
             Check("the newest punch in the database is read", Attendance.NewestPunch(new FakeDb(stale)) == "2019-05-02 09:00:00");
+            Check("the newest day in AttendanceLogs counts too (set-up and check do not call this office stale)",
+                  Attendance.NewestAny(new FakeDb(stale)) == today.Date.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture), Attendance.NewestAny(new FakeDb(stale)));
             // Reading AttendanceLogs, the run reports the newest punch it read, not the 2019 raw table's.
             if (File.Exists(Program.StatePath)) File.Delete(Program.StatePath);
             bodies.Clear();
