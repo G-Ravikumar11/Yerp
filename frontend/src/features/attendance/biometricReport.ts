@@ -17,15 +17,19 @@ export interface OfficeReport {
   clock_off_minutes: number | null
 }
 
-/** What is wrong at the office, from the program's own report, in words for whoever looks after it. */
-export function officeProblems(r: OfficeReport | null | undefined, today = new Date()): { tone: 'danger' | 'warning'; text: string }[] {
+/** What is wrong at the office, from the program's own report, in words for whoever looks after it.
+ *  `lastArrived` is the newest punch Y ERP itself has from the machines: the program's "newest in the database" looks at
+ *  the raw DeviceLogs tables, which an office reading AttendanceLogs left years ago, so the newer of the two is taken. */
+export function officeProblems(r: OfficeReport | null | undefined, today = new Date(), lastArrived = ''): { tone: 'danger' | 'warning'; text: string }[] {
   if (!r) return []
   const out: { tone: 'danger' | 'warning'; text: string }[] = []
   if (r.error) out.push({ tone: 'danger', text: `It could not read the attendance database: ${r.error}` })
-  if (r.newest_in_db) {
-    const days = Math.floor((today.getTime() - new Date(r.newest_in_db.replace(' ', 'T')).getTime()) / 86_400_000)
-    if (days >= 2)
-      out.push({ tone: 'warning', text: `The attendance software (eTimeTrackLite) has saved no punch since ${formatDate(r.newest_in_db)} - it is not downloading from the machines. Open it on the office computer and get it downloading; punches then arrive here within a minute.` })
+  const newest = [r.newest_in_db ?? '', lastArrived].sort().pop() ?? ''
+  if (newest) {
+    // Three days, so a Sunday off does not raise it on Monday morning before the first punch.
+    const days = Math.floor((today.getTime() - new Date(newest.replace(' ', 'T')).getTime()) / 86_400_000)
+    if (days >= 3)
+      out.push({ tone: 'warning', text: `The attendance software (eTimeTrackLite) has saved no punch since ${formatDate(newest)} - it is not downloading from the machines. Open it on the office computer and get it downloading; punches then arrive here within a minute.` })
   }
   const off = r.clock_off_minutes
   if (off !== null && off !== undefined && Math.abs(off) > 10)

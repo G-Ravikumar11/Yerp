@@ -22,7 +22,15 @@ describe("What the office biometric program reports, in words", () => {
     expect(got[4].text).toMatch(/3 punches were refused/)
   })
 
-  it('lets a clock a few minutes out, and the newest punch from yesterday evening, pass', () => {
+  it('lets a clock a few minutes out, and the newest punch from Saturday evening, pass', () => {
     expect(officeProblems(report({ clock_off_minutes: 6, newest_in_db: '2026-12-06 19:00:00' }), NOW)).toEqual([])
+    expect(officeProblems(report({ newest_in_db: '2026-12-05 18:00:00' }), new Date('2026-12-07T08:00:00'))).toEqual([])
+  })
+
+  it('does not call the office stale when punches arrived today from AttendanceLogs', () => {
+    // The office: raw DeviceLogs stop in 2020, the program reads AttendanceLogs, and punches came in today.
+    const office = report({ source: 'AttendanceLogs', newest_in_db: '2020-12-27 08:32:02', read: 0 })
+    expect(officeProblems(office, NOW, '2026-12-07 17:49:23')).toEqual([])
+    expect(officeProblems(office, NOW)[0].text).toMatch(/no punch since/)
   })
 })

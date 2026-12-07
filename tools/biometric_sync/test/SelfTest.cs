@@ -203,6 +203,14 @@ namespace YerpBiometric
             got = Attendance.Gather(Cfg(), new FakeDb(stale), today);
             Check("old DeviceLogs tables do not hide today's AttendanceLogs", got.Key == "AttendanceLogs" && got.Value.Count == 1, got.Key);
             Check("the newest punch in the database is read", Attendance.NewestPunch(new FakeDb(stale)) == "2019-05-02 09:00:00");
+            // Reading AttendanceLogs, the run reports the newest punch it read, not the 2019 raw table's.
+            if (File.Exists(Program.StatePath)) File.Delete(Program.StatePath);
+            bodies.Clear();
+            Program.RunOnce(Cfg(), 0, new FakeDb(stale), send);
+            var dailyReport = (Dictionary<string, object>)bodies[0]["report"];
+            Check("an AttendanceLogs office is not reported as stale", (string)dailyReport["source"] == "AttendanceLogs"
+                  && (string)dailyReport["newest_in_db"] == today.Date.AddHours(9).AddMinutes(2).ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture), (string)dailyReport["newest_in_db"]);
+            File.Delete(Program.StatePath);
 
             // The office's database: punches arrive in this month's table, but a table named for a month still to come (empty)
             // and an old one from 2020 sit beside it. It must not be read as "newest punch 2020".

@@ -634,6 +634,9 @@ namespace YerpBiometric
             var ahead = got.Value.Count(p => string.CompareOrdinal(p.Time, limit) > 0);
             var punches = got.Value.Where(p => string.CompareOrdinal(p.Time, limit) <= 0).ToList();
             if (ahead > 0) Log.Warn(string.Format("{0} punch{1} dated after this computer's clock - check the clock on the machines", ahead, ahead == 1 ? "" : "es"));
+            // Reading AttendanceLogs, the raw DeviceLogs tables say nothing (an office can have left them years ago): the
+            // newest punch is the newest one read.
+            if (source != "DeviceLogs") newestInDb = punches.Count > 0 ? punches.Max(p => p.Time) : "";
             var report = Report(source, newestInDb, got.Value.Count, ahead, "");
             var sentAlready = new HashSet<string>(state.Recent);
             var fresh = punches.Where(p => !sentAlready.Contains(p.Key)).ToList();

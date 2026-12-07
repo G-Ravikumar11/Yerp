@@ -72,7 +72,7 @@ export function BiometricTab() {
   const s = q.data
   const manage = can('people.manage')
   const late = s?.minutes_since_sync ?? null
-  const problems = officeProblems(s?.report)
+  const problems = officeProblems(s?.report, undefined, (s?.devices ?? []).map((d) => d.last_punch_at ?? '').sort().pop() ?? '')
   const failing = !!s?.report?.error && late !== null && late <= 10
   const sites = (projects.data ?? []).map((p) => ({ value: p.id, label: projectLabel(p) }))
 
