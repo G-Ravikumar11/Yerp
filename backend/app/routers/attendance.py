@@ -138,21 +138,35 @@ def get_today_attendance(request: Request, db: Session = Depends(get_read_db)):
 def get_attendance_stats(request: Request, db: Session = Depends(get_read_db)):
     client = require_items_access(request, db, ("attendance.view_team", "people.manage"))
     today = datetime.now().strftime("%Y-%m-%d")
-    total_employees = db.query(models.DBEmployee).filter(
+    staff = {i for (i,) in db.query(models.DBEmployee.id).filter(
         models.DBEmployee.client_id == client.id,
         models.DBEmployee.status.in_(["active", "onboarding"]),
-    ).count()
+    ).all()}
+    total_employees = len(staff)
     today_records = db.query(models.DBAttendance).filter(
         models.DBAttendance.client_id == client.id,
         models.DBAttendance.date == today,
     ).all()
-    present = sum(1 for r in today_records if r.status in ("present", "completed"))
+    # Present = clocked in today, late or not, still in or gone home (late was left out, so a late person showed absent).
+    came = [r for r in today_records if r.employee_id in staff and r.clock_in and (r.status or "") not in ("absent", "leave", "on_leave")]
+    present = len({r.employee_id for r in came})
     # Nobody is absent on a day the business has marked as a holiday.
     holiday = custom_holidays(db, client.id, today, today).get(today)
     absent = 0 if holiday else total_employees - present
-    avg_hours = 0.0
-    if today_records:
-        avg_hours = round(sum(r.total_hours for r in today_records) / len(today_records), 2)
+    # Hours so far: a finished day's hours, and for someone still in, the time since they clocked in. Averaging the
+    # zero of everybody still at work gave "0.01h" at midday.
+    now = datetime.now()
+    hours = []
+    for r in came:
+        if r.clock_out:
+            hours.append(float(r.total_hours or 0))
+            continue
+        try:
+            started = datetime.strptime("%s %s" % (today, r.clock_in[:8]), "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            continue
+        hours.append(max(0.0, (now - started).total_seconds() / 3600))
+    avg_hours = round(sum(hours) / len(hours), 1) if hours else 0.0
     return {
         "total_employees": total_employees,
         "present": present,

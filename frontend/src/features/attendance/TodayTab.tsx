@@ -22,7 +22,7 @@ export function TodayTab() {
         <Stat label="Employees" value={s?.total_employees ?? 0} loading={stats.isPending} />
         <Stat label="Present today" value={s?.present ?? 0} tone="success" loading={stats.isPending} />
         <Stat label="Absent today" value={s?.absent ?? 0} tone={s?.absent ? 'danger' : undefined} loading={stats.isPending} />
-        <Stat label="Average hours" value={`${s?.avg_hours ?? 0}h`} loading={stats.isPending} />
+        <Stat label="Average hours so far" value={`${s?.avg_hours ?? 0}h`} loading={stats.isPending} />
         <Stat label="Working now" value={working} loading={live.isPending} />
       </StatGrid>
 
