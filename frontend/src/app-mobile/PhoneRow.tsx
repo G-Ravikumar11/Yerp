@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, Smartphone } from 'lucide-react'
-import { isApplePhone, phoneKeys, registerThisAndroid, useMyPhone } from '@/api/phone'
+import { WHY_AGAIN, isApplePhone, phoneKeys, registerThisAndroid, useMyPhone } from '@/api/phone'
 import { deviceKeyAvailable, keyStatus } from '@/lib/deviceKey'
 import { useAction } from '@/lib/mutate'
 import { cn } from '@/lib/utils'
@@ -15,6 +15,7 @@ import { Pill, redBtn, Sheet } from './ui'
  * from the same answers (api/phone.ts), so the two never disagree.
  */
 const CHANGED = 'I changed my phone'
+const AGAIN = 'Ask again'
 
 export function PhoneRow() {
   const me = useMyPhone()
@@ -47,7 +48,7 @@ export function PhoneRow() {
   } else {
     pill = { tone: m.status === 'none' ? 'quiet' : 'bad', text: m.status === 'none' ? 'Not registered' : m.status === 'REJECTED' ? 'Turned down' : 'Taken off' }
     line = m.revoke_reason ? `The Master said: ${m.revoke_reason}` : 'Register this phone so the Master can approve it for clock-in.'
-    label = m.status === 'none' ? 'Register this phone' : 'Ask again'
+    label = m.status === 'none' ? 'Register this phone' : AGAIN
   }
 
   return (
@@ -59,10 +60,10 @@ export function PhoneRow() {
           <p className="mt-1 text-[13px] text-muted-foreground">{line}</p>
         </div>
       </div>
-      {label === CHANGED && can && (
-        <ChangePhoneAsk label={label} busy={ask.isPending} onSend={(note) => ask.mutate(note)} className={cn(redBtn, 'mt-3 h-11 w-full text-sm disabled:opacity-60')} />
+      {(label === CHANGED || label === AGAIN) && can && (
+        <ChangePhoneAsk question={label === AGAIN ? WHY_AGAIN : undefined} label={label} busy={ask.isPending} onSend={(note) => ask.mutate(note)} className={cn(redBtn, 'mt-3 h-11 w-full text-sm disabled:opacity-60')} />
       )}
-      {label && label !== CHANGED && can && (
+      {label && label !== CHANGED && label !== AGAIN && can && (
         <button type="button" disabled={ask.isPending} onClick={() => ask.mutate(undefined)} className={cn(redBtn, 'mt-3 h-11 w-full text-sm disabled:opacity-60')}>
           {ask.isPending ? 'Sending…' : label}
         </button>

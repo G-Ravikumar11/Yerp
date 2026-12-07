@@ -201,6 +201,9 @@ def register_android(db, client_id, emp, body) -> dict:
     if same is not None:
         for k, v in details.items():
             setattr(same, k, v or getattr(same, k))
+        # Sent again with a reason (a second tap, or a better word for the Master): the latest one is kept.
+        if clean_note(body):
+            same.request_note = clean_note(body)
         db.commit()
         return device_view(same)
     # The same phone with a new key (the app was reinstalled, or a fingerprint was added): the old key is dead, and the

@@ -29,7 +29,7 @@ describe('a person who signs in on a phone that is not their registered one', ()
   it('is told so, and is not sent to the Master behind their back', async () => {
     get.mockResolvedValue({ status: 'APPROVED', kind: 'android_key', device_id: 'old-phone', ...signedOnly })
     const { result } = gate()
-    await waitFor(() => expect(result.current).toMatchObject({ state: 'blocked', title: 'This is not your registered phone', action: { label: 'I changed my phone', askWhy: true } }))
+    await waitFor(() => expect(result.current).toMatchObject({ state: 'blocked', title: 'This is not your registered phone', action: { label: 'I changed my phone', askWhy: 'Why is your phone changing?' } }))
     await new Promise((r) => setTimeout(r, 50))
     expect(post).not.toHaveBeenCalled()
   })

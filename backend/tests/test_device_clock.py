@@ -814,3 +814,14 @@ def test_the_reason_is_optional_and_kept_short(portal, staff):
     long = AndroidPhone()
     res = portal.post("/api/employee/device/register", json={"device_id": long.device_id, "public_key": long.public, "note": "x" * 900})
     assert len(res.json()["note"]) == 300
+
+
+def test_sending_the_same_key_again_keeps_the_latest_reason(portal, staff):
+    phone = AndroidPhone()
+    body = {"device_id": phone.device_id, "public_key": phone.public, "note": "old phone broke"}
+    first = portal.post("/api/employee/device/register", json=body).json()
+    again = portal.post("/api/employee/device/register", json={**body, "note": "old phone broke and was thrown away"}).json()
+    assert first["id"] == again["id"]
+    assert again["note"] == "old phone broke and was thrown away"
+    # No reason in the repeat: the one given is not wiped.
+    assert portal.post("/api/employee/device/register", json={**body, "note": ""}).json()["note"] == "old phone broke and was thrown away"
