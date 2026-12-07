@@ -8,7 +8,7 @@ import { projectLabel, useProjects } from '@/api/projects'
 import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatDate } from '@/lib/format'
-import { namesDiffer, officeProblems, type OfficeReport } from './biometricReport'
+import { namesDiffer, officeProblems, unmatchedFound, type OfficeReport } from './biometricReport'
 
 interface Device { id: number; device_code: string; name: string; job_id: number | null; site: string; last_punch_at: string }
 interface Person {
@@ -26,12 +26,15 @@ interface Status {
   punches_today: number
   people_today: number
   devices: Device[]
+  /** Newest first; unmatched_total says how many there are in all. */
   unmatched: { biometric_id: string; punches: number; last: string; name: string; suggestion: { id: number; name: string } | null }[]
+  unmatched_total?: number
   employees: Person[]
 }
 
 const KEY = ['attendance', 'biometric']
 const INVALIDATE = [KEY, ['attendance']]
+const SHOWN = 100     // unmatched numbers drawn at once; the search reaches the rest
 
 /**
  * Attendance from the biometric machines. A small program in the office reads the attendance system (eSSL
@@ -44,6 +47,7 @@ export function BiometricTab() {
   const q = useQuery({ queryKey: KEY, queryFn: () => get<Status>('/api/biometric/status'), refetchInterval: 60_000 })
   const projects = useProjects()
   const [key, setKey] = useState('')
+  const [find, setFind] = useState('')
   const [asking, setAsking] = useState(false)
   const make = useAction(() => post<{ key: string }>('/api/biometric/key'), { invalidate: [KEY], success: false, onSuccess: (r) => { setKey(r.key); setAsking(false) } })
   const [downloading, setDownloading] = useState(false)
@@ -90,7 +94,7 @@ export function BiometricTab() {
         <Stat label="Punches today" value={String(s?.punches_today ?? 0)} loading={q.isPending} />
         <Stat label="People in by machine today" value={String(s?.people_today ?? 0)} loading={q.isPending} />
         <Stat label="Punches belonging to nobody" value={String((s?.unmatched ?? []).reduce((n, u) => n + u.punches, 0))}
-          tone={(s?.unmatched ?? []).length ? 'warning' : undefined} sub={(s?.unmatched ?? []).length ? `${s!.unmatched.length} number${s!.unmatched.length === 1 ? '' : 's'} to match below` : undefined} loading={q.isPending} />
+          tone={(s?.unmatched ?? []).length ? 'warning' : undefined} sub={(s?.unmatched ?? []).length ? `${s!.unmatched_total ?? s!.unmatched.length} number${(s!.unmatched_total ?? s!.unmatched.length) === 1 ? '' : 's'} to match below` : undefined} loading={q.isPending} />
       </StatGrid>
 
       <Card className="mb-5 p-4">
@@ -149,9 +153,18 @@ export function BiometricTab() {
             {manage && <Button size="sm" variant="outline" loading={rematch.isPending} onClick={() => rematch.mutate()}><RefreshCw /> Match again</Button>}
           </div>
           <Card className="mb-5 p-4">
-            <p className="mb-3 text-[13px] text-muted-foreground">These numbers came from the machines and match no employee code. Put each number against its person below; their punches are counted at once.</p>
+            <p className="mb-3 text-[13px] text-muted-foreground">These numbers came from the machines and match no employee code, newest punch first. Put each number against its person below; their punches are counted at once.</p>
+            <Input aria-label="Find a number or a name" placeholder="Find a number or a name" className="mb-3 max-w-xs" value={find} onChange={(e) => setFind(e.target.value)} />
+            {(() => {
+              const found = (s?.unmatched ?? []).filter((u) => unmatchedFound(u, find))
+              const total = s?.unmatched_total ?? (s?.unmatched ?? []).length
+              return (
+                <>
+                  {found.length === 0 && <p className="text-sm text-muted-foreground">No number or name like "{find.trim()}" came from the machines.</p>}
+                  {found.length > SHOWN && <p className="mb-2 text-xs text-muted-foreground">Showing the newest {SHOWN} of {found.length}; type to narrow.</p>}
+                  {!find.trim() && total > (s?.unmatched ?? []).length && <p className="mb-2 text-xs text-muted-foreground">{total} numbers in all; the newest {(s?.unmatched ?? []).length} are searched here.</p>}
             <ul className="divide-y divide-border">
-              {(s?.unmatched ?? []).map((u) => (
+              {found.slice(0, SHOWN).map((u) => (
                 <li key={u.biometric_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                   <span>
                     <Badge tone="warning">{u.biometric_id}</Badge>{' '}
@@ -167,6 +180,9 @@ export function BiometricTab() {
                 </li>
               ))}
             </ul>
+                </>
+              )
+            })()}
           </Card>
         </>
       )}

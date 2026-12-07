@@ -279,6 +279,7 @@ def apply_day(db, client_id, employee_id, day, devices=None):
 
 
 REMATCH_DAYS = 62
+UNMATCHED_SHOWN = 2000
 
 
 def rematch(db, client_id):
@@ -430,7 +431,9 @@ def status(db, client_id):
         "devices": [{"id": d.id, "device_code": d.device_code, "name": d.name or "", "job_id": d.job_id,
                      "site": (jobs[d.job_id].name if d.job_id in jobs else ""), "last_punch_at": d.last_punch_at or ""}
                     for d in db.query(DBBiometricDevice).filter(DBBiometricDevice.client_id == client_id).order_by(DBBiometricDevice.device_code).all()],
-        "unmatched": sorted(waiting.values(), key=lambda w: -w["punches"])[:200],
+        # Newest first, so a person who punched today is at the top, not lost behind numbers with many old punches.
+        "unmatched": sorted(waiting.values(), key=lambda w: w["last"], reverse=True)[:UNMATCHED_SHOWN],
+        "unmatched_total": len(waiting),
         "employees": [{"id": e.id, "name": employee_name(e), "employee_code": e.employee_id or "", "biometric_id": e.biometric_id or "",
                        "status": e.status or "", "last_punch": last_punch.get(e.id)}
                       for e in people if (e.status or "active") not in ("terminated", "left", "inactive")],

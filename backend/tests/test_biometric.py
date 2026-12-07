@@ -267,3 +267,14 @@ def test_a_0_names_nobody_and_a_punch_given_to_the_wrong_person_moves(tenant):
     assert day_of(tenant, manasa["id"])["clock_in"] == "09:08:00"
     mine = [e for e in tenant.get("/api/biometric/status").json()["employees"] if e["id"] == manasa["id"]][0]
     assert mine["last_punch"]["name"] == "MANASA BONGURU" and mine["last_punch"]["device"] == "68"
+
+
+def test_numbers_for_nobody_come_newest_first_with_their_count(tenant):
+    """A person who punched once today must not be lost behind numbers with many old punches."""
+    key = key_for(tenant)
+    old = (datetime.now() - timedelta(days=3)).strftime("%Y-%m-%d")
+    send(tenant, key, [{"employee_code": "700", "time": old + " %02d:00:00" % h} for h in range(8, 18)])
+    send(tenant, key, [{"employee_code": "100239", "time": at("08:00"), "employee_name": "sathish"}])
+    st = tenant.get("/api/biometric/status").json()
+    assert [u["biometric_id"] for u in st["unmatched"]] == ["100239", "700"] and st["unmatched_total"] == 2
+    assert st["unmatched"][0]["name"] == "sathish"

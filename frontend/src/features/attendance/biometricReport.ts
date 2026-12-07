@@ -53,3 +53,14 @@ export function namesDiffer(machineName: string | null | undefined, person: stri
   for (const w of a) if (b.has(w)) return false
   return true
 }
+
+/** An unmatched number found by a search over its number or the machine's name for the person: "sati" finds SATISH and
+ *  SATHISH (the h is ignored), "800043" or "0800043" finds that number. */
+export function unmatchedFound(u: { biometric_id: string; name: string }, search: string): boolean {
+  const s = search.trim().toLowerCase()
+  if (!s) return true
+  const loose = (t: string) => t.toLowerCase().replace(/h/g, '').replace(/\s+/g, ' ')
+  const digits = s.replace(/^0+/, '')
+  if (/^\d+$/.test(s)) return u.biometric_id.replace(/^0+/, '').includes(digits || '0')
+  return loose(u.name).includes(loose(s)) || u.biometric_id.toLowerCase().includes(s)
+}

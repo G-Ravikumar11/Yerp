@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { namesDiffer, officeProblems, type OfficeReport } from './biometricReport'
+import { namesDiffer, officeProblems, unmatchedFound, type OfficeReport } from './biometricReport'
 
 const report = (over: Partial<OfficeReport> = {}): OfficeReport => ({
   at: '2026-12-07 17:30:00', error: '', source: 'DeviceLogs', newest_in_db: '2026-12-07 17:20:00', read: 4, ahead: 0, refused: 0, clock_off_minutes: 0, ...over,
@@ -47,5 +47,22 @@ describe('A punch counted for somebody the machine names differently', () => {
     expect(namesDiffer('MANASA  BONGURU', 'Manasa Bonguru')).toBe(false)
     expect(namesDiffer('G. Prasanth', 'Prasanth Kumar Guddati')).toBe(false)
     expect(namesDiffer('', 'Hr Infra')).toBe(false)
+  })
+})
+
+describe('unmatchedFound', () => {
+  const u = { biometric_id: '100239', name: 'sathish' }
+  it('finds a name spelt with or without the h', () => {
+    expect(unmatchedFound(u, 'Satish')).toBe(true)
+    expect(unmatchedFound(u, 'SATHI')).toBe(true)
+    expect(unmatchedFound(u, 'manasa')).toBe(false)
+  })
+  it('finds a number with or without leading zeros', () => {
+    expect(unmatchedFound(u, '100239')).toBe(true)
+    expect(unmatchedFound(u, '0100239')).toBe(true)
+    expect(unmatchedFound(u, '800043')).toBe(false)
+  })
+  it('shows everything when the search is empty', () => {
+    expect(unmatchedFound(u, '  ')).toBe(true)
   })
 })
