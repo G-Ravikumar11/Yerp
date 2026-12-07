@@ -8,6 +8,7 @@ import { projectLabel, useProjects } from '@/api/projects'
 import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatDate } from '@/lib/format'
+import { officeProblems, type OfficeReport } from './biometricReport'
 
 interface Device { id: number; device_code: string; name: string; job_id: number | null; site: string; last_punch_at: string }
 interface Person { id: number; name: string; employee_code: string; biometric_id: string }
@@ -16,6 +17,8 @@ interface Status {
   last_sync: string
   minutes_since_sync: number | null
   agent: string
+  /** What the office program said of its last run (version 4 on). */
+  report?: OfficeReport | null
   punches_today: number
   people_today: number
   devices: Device[]
@@ -69,14 +72,16 @@ export function BiometricTab() {
   const s = q.data
   const manage = can('people.manage')
   const late = s?.minutes_since_sync ?? null
+  const problems = officeProblems(s?.report)
+  const failing = !!s?.report?.error && late !== null && late <= 10
   const sites = (projects.data ?? []).map((p) => ({ value: p.id, label: projectLabel(p) }))
 
   return (
     <>
       <StatGrid className="xl:grid-cols-4">
         <Stat label="Sync program" loading={q.isPending}
-          value={!s?.connected ? 'Not set up' : late === null ? 'No punches yet' : late <= 10 ? 'Working' : `Silent ${late >= 120 ? `${Math.round(late / 60)} h` : `${late} min`}`}
-          tone={!s?.connected ? undefined : late !== null && late <= 10 ? 'success' : 'warning'}
+          value={!s?.connected ? 'Not set up' : late === null ? 'No punches yet' : failing ? 'Failing' : late <= 10 ? 'Working' : `Silent ${late >= 120 ? `${Math.round(late / 60)} h` : `${late} min`}`}
+          tone={!s?.connected ? undefined : failing ? 'danger' : late !== null && late <= 10 ? 'success' : 'warning'}
           sub={s?.last_sync ? `Last heard ${formatDate(s.last_sync)} ${s.last_sync.slice(11, 16)}` : 'Make a key and start the program in the office'} />
         <Stat label="Punches today" value={String(s?.punches_today ?? 0)} loading={q.isPending} />
         <Stat label="People in by machine today" value={String(s?.people_today ?? 0)} loading={q.isPending} />
@@ -92,6 +97,20 @@ export function BiometricTab() {
               It runs on the computer that holds the attendance system's database and sends new punches every minute.
               {s?.agent ? ` Last sent by: ${s.agent}.` : ''}
             </p>
+            {s?.connected && late !== null && late > 10 && (
+              <p role="status" className="mt-2 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-[13px]">
+                Nothing heard from the office computer since {formatDate(s.last_sync)} {s.last_sync.slice(11, 16)}. Its every-minute task is not running, or it cannot reach the internet. On that computer, open the biometric folder and run <strong>run_now.bat</strong>: it says what is wrong. Running <strong>SETUP.bat</strong> again puts the task back.
+              </p>
+            )}
+            {problems.length > 0 && (
+              <ul aria-label="What the office program reports" className="mt-2 space-y-1.5">
+                {problems.map((p) => (
+                  <li key={p.text} className={p.tone === 'danger' ? 'rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-[13px] text-danger' : 'rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-[13px]'}>
+                    {p.text}
+                  </li>
+                ))}
+              </ul>
+            )}
             {master && !s?.connected && (
               <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-[13px] text-muted-foreground">
                 <li>On the office computer that holds the attendance database, open this page and press <strong>Download set-up package</strong>.</li>

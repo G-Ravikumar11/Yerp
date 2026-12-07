@@ -11,6 +11,7 @@ A day somebody also clocked in on the phone keeps the earlier clock-in and the l
 import hashlib
 import hmac
 import io
+import json
 import re
 import secrets
 import zipfile
@@ -24,6 +25,7 @@ from app.core.tenant_settings import put_setting, tenant_setting
 from app.models.biometric import DBBiometricDevice, DBBiometricPunch
 
 KEY_SETTING, LAST_SYNC, LAST_AGENT = "biometric_key_hash", "biometric_last_sync", "biometric_agent"
+LAST_REPORT = "biometric_report"    # how the office program's last run went, as it said (JSON)
 MAX_BATCH = 2000
 SAME_PUNCH_SECONDS = 60             # a finger pressed twice: one punch
 
@@ -90,7 +92,38 @@ def _direction(value):
     return ""
 
 
-def take_punches(db, client, rows, agent=""):
+def keep_report(db, client_id, report, refused, now):
+    """What the office program said of its last run, kept for the Biometric tab: an error reading the attendance
+    database, where it read from, the newest punch in that database, punches dated ahead of the office clock, punches
+    refused here, and how far the office computer's clock is from this server's."""
+    if report is None:
+        return
+    def text(key, size):
+        return " ".join(str(report.get(key) or "").split())[:size]
+    def number(key):
+        try:
+            return max(0, int(report.get(key) or 0))
+        except (TypeError, ValueError):
+            return 0
+    office = _when(report.get("computer_time"))
+    newest = _when(report.get("newest_in_db"))
+    kept = {"at": now.strftime("%Y-%m-%d %H:%M:%S"), "error": text("error", 300), "source": text("source", 40),
+            "newest_in_db": newest.strftime("%Y-%m-%d %H:%M:%S") if newest else "", "read": number("read"),
+            "ahead": number("ahead"), "refused": refused,
+            "clock_off_minutes": int(round((office - now).total_seconds() / 60)) if office else None,
+            "version": text("version", 10)}
+    put_setting(db, client_id, LAST_REPORT, json.dumps(kept))
+
+
+def read_report(db, client_id):
+    try:
+        got = json.loads(tenant_setting(db, client_id, LAST_REPORT, "") or "null")
+        return got if isinstance(got, dict) else None
+    except ValueError:
+        return None
+
+
+def take_punches(db, client, rows, agent="", report=None):
     """Keep the punches sent and bring the attendance of everybody they touch up to date.
     Returns {"received", "new", "duplicates", "unmatched", "refused", "days"}."""
     if len(rows) > MAX_BATCH:
@@ -141,6 +174,7 @@ def take_punches(db, client, rows, agent=""):
     for emp_id, day in sorted(touched):
         apply_day(db, client.id, emp_id, day, known)
     put_setting(db, client.id, LAST_SYNC, now.strftime("%Y-%m-%d %H:%M:%S"))
+    keep_report(db, client.id, report, refused, now)
     if agent:
         put_setting(db, client.id, LAST_AGENT, str(agent)[:120])
     return {"received": len(rows), "new": new, "duplicates": dup, "unmatched": sorted(unmatched), "refused": refused,
@@ -280,7 +314,7 @@ def setup_package(db, client, base_url):
     key = new_key(db, client.id)
     crlf = lambda text: text.replace("\r\n", "\n").replace("\n", "\r\n")        # batch files need Windows line ends
     config = ("; Made by Y ERP for %s. Safe to edit by hand; the set-up fills in the database part.\n"
-              "[yerp]\nurl = %s\napi_key = %s\nevery_seconds = 60\noverlap_minutes = 30\n\n"
+              "[yerp]\nurl = %s\napi_key = %s\nevery_seconds = 60\noverlap_minutes = 2880\nproxy =\n\n"
               "[database]\nserver =\nname =\nuser =\npassword =\nsource = auto\nsend = code\n"
               % (client.company_name or "this company", base_url.rstrip("/"), key))
     start = ("START HERE\n\n1. Copy this whole folder to the computer that holds the attendance system's database "
@@ -328,6 +362,7 @@ def status(db, client_id):
     return {
         "connected": bool(tenant_setting(db, client_id, KEY_SETTING, "")), "last_sync": last, "minutes_since_sync": stale,
         "agent": tenant_setting(db, client_id, LAST_AGENT, ""),
+        "report": read_report(db, client_id),
         "punches_today": db.query(DBBiometricPunch).filter(DBBiometricPunch.client_id == client_id,
                                                            DBBiometricPunch.punched_at >= today + " 00:00:00").count(),
         "people_today": db.query(models.DBAttendance).filter(models.DBAttendance.client_id == client_id, models.DBAttendance.date == today,

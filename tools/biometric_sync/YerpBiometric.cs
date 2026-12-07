@@ -40,7 +40,7 @@ namespace YerpBiometric
 
         static readonly string[][] Defaults = {
             new[] { "yerp", "url", "" }, new[] { "yerp", "api_key", "" }, new[] { "yerp", "every_seconds", "60" },
-            new[] { "yerp", "overlap_minutes", "30" },
+            new[] { "yerp", "overlap_minutes", "2880" }, new[] { "yerp", "proxy", "" },
             new[] { "database", "server", "" }, new[] { "database", "name", "etimetracklite" }, new[] { "database", "user", "" },
             new[] { "database", "password", "" }, new[] { "database", "source", "auto" }, new[] { "database", "send", "code" },
         };
@@ -95,6 +95,8 @@ namespace YerpBiometric
             b.Append("; This file holds a key (and a password if a SQL login is used): keep the folder where only administrators can open it.\r\n\r\n");
             b.Append("[yerp]\r\n");
             foreach (var k in new[] { "url", "api_key", "every_seconds", "overlap_minutes" }) b.Append(k + " = " + Get("yerp", k) + "\r\n");
+            b.Append("; The office's web proxy, if it has one: the every-minute task does not see the one Windows keeps for people.\r\n");
+            b.Append("proxy = " + Get("yerp", "proxy") + "\r\n");
             b.Append("\r\n[database]\r\n");
             b.Append("; user empty = sign in to SQL Server as the Windows account the sync runs as (the every-minute task runs as SYSTEM).\r\n");
             foreach (var k in new[] { "server", "name", "user", "password" }) b.Append(k + " = " + Get("database", k) + "\r\n");
@@ -161,6 +163,9 @@ namespace YerpBiometric
         {
             using (var cmd = conn.CreateCommand()) { cmd.CommandText = sql; cmd.CommandTimeout = 60; cmd.ExecuteNonQuery(); }
         }
+
+        /// <summary>Moves this connection to another database on the same server.</summary>
+        public void Use(string database) { conn.ChangeDatabase(database); }
 
         public void Dispose() { conn.Dispose(); }
     }
@@ -344,6 +349,34 @@ namespace YerpBiometric
             return null;
         }
 
+        /// <summary>When the machines' punches last reached this database (from the newest DeviceLogs tables), "" when none
+        /// is found. Long ago means the attendance software is not downloading from the machines.</summary>
+        public static string NewestPunch(IDb db)
+        {
+            try
+            {
+                var raw = TablesLike(db, "DeviceLogs[_]%").OrderBy(MonthOrder).ToList();
+                foreach (var t in raw.AsEnumerable().Reverse().Take(3))
+                {
+                    var col = Pick(Columns(db, t), "LogDate", "PunchTime", "LogTime");
+                    if (col == null) continue;
+                    var rows = db.Query("SELECT MAX(" + Q(col) + ") FROM " + Q(t));
+                    if (rows.Count > 0 && rows[0][0] is DateTime) return ((DateTime)rows[0][0]).ToString(TimeFormat, CultureInfo.InvariantCulture);
+                }
+            }
+            catch (Exception) { }
+            return "";
+        }
+
+        /// <summary>The raw logs are used when a month table near the time being read exists (this month or the one before):
+        /// DeviceLogs tables left from years ago must not hide today's attendance in AttendanceLogs.</summary>
+        public static bool RecentRawLogs(IDb db, DateTime since)
+        {
+            var have = new HashSet<string>(TablesLike(db, "DeviceLogs[_]%").Select(t => t.ToLowerInvariant()));
+            var from = since < DateTime.Now.AddDays(-35) ? since : DateTime.Now.AddDays(-35);
+            return MonthTables(from, DateTime.Now).Any(t => have.Contains(t.ToLowerInvariant()));
+        }
+
         /// <summary>(where the punches were read from, the punches since `since`).</summary>
         public static KeyValuePair<string, List<Punch>> Gather(Settings cfg, IDb db, DateTime since)
         {
@@ -351,7 +384,7 @@ namespace YerpBiometric
             People(db, out byId, out byDevice, out names);
             var source = cfg.Get("database", "source", "auto").ToLowerInvariant();
             var use = cfg.Get("database", "send", "code").ToLowerInvariant();         // code = the HR employee code; device = the number on the machine
-            var hasRaw = TablesLike(db, "DeviceLogs[_]%").Count > 0;
+            var hasRaw = RecentRawLogs(db, since);
             if (source == "devicelogs" || (source == "auto" && hasRaw))
                 return new KeyValuePair<string, List<Punch>>("DeviceLogs", RawPunches(db, since, byDevice, use, names));
             return new KeyValuePair<string, List<Punch>>("AttendanceLogs", DailyPunches(db, since, byId, names));
@@ -387,8 +420,14 @@ namespace YerpBiometric
             catch (UriFormatException) { throw new ApplicationException("The Y ERP address in config.ini is not a web address: " + url); }
             req.Method = body == null ? "GET" : "POST";
             req.Timeout = 40000; req.ReadWriteTimeout = 40000;
-            req.UserAgent = "yerp-biometric-sync/3 (.NET)";
+            req.UserAgent = "yerp-biometric-sync/4 (.NET)";
             req.Headers["X-Biometric-Key"] = cfg.Get("yerp", "api_key").Trim();
+            var proxy = cfg.Get("yerp", "proxy").Trim();
+            if (proxy.Length > 0)
+            {
+                try { var wp = new WebProxy(proxy); wp.UseDefaultCredentials = true; req.Proxy = wp; }
+                catch (UriFormatException) { throw new ApplicationException("The proxy in config.ini is not a web address: " + proxy); }
+            }
             try
             {
                 if (body != null)
@@ -412,8 +451,36 @@ namespace YerpBiometric
                     if (detail.Length > 300) detail = detail.Substring(0, 300);
                     throw new ApplicationException(string.Format("Y ERP answered {0}: {1}", (int)res.StatusCode, detail));
                 }
-                throw new ApplicationException(string.Format("Could not reach Y ERP at {0}: {1}", url, exc.Message));
+                throw new ApplicationException(string.Format("Could not reach Y ERP at {0}: {1}{2}", url, exc.Message, Hint(exc.Status)));
             }
+        }
+
+        /// <summary>What to look at when Y ERP cannot be reached at all, in words for whoever is at the office computer.</summary>
+        public static string Hint(WebExceptionStatus status)
+        {
+            if (status == WebExceptionStatus.TrustFailure)
+                return " - check this computer's date and time first; if they are right, its certificate list is out of date (run Windows Update)";
+            if (status == WebExceptionStatus.SecureChannelFailure)
+                return " - this Windows cannot talk TLS 1.2 yet: install .NET Framework 4.8 and the Windows updates for TLS 1.2 (Windows 7 / Server 2008 R2), then restart";
+            if (status == WebExceptionStatus.NameResolutionFailure || status == WebExceptionStatus.ConnectFailure || status == WebExceptionStatus.ProxyNameResolutionFailure)
+                return " - no internet on this computer, or a firewall or proxy stops it (a proxy goes in config.ini as proxy = http://host:port)";
+            if (status == WebExceptionStatus.Timeout)
+                return " - the internet is too slow or cut off";
+            return "";
+        }
+
+        /// <summary>The web proxy Windows uses for the person signed in, for the address given; "" when it goes direct. The
+        /// every-minute task runs as SYSTEM, which does not see it, so the set-up writes it into config.ini.</summary>
+        public static string SystemProxy(string url)
+        {
+            try
+            {
+                var target = new Uri(url);
+                var via = WebRequest.GetSystemWebProxy().GetProxy(target);
+                if (via == null || via.Host.Equals(target.Host, StringComparison.OrdinalIgnoreCase)) return "";
+                return via.GetLeftPart(UriPartial.Authority);
+            }
+            catch (Exception) { return ""; }
         }
     }
 
@@ -489,10 +556,36 @@ namespace YerpBiometric
         public static string ConfigPath { get { return Path.Combine(Here, "config.ini"); } }
         public static string StatePath { get { return Path.Combine(Here, "state.json"); } }
 
+        /// <summary>Opens the attendance database. With no name in config.ini it is looked for on the server (the one with the
+        /// newest punches) and the name is kept, so a missing name never means "Cannot open database etimetracklite".</summary>
         public static SqlDb Connect(Settings cfg)
         {
+            string server = cfg.Get("database", "server"), user = cfg.Get("database", "user"), password = cfg.Get("database", "password");
             var name = cfg.Get("database", "name");
-            return new SqlDb(cfg.Get("database", "server"), name.Length > 0 ? name : "etimetracklite", cfg.Get("database", "user"), cfg.Get("database", "password"));
+            if (name.Length > 0) return new SqlDb(server, name, user, password);
+            var db = new SqlDb(server, "master", user, password);
+            try
+            {
+                string newest;
+                var found = Setup.Freshest(db, Setup.AttendanceDatabases(db), out newest);
+                if (found == null)
+                    throw new ApplicationException("no database on " + (server.Length > 0 ? server : "this computer") + " that this Windows account can open holds eTimeTrackLite's tables. Run SETUP.bat as administrator.");
+                db.Use(found);
+                cfg.Set("database", "name", found);
+                try { cfg.Write(ConfigPath); } catch (Exception) { }
+                return db;
+            }
+            catch { db.Dispose(); throw; }
+        }
+
+        /// <summary>A database error in words someone at the office can act on.</summary>
+        public static string Explain(Exception exc)
+        {
+            var msg = Short(exc);
+            if (msg.Contains("Cannot open database") || msg.Contains("Login failed"))
+                return msg + " -> this Windows account (" + Environment.UserDomainName + "\\" + Environment.UserName + ") may not read it, or the name is wrong. " +
+                       "Run SETUP.bat as administrator: it finds the database by itself and gives the every-minute task read access.";
+            return msg;
         }
 
         static string AgentName(string source) { return Environment.MachineName + " (" + source + ")"; }
@@ -502,58 +595,105 @@ namespace YerpBiometric
         {
             if (send == null) send = (path, body) => Erp.Call(cfg, path, body);
             var state = State.Load(StatePath);
-            var overlap = TimeSpan.FromMinutes(cfg.GetInt("yerp", "overlap_minutes", 30));     // read a little back: a machine may upload late
+            // Read well back each time: a machine that was off, or an attendance program that downloads from it late, puts
+            // punches in with their own (earlier) time. What was sent already is remembered, and Y ERP ignores a repeat.
+            var overlap = TimeSpan.FromMinutes(Math.Max(360, cfg.GetInt("yerp", "overlap_minutes", 2880)));
             DateTime since, last;
             if (backfillDays > 0) since = DateTime.Now.AddDays(-backfillDays);
             else if (DateTime.TryParseExact(state.Last, Attendance.TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out last)) since = last - overlap;
             else since = DateTime.Today;                                                             // first run: today
+            if (since > DateTime.Now) since = DateTime.Today;           // a "last sent" in the future (a clock put right since) must not stop it
             KeyValuePair<string, List<Punch>> got;
-            if (db != null) got = Attendance.Gather(cfg, db, since);
-            else using (var conn = Connect(cfg)) got = Attendance.Gather(cfg, conn, since);
+            string newestInDb;
+            try
+            {
+                if (db != null) { got = Attendance.Gather(cfg, db, since); newestInDb = Attendance.NewestPunch(db); }
+                else using (var conn = Connect(cfg)) { got = Attendance.Gather(cfg, conn, since); newestInDb = Attendance.NewestPunch(conn); }
+            }
+            catch (Exception exc)
+            {
+                // Y ERP is told what went wrong, so its Biometric tab shows it without anybody opening sync.log here.
+                try { send("/api/biometric/punches", Body(new List<Punch>(), "not read", Report("", "", 0, 0, Explain(exc)))); }
+                catch (Exception) { }
+                throw;
+            }
             var source = got.Key;
-            var punches = got.Value;
+            // A punch dated ahead of this computer's clock (a machine whose clock runs fast) is not sent - Y ERP would refuse
+            // it - and does not move "last sent" on, or nothing after it would be read again until that time came.
+            var limit = DateTime.Now.AddMinutes(10).ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
+            var ahead = got.Value.Count(p => string.CompareOrdinal(p.Time, limit) > 0);
+            var punches = got.Value.Where(p => string.CompareOrdinal(p.Time, limit) <= 0).ToList();
+            if (ahead > 0) Log.Warn(string.Format("{0} punch{1} dated after this computer's clock - check the clock on the machines", ahead, ahead == 1 ? "" : "es"));
+            var report = Report(source, newestInDb, got.Value.Count, ahead, "");
             var sentAlready = new HashSet<string>(state.Recent);
             var fresh = punches.Where(p => !sentAlready.Contains(p.Key)).ToList();
             if (fresh.Count == 0)
             {
-                Log.Info(string.Format("nothing new since {0} ({1})", since.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), source));
-                send("/api/biometric/punches", Body(new List<Punch>(), source));            // still says "I am alive"
+                Log.Info(string.Format("nothing new since {0} ({1}{2})", since.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), source,
+                    newestInDb.Length > 0 ? ", newest punch in the database " + newestInDb : ""));
+                send("/api/biometric/punches", Body(new List<Punch>(), source, report));            // still says "I am alive"
                 return 0;
             }
-            int added = 0, unmatched = 0;
+            int added = 0, unmatched = 0, refused = 0;
             for (int i = 0; i < fresh.Count; i += Batch)
             {
-                var res = send("/api/biometric/punches", Body(fresh.Skip(i).Take(Batch).ToList(), source));
-                object n, um;
+                var res = send("/api/biometric/punches", Body(fresh.Skip(i).Take(Batch).ToList(), source, report));
+                object n, um, rf;
                 if (res.TryGetValue("new", out n) && n != null) added += Convert.ToInt32(n, CultureInfo.InvariantCulture);
+                if (res.TryGetValue("refused", out rf) && rf != null) refused += Convert.ToInt32(rf, CultureInfo.InvariantCulture);
                 if (res.TryGetValue("unmatched", out um) && um is System.Collections.ICollection) unmatched += ((System.Collections.ICollection)um).Count;
             }
-            var newest = punches.Max(p => p.Time);
-            state.Last = string.CompareOrdinal(newest, state.Last) > 0 ? newest : state.Last;
+            if (punches.Count > 0)
+            {
+                var newest = punches.Max(p => p.Time);
+                state.Last = string.CompareOrdinal(newest, state.Last) > 0 && string.CompareOrdinal(newest, limit) <= 0 ? newest : state.Last;
+            }
             var keys = punches.Select(p => p.Key).ToList();
-            state.Recent = keys.Skip(Math.Max(0, keys.Count - 5000)).ToList();
+            state.Recent = keys.Skip(Math.Max(0, keys.Count - 20000)).ToList();
             state.Save(StatePath);
-            Log.Info(string.Format("sent {0} punches from {1}: {2} new{3}", fresh.Count, source, added,
-                unmatched > 0 ? string.Format(", {0} employee number{1} Y ERP does not know - see People > Attendance > Biometric", unmatched, unmatched == 1 ? "" : "s") : ""));
+            Log.Info(string.Format("sent {0} punches from {1}: {2} new{3}{4}", fresh.Count, source, added,
+                unmatched > 0 ? string.Format(", {0} employee number{1} Y ERP does not know - see People > Attendance > Biometric", unmatched, unmatched == 1 ? "" : "s") : "",
+                refused > 0 ? string.Format(", {0} refused by Y ERP (no number, or dated more than 10 minutes ahead of its clock or 120 days back)", refused) : ""));
             return added;
         }
 
-        static Dictionary<string, object> Body(List<Punch> punches, string source)
+        /// <summary>How this run went, for Y ERP's Biometric tab: where it read, the newest punch in the attendance
+        /// database, how many it read, how many were dated ahead of this computer's clock, the error if it could not read,
+        /// and this computer's own clock (Y ERP compares it with its own).</summary>
+        static Dictionary<string, object> Report(string source, string newestInDb, int read, int ahead, string error)
+        {
+            var d = new Dictionary<string, object>();
+            d["source"] = source; d["newest_in_db"] = newestInDb; d["read"] = read; d["ahead"] = ahead; d["error"] = error;
+            d["computer_time"] = DateTime.Now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
+            d["version"] = 4;
+            return d;
+        }
+
+        static Dictionary<string, object> Body(List<Punch> punches, string source, Dictionary<string, object> report = null)
         {
             var d = new Dictionary<string, object>();
             d["punches"] = punches.Select(p => p.ToJson()).ToList();
             d["agent"] = AgentName(source);
+            if (report != null) d["report"] = report;
             return d;
         }
 
-        public static void Check(Settings cfg)
+        public static bool Check(Settings cfg)
         {
             Console.WriteLine("1. Y ERP ...");
             try { Console.WriteLine("   key accepted for: " + Attendance.Str(Erp.Call(cfg, "/api/biometric/ping").Get("company"))); }
             catch (ApplicationException exc) { Console.WriteLine("   PROBLEM: " + exc.Message); }
             Console.WriteLine("2. Attendance database ...");
-            using (var db = Connect(cfg))
+            SqlDb opened;
+            try { opened = Connect(cfg); }
+            catch (Exception exc)   // C# 5: no "when" filters
             {
+                Console.WriteLine("   PROBLEM: " + Explain(exc));
+                return false;
+            }
+            using (var db = opened)
+            {
+                Console.WriteLine("   database: " + cfg.Get("database", "name"));
                 // By month and year, not by name: DeviceLogs_9_2019 sorts after DeviceLogs_11_2026 as text.
                 var raw = Attendance.TablesLike(db, "DeviceLogs[_]%").OrderBy(t => Attendance.MonthOrder(t)).ToList();
                 Console.WriteLine(string.Format("   raw punch tables (DeviceLogs_*): {0}{1}", raw.Count, raw.Count > 0 ? ", newest: " + string.Join(", ", raw.Skip(Math.Max(0, raw.Count - 3)).Reverse()) : " - none found"));
@@ -594,6 +734,7 @@ namespace YerpBiometric
                 foreach (var p in got.Value.Take(5)) Console.WriteLine(string.Format("    {0}  {1}  {2}  machine {3}  {4}", p.Code, p.Name, p.Time, p.Device, p.Direction));
             }
             Console.WriteLine("Nothing was sent. run_now.bat sends.");
+            return true;
         }
 
         public static int Main(string[] args)
@@ -612,7 +753,7 @@ namespace YerpBiometric
                 if (list.Contains("--setup")) return Setup.Run();
                 if (!File.Exists(ConfigPath)) { Console.WriteLine("config.ini is missing. Run SETUP.bat, which makes it for you."); return 1; }
                 var cfg = Settings.Read(ConfigPath);
-                if (list.Contains("--check")) { Check(cfg); return 0; }
+                if (list.Contains("--check")) return Check(cfg) ? 0 : 1;
                 if (list.Contains("--once") || backfill > 0)
                 {
                     Log.Quiet = list.Contains("--quiet");
@@ -721,7 +862,7 @@ namespace YerpBiometric
         }
 
         /// <summary>The user databases on this server that hold the attendance system's tables (usually just etimetracklite).</summary>
-        static List<string> AttendanceDatabases(SqlDb db)
+        public static List<string> AttendanceDatabases(SqlDb db)
         {
             var found = new List<string>();
             foreach (var r in db.Query("SELECT name FROM sys.databases WHERE database_id > 4 AND state = 0 ORDER BY name"))
@@ -736,6 +877,123 @@ namespace YerpBiometric
                 catch (SqlException) { }
             }
             return found;
+        }
+
+        /// <summary>The newest punch in each of `databases` ("" when none can be read), the connection left on master.</summary>
+        public static Dictionary<string, string> NewestIn(SqlDb db, IEnumerable<string> databases)
+        {
+            var output = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var name in databases)
+            {
+                try { db.Use(name); output[name] = Attendance.NewestPunch(db); }
+                catch (SqlException) { output[name] = ""; }
+            }
+            try { db.Use("master"); } catch (SqlException) { }
+            return output;
+        }
+
+        /// <summary>Of the attendance databases, the one holding the newest punch: an office often keeps an old copy beside the
+        /// one eTimeTrackLite writes to now. null when there are none.</summary>
+        public static string Freshest(SqlDb db, List<string> databases, out string newest)
+        {
+            newest = "";
+            if (databases.Count == 0) return null;
+            var dates = NewestIn(db, databases);
+            return Freshest(databases, dates, out newest);
+        }
+
+        public static string Freshest(List<string> databases, Dictionary<string, string> dates, out string newest)
+        {
+            newest = "";
+            string best = null;
+            foreach (var name in databases)
+            {
+                string d;
+                if (!dates.TryGetValue(name, out d)) d = "";
+                if (best == null || string.CompareOrdinal(d, newest) > 0) { best = name; newest = d; }
+            }
+            return best;
+        }
+
+        /// <summary>"27 Dec 2020 (2171 days ago)" for a punch time, "no punches" for "".</summary>
+        public static string Age(string newest)
+        {
+            DateTime t;
+            if (!DateTime.TryParseExact(newest, Attendance.TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out t)) return "no punches";
+            var days = (int)(DateTime.Today - t.Date).TotalDays;
+            return t.ToString("dd MMM yyyy HH:mm", CultureInfo.InvariantCulture) + " (" + (days <= 0 ? "today" : days == 1 ? "yesterday" : days + " days ago") + ")";
+        }
+
+        public static bool Stale(string newest)
+        {
+            DateTime t;
+            return !DateTime.TryParseExact(newest, Attendance.TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out t) || (DateTime.Today - t.Date).TotalDays > 2;
+        }
+
+        /// <summary>Access files (.mdb/.accdb) in eSSL / eTimeTrack folders on this computer's own drives, newest first:
+        /// eTimeTrackLite can keep its attendance in one of those instead of SQL Server.</summary>
+        static List<FileInfo> AccessFiles()
+        {
+            var found = new List<FileInfo>();
+            var roots = new List<string>();
+            foreach (var d in DriveInfo.GetDrives())
+            {
+                try { if (d.DriveType == DriveType.Fixed && d.IsReady) roots.Add(d.RootDirectory.FullName); } catch (Exception) { }
+            }
+            foreach (var v in new[] { "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432" })
+            {
+                var dir = Environment.GetEnvironmentVariable(v);
+                if (!string.IsNullOrEmpty(dir)) roots.Add(dir);
+            }
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var root in roots.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                string[] dirs;
+                try { dirs = Directory.GetDirectories(root); } catch (Exception) { continue; }
+                foreach (var dir in dirs)
+                {
+                    var n = Path.GetFileName(dir).ToLowerInvariant();
+                    if (n.Contains("essl") || n.Contains("etime") || n.Contains("attendance") || n.Contains("biometric") || n.Contains("zkteco") || n.Contains("timetrack"))
+                        Collect(dir, 4, found, seen);
+                }
+            }
+            return found.OrderByDescending(f => f.LastWriteTime).ToList();
+        }
+
+        static void Collect(string dir, int depth, List<FileInfo> found, HashSet<string> seen)
+        {
+            if (depth < 0 || found.Count > 50) return;
+            try
+            {
+                foreach (var f in Directory.GetFiles(dir))
+                {
+                    var ext = Path.GetExtension(f).ToLowerInvariant();
+                    if ((ext == ".mdb" || ext == ".accdb") && seen.Add(f)) found.Add(new FileInfo(f));
+                }
+                foreach (var sub in Directory.GetDirectories(dir)) Collect(sub, depth - 1, found, seen);
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>Said when the database chosen has no recent punches: where else to look.</summary>
+        static void SayWhereElse(string database, string newest)
+        {
+            Console.WriteLine();
+            Console.WriteLine("   !! " + database + "'s newest punch is " + Age(newest) + ". eTimeTrackLite is saving today's punches");
+            Console.WriteLine("   !! somewhere else, so Y ERP would get nothing new from here.");
+            var files = AccessFiles();
+            if (files.Count > 0)
+            {
+                Console.WriteLine("   Access files in eSSL / eTimeTrack folders on this computer (newest first):");
+                foreach (var f in files.Take(8))
+                    Console.WriteLine(string.Format("     {0:dd MMM yyyy HH:mm}  {1}", f.LastWriteTime, f.FullName));
+                if (!Stale(files[0].LastWriteTime.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture)))
+                    Console.WriteLine("   The newest of these changed recently: eTimeTrackLite probably keeps attendance in it (an Access\n" +
+                                      "   file), not in SQL Server. Send a photo of this screen to whoever looks after Y ERP.");
+            }
+            Console.WriteLine("   In eTimeTrackLite, its Database Settings (on the sign-in screen) say which database it uses.");
+            Console.WriteLine("   If it runs on another computer, run SETUP.bat on that computer instead.");
+            Console.WriteLine();
         }
 
         static string NewPassword()
@@ -816,12 +1074,14 @@ namespace YerpBiometric
 
         /// <summary>Runs the task once now and waits for it to say how it went in sync.log: the proof that the SYSTEM
         /// account can read the database, which this window (signed in as somebody else) cannot test itself.</summary>
-        static bool TaskWorks()
+        /// <summary>null: it worked; otherwise what went wrong, in words.</summary>
+        static string TaskWorks()
         {
             var logPath = Path.Combine(Program.Here, "sync.log");
             long before = File.Exists(logPath) ? new FileInfo(logPath).Length : 0;
-            if (RunTool("schtasks", string.Format("/Run /TN \"{0}\"", Program.Task)) != null) return false;
-            for (int i = 0; i < 40; i++)
+            var problem = RunTool("schtasks", string.Format("/Run /TN \"{0}\"", Program.Task));
+            if (problem != null) return "Windows would not start the task: " + problem;
+            for (int i = 0; i < 90; i++)
             {
                 Thread.Sleep(1000);
                 if (!File.Exists(logPath) || new FileInfo(logPath).Length <= before) continue;
@@ -831,11 +1091,10 @@ namespace YerpBiometric
                     f.Seek(before, SeekOrigin.Begin);
                     tail = new StreamReader(f, Encoding.UTF8).ReadToEnd();
                 }
-                if (tail.Contains("failed:")) { Console.WriteLine("   the task said: " + tail.Trim()); return false; }
-                if (tail.Contains("nothing new") || tail.Contains("sent ")) return true;
+                if (tail.Contains("failed:")) return "the task said: " + tail.Trim();
+                if (tail.Contains("nothing new") || tail.Contains("sent ")) return null;
             }
-            Console.WriteLine("   the task has not reported yet; look at sync.log in a minute.");
-            return true;
+            return "the task wrote nothing to sync.log in 90 seconds. Open Task Scheduler, find '" + Program.Task + "' and look at its Last Run Result.";
         }
 
         public static int Run()
@@ -856,6 +1115,11 @@ namespace YerpBiometric
                 if (cfg.Get("yerp", "url").Length == 0) cfg.Set("yerp", "url", Ask("   Y ERP address", "https://yalavartiinfra.com").TrimEnd('/'));
                 var key = cfg.Get("yerp", "api_key");
                 if (key.Length == 0 || key.StartsWith("PASTE")) cfg.Set("yerp", "api_key", Ask("   Paste the key from Y ERP (People > Attendance > Biometric)"));
+                if (cfg.Get("yerp", "proxy").Length == 0)
+                {
+                    var proxy = Erp.SystemProxy(cfg.Get("yerp", "url"));
+                    if (proxy.Length > 0) { cfg.Set("yerp", "proxy", proxy); Console.WriteLine("   this office reaches the internet through " + proxy + " (kept for the every-minute task)"); }
+                }
                 try
                 {
                     var res = Erp.Call(cfg, "/api/biometric/ping");
@@ -892,8 +1156,10 @@ namespace YerpBiometric
             {
                 // Every SQL Server on this computer is looked at, and the one holding the attendance tables is taken: an
                 // office computer often has more than one (another program's, and eTimeTrackLite's own).
+                // Every server is looked at, not just the first with attendance tables: an old copy of the database often sits
+                // beside the one eTimeTrackLite writes to now, and the one with the newest punch is taken.
                 SqlDb first = null;
-                string firstServer = "";
+                string firstServer = "", bestNewest = null;
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var s in ServerCandidates(cfg.Get("database", "server")))
                 {
@@ -904,15 +1170,29 @@ namespace YerpBiometric
                     try { instance = Attendance.Str(candidate.Query("SELECT @@SERVERNAME")[0][0]); } catch (SqlException) { }
                     if (instance.Length > 0 && !seen.Add(instance)) { candidate.Dispose(); continue; }   // the same server by another name
                     var dbs = AttendanceDatabases(candidate);
-                    Console.WriteLine(string.Format("   SQL Server at {0}: {1}", s, dbs.Count > 0 ? "attendance tables in " + string.Join(", ", dbs) : "no attendance tables"));
-                    if (dbs.Count > 0)
+                    if (dbs.Count == 0)
                     {
-                        if (first != null) first.Dispose();
-                        db = candidate; server = s;
-                        Console.WriteLine("   using " + s + " (signed in with this Windows account)");
-                        break;
+                        Console.WriteLine(string.Format("   SQL Server at {0}: no attendance tables", s));
+                        if (first == null) { first = candidate; firstServer = s; } else candidate.Dispose();
+                        continue;
                     }
-                    if (first == null) { first = candidate; firstServer = s; } else candidate.Dispose();
+                    var dates = NewestIn(candidate, dbs);
+                    Console.WriteLine(string.Format("   SQL Server at {0}:", s));
+                    foreach (var name in dbs) Console.WriteLine(string.Format("     {0} - newest punch {1}", name, Age(dates[name])));
+                    string newest;
+                    Freshest(dbs, dates, out newest);
+                    if (bestNewest == null || string.CompareOrdinal(newest, bestNewest) > 0)
+                    {
+                        if (db != null) db.Dispose();
+                        db = candidate; server = s; bestNewest = newest;
+                    }
+                    else candidate.Dispose();
+                }
+                if (db != null)
+                {
+                    if (first != null) first.Dispose();
+                    first = null;
+                    Console.WriteLine("   using " + server + " (signed in with this Windows account)");
                 }
                 if (db == null && first != null)
                 {
@@ -943,19 +1223,26 @@ namespace YerpBiometric
             using (db)
             {
                 var dbs = AttendanceDatabases(db);
+                var dates = NewestIn(db, dbs);
+                string newest;
+                var freshest = Freshest(dbs, dates, out newest);
                 if (dbs.Count == 1)
                 {
                     database = dbs[0];
-                    Console.WriteLine("   the attendance database is: " + database);
+                    Console.WriteLine("   the attendance database is: " + database + " (newest punch " + Age(newest) + ")");
                 }
                 else if (dbs.Count > 1)
                 {
-                    for (int i = 0; i < dbs.Count; i++) Console.WriteLine(string.Format("     {0}. {1}", i + 1, dbs[i]));
+                    // Newest punches first: that is the one eTimeTrackLite writes to now, and Enter takes it.
+                    var order = dbs.OrderByDescending(n => dates[n], StringComparer.Ordinal).ToList();
+                    for (int i = 0; i < order.Count; i++) Console.WriteLine(string.Format("     {0}. {1} - newest punch {2}", i + 1, order[i], Age(dates[order[i]])));
                     int choice;
                     var answer = Ask("   Which one is the attendance system's database (number)", "1");
-                    database = int.TryParse(answer, out choice) && choice >= 1 && choice <= dbs.Count ? dbs[choice - 1] : dbs[0];
+                    database = int.TryParse(answer, out choice) && choice >= 1 && choice <= order.Count ? order[choice - 1] : freshest;
+                    newest = dates[database];
                 }
-                else database = Ask("   No attendance tables found. Database name", cfg.Get("database", "name", "etimetracklite"));
+                else database = Ask("   No attendance tables found. Database name", cfg.Get("database", "name", "etimetracklite1"));
+                if (dbs.Count > 0 && Stale(newest)) SayWhereElse(database, newest);
 
                 Console.WriteLine();
                 Console.WriteLine("4. Giving the every-minute sync read-only access ...");
@@ -1006,7 +1293,7 @@ namespace YerpBiometric
             // The SYSTEM account cannot be tried from this window; this Windows account reads it for the check and the first send.
             var here = Settings.Read(Program.ConfigPath);
             if (asSystem) { here.Set("database", "user", ""); here.Set("database", "password", ""); }
-            try { Program.Check(here); }
+            try { if (!Program.Check(here)) return 1; }
             catch (Exception exc) { Console.WriteLine("   Could not read it: " + Program.Short(exc)); return 1; }
 
             Console.WriteLine();
@@ -1022,13 +1309,16 @@ namespace YerpBiometric
                 return 1;
             }
             Console.WriteLine(string.Format("   done: the task '{0}' runs every minute, with nobody signed in.", Program.Task));
-            Console.WriteLine("   trying it once now ...");
-            if (!TaskWorks())
+            Console.WriteLine("   trying it once now, as Windows will every minute (up to a minute and a half) ...");
+            var wrong = TaskWorks();
+            if (wrong != null)
             {
-                Console.WriteLine("   The task could not read the database as SYSTEM. Run SETUP.bat again, or ask for help with sync.log.");
+                Console.WriteLine("   " + wrong);
+                Console.WriteLine("   The every-minute task does not work yet. Y ERP's Biometric tab shows what it reports;");
+                Console.WriteLine("   run SETUP.bat again, or send sync.log to whoever looks after Y ERP.");
                 return 1;
             }
-            Console.WriteLine("   it works.");
+            Console.WriteLine("   it works: the task read the database and reached Y ERP.");
             Console.WriteLine();
             Console.WriteLine("All set. In Y ERP open People > Attendance > Biometric: it should say 'Working'.");
             Console.WriteLine("People shown there as 'belonging to nobody' are numbers from the machines that match no employee yet.");

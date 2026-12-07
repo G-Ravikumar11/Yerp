@@ -23,7 +23,8 @@ def receive_punches(body: dict = Body(...), x_biometric_key: str = Header(defaul
     rows = body.get("punches")
     if not isinstance(rows, list):
         raise HTTPException(400, 'Send {"punches": [{"employee_code", "time", "device", "direction"}]}.')
-    result = bio.take_punches(db, client, [r for r in rows if isinstance(r, dict)], agent=body.get("agent") or "")
+    result = bio.take_punches(db, client, [r for r in rows if isinstance(r, dict)], agent=body.get("agent") or "",
+                              report=body.get("report") if isinstance(body.get("report"), dict) else None)
     db.commit()
     return result
 

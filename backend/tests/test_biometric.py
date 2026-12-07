@@ -180,3 +180,40 @@ def test_two_people_who_could_be_the_one_get_no_suggestion():
     assert suggest_person(people, "Ravi Kumar Naidu")["id"] == 2
     assert suggest_person(people, "sita rao")["id"] == 3
     assert suggest_person(people, "") is None and suggest_person([], "Sita Rao") is None
+
+
+def test_the_office_program_s_report_is_kept_and_shown(tenant):
+    """Version 4 of the office program says how each run went - an error reading the attendance database, the newest
+    punch in it, punches dated ahead of the office clock - and its own clock, so the Biometric tab shows what is wrong at
+    the office without anybody opening sync.log there (7 Dec 2026)."""
+    key = key_for(tenant)
+    office_clock = (datetime.now() + timedelta(minutes=95)).strftime("%Y-%m-%d %H:%M:%S")
+    res = tenant.post("/api/biometric/punches", headers={"X-Biometric-Key": key}, json={
+        "punches": [], "agent": "OFFICE-PC (not read)",
+        "report": {"error": "Login failed for user 'NT AUTHORITY\\SYSTEM'.", "source": "not read", "computer_time": office_clock,
+                   "newest_in_db": "2026-10-02 18:01:00", "read": 0, "ahead": 2, "version": 4}})
+    assert res.status_code == 200, res.text
+    r = tenant.get("/api/biometric/status").json()["report"]
+    assert "Login failed" in r["error"] and r["newest_in_db"] == "2026-10-02 18:01:00" and r["ahead"] == 2
+    assert 93 <= r["clock_off_minutes"] <= 96
+    # The next good run clears the error; a punch refused here is counted.
+    future = (datetime.now() + timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")
+    tenant.post("/api/biometric/punches", headers={"X-Biometric-Key": key}, json={
+        "punches": [{"employee_code": "77", "time": future}], "agent": "OFFICE-PC (DeviceLogs)",
+        "report": {"error": "", "source": "DeviceLogs", "computer_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}})
+    r = tenant.get("/api/biometric/status").json()["report"]
+    assert r["error"] == "" and r["refused"] == 1 and abs(r["clock_off_minutes"]) <= 1
+    # An older program, with no report, leaves the last one as it was.
+    send(tenant, key, [])
+    assert tenant.get("/api/biometric/status").json()["report"]["refused"] == 1
+
+
+def test_the_set_up_package_reads_two_days_back_and_has_room_for_a_proxy(tenant):
+    import io
+    import zipfile
+    z = zipfile.ZipFile(io.BytesIO(tenant.post("/api/biometric/setup-package").content))
+    config = z.read("biometric_sync/config.ini").decode()
+    assert "overlap_minutes = 2880" in config and "proxy =" in config
+    setup = z.read("biometric_sync/SETUP.bat").decode()
+    # A folder like "biometric_sync (1)" must not break it: no path inside an if ( ... ) block.
+    assert "goto admin" in setup and "if errorlevel 1 (" not in setup

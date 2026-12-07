@@ -30,11 +30,27 @@ namespace YerpBiometric
                 var prefix = pattern.Split('[')[0];
                 return tables.Keys.Where(n => pattern.Contains("[") ? n.StartsWith(prefix) : n == pattern).Select(n => new object[] { n }).ToList();
             }
+            if (s.StartsWith("SELECT MAX("))
+            {
+                // SELECT MAX([col]) FROM [table]
+                var col = s.Split(new[] { "MAX([" }, StringSplitOptions.None)[1].Split(']')[0];
+                var name = s.Split(new[] { "FROM [" }, StringSplitOptions.None)[1].Split(']')[0];
+                var t = tables[name];
+                var at = Array.IndexOf(t.Key, col);
+                var times = t.Value.Select(r => r[at]).OfType<DateTime>().ToList();
+                return new List<object[]> { new object[] { times.Count > 0 ? (object)times.Max() : null } };
+            }
             if (s.Contains("FROM Employees")) return tables["Employees"].Value;
             if (s.Contains("FROM [DeviceLogs_")) return tables[s.Split(new[] { "FROM [" }, StringSplitOptions.None)[1].Split(']')[0]].Value;
             if (s.Contains("FROM AttendanceLogs")) return tables["AttendanceLogs"].Value;
             throw new Exception("unexpected query: " + s);
         }
+    }
+
+    /// <summary>A database that will not let the program in, as SQL Server does when the SYSTEM account was never given access.</summary>
+    class BrokenDb : IDb
+    {
+        public List<object[]> Query(string sql, params object[] args) { throw new InvalidOperationException("Login failed for user 'NT AUTHORITY\\SYSTEM'."); }
     }
 
     static class SelfTest
@@ -145,7 +161,83 @@ namespace YerpBiometric
             Check("a second run sends nothing twice but still calls in", bodies.Count == 2 && ((System.Collections.ICollection)bodies[1]["punches"]).Count == 0);
             var state = State.Load(Program.StatePath);
             Check("what was sent is remembered", state.Recent.Count == 2 && state.Last == now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture));
+            var report = (Dictionary<string, object>)bodies[1]["report"];
+            Check("each run reports where it read, the newest punch in the database and this computer's clock",
+                  (string)report["source"] == "DeviceLogs" && (string)report["newest_in_db"] == now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture)
+                  && (string)report["error"] == "" && ((string)report["computer_time"]).Length == 19, string.Join(",", report.Select(kv => kv.Key + "=" + kv.Value)));
             File.Delete(Program.StatePath);
+
+            // A machine whose clock runs fast: its punch is not sent, and "last sent" is not moved into the future - or
+            // nothing after it would be read again until that time came.
+            var fast = new Dictionary<string, KeyValuePair<string[], List<object[]>>> {
+                { "Employees", Employees() },
+                { month, T(new[] { "UserId", "LogDate", "DeviceId", "Direction" }, new object[] { "5", now, 3, "In" }, new object[] { "6", now.AddDays(3), 4, "In" }) },
+            };
+            bodies.Clear();
+            Program.RunOnce(Cfg(), 0, new FakeDb(fast), send);
+            var sentCodes = ((System.Collections.IEnumerable)bodies[0]["punches"]).Cast<Dictionary<string, object>>().Select(x => (string)x["employee_code"]).ToList();
+            state = State.Load(Program.StatePath);
+            Check("a punch dated in the future is not sent", sentCodes.SequenceEqual(new[] { "E-77" }), string.Join(",", sentCodes));
+            Check("a punch dated in the future does not move 'last sent' on", state.Last == now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture), state.Last);
+            Check("it is counted in the report", Convert.ToInt32(((Dictionary<string, object>)bodies[0]["report"])["ahead"]) == 1);
+            File.Delete(Program.StatePath);
+
+            // A punch a machine uploads late, hours older than the last one sent, is still read: the program reads two days back.
+            var late = new Dictionary<string, KeyValuePair<string[], List<object[]>>> {
+                { "Employees", Employees() },
+                { month, T(new[] { "UserId", "LogDate", "DeviceId", "Direction" }, new object[] { "5", now, 3, "In" }) },
+            };
+            bodies.Clear();
+            Program.RunOnce(Cfg(), 0, new FakeDb(late), send);
+            late[month].Value.Add(new object[] { "6", now.AddHours(-5), 4, "In" });
+            Program.RunOnce(Cfg(), 0, new FakeDb(late), send);
+            Check("a punch uploaded late, hours older than the last sent, is still sent", ((System.Collections.ICollection)bodies[1]["punches"]).Count == 1);
+            File.Delete(Program.StatePath);
+
+            // DeviceLogs tables left from years ago do not hide today's attendance in AttendanceLogs.
+            var stale = new Dictionary<string, KeyValuePair<string[], List<object[]>>> {
+                { "Employees", Employees() },
+                { "DeviceLogs_5_2019", T(new[] { "UserId", "LogDate", "DeviceId" }, new object[] { "5", new DateTime(2019, 5, 2, 9, 0, 0), 1 }) },
+                { "AttendanceLogs", T(new[] { "EmployeeId", "AttendanceDate", "InTime", "OutTime", "InDeviceId", "OutDeviceId" }, new object[] { 12, today, "09:02", null, 1, null }) },
+            };
+            got = Attendance.Gather(Cfg(), new FakeDb(stale), today);
+            Check("old DeviceLogs tables do not hide today's AttendanceLogs", got.Key == "AttendanceLogs" && got.Value.Count == 1, got.Key);
+            Check("the newest punch in the database is read", Attendance.NewestPunch(new FakeDb(stale)) == "2019-05-02 09:00:00");
+
+            // When the database cannot be read, Y ERP is told why - so its Biometric tab shows it.
+            bodies.Clear();
+            bool threw = false;
+            try { Program.RunOnce(Cfg(), 0, new BrokenDb(), send); }
+            catch (Exception) { threw = true; }
+            var said = bodies.Count == 1 ? (Dictionary<string, object>)bodies[0]["report"] : null;
+            Check("a database that cannot be read is reported to Y ERP", threw && said != null && ((string)said["error"]).Contains("Login failed")
+                  && ((string)bodies[0]["agent"]).EndsWith("(not read)"));
+            if (File.Exists(Program.StatePath)) File.Delete(Program.StatePath);
+
+            // What to do when Y ERP cannot be reached, in words.
+            Check("hints when Y ERP cannot be reached", Erp.Hint(System.Net.WebExceptionStatus.TrustFailure).Contains("date and time")
+                  && Erp.Hint(System.Net.WebExceptionStatus.SecureChannelFailure).Contains("TLS 1.2") && Erp.Hint(System.Net.WebExceptionStatus.ConnectFailure).Contains("proxy"));
+
+            // The proxy is kept in config.ini.
+            var pc = Cfg();
+            pc.Set("yerp", "proxy", "http://10.0.0.1:8080");
+            var ppath = Path.Combine(Path.GetTempPath(), "yerp-selftest-" + Guid.NewGuid().ToString("N") + ".ini");
+            pc.Write(ppath);
+            var pback = Settings.Read(ppath);
+            File.Delete(ppath);
+            Check("the proxy is kept in config.ini", pback.Get("yerp", "proxy") == "http://10.0.0.1:8080" && Cfg().GetInt("yerp", "overlap_minutes", 0) == 2880);
+
+            // Of several attendance databases the one with the newest punch is taken: an old copy (punches up to 2020) must not
+            // win over the one eTimeTrackLite writes to now, whatever their names.
+            var dbsFound = new List<string> { "etimetracklite", "etimetracklite1", "empty" };
+            var newestBy = new Dictionary<string, string> { { "etimetracklite", "2020-12-27 08:32:00" }, { "etimetracklite1", "2026-12-07 09:15:00" }, { "empty", "" } };
+            string newestFound;
+            Check("the database with the newest punch is taken", Setup.Freshest(dbsFound, newestBy, out newestFound) == "etimetracklite1" && newestFound == "2026-12-07 09:15:00");
+            Check("one database with no punches is still taken", Setup.Freshest(new List<string> { "x" }, new Dictionary<string, string> { { "x", "" } }, out newestFound) == "x" && newestFound == "");
+            Check("no database: none taken", Setup.Freshest(new List<string>(), newestBy, out newestFound) == null);
+            Check("a punch from 2020 is stale, today's is not", Setup.Stale("2020-12-27 08:32:00") && !Setup.Stale(DateTime.Now.ToString(Attendance.TimeFormat)) && Setup.Stale(""));
+            Check("age in words", Setup.Age("2020-12-27 08:32:00").StartsWith("27 Dec 2020 08:32 (") && Setup.Age("") == "no punches");
+            Check("a database error says what to do", Program.Explain(new ApplicationException("Cannot open database \"etimetracklite\" requested by the login.")).Contains("SETUP.bat as administrator"));
 
             Console.WriteLine(string.Format("{0} passed, {1} failed", passed, failed));
             return failed == 0 ? 0 : 1;

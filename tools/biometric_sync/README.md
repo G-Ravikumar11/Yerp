@@ -41,11 +41,28 @@ The Biometric tab says **Working** when punches are arriving.
 
 ## If something is wrong
 
+- **Y ERP's Biometric tab says it first.** Every run tells Y ERP how it went: an error reading the attendance database,
+  the newest punch in that database (long ago = eTimeTrackLite is not downloading from the machines), punches dated
+  ahead of this computer's clock, and how far this computer's clock is from Y ERP's. "Silent" there means the task is
+  not running here or cannot reach the internet: run `run_now.bat`, which says why, and `SETUP.bat` again.
 - `sync.log` in this folder says what happened each minute (kept to about 2 MB; the one before is `sync.log.1`).
+- **Could not reach Y ERP ... date and time / certificate**: set this computer's date and time right; then run
+  Windows Update. **... TLS 1.2**: on Windows 7 / Server 2008 R2 install .NET Framework 4.8 and the TLS 1.2 updates.
+- **A web proxy**: the set-up copies the one Windows uses into `config.ini` (`proxy = http://host:port`), because the
+  every-minute task, running as SYSTEM, does not see it. Put it there by hand if it was added later.
+- Each run reads two days back (`overlap_minutes`), so punches a machine uploads late still arrive; nothing is sent twice.
+- A machine whose clock runs fast: its punches are not sent until the time comes, and they do not stop the others.
 - **".NET Framework 4.5 or newer"**: see *Which Windows* above.
 - **"key is not in use"** or **401**: a new package or key was made in Y ERP. Download the package again and run
   `SETUP.bat`.
 - **Login failed** in `sync.log`: run `SETUP.bat` again; it gives the access afresh.
+- **"newest punch ... days ago"** in the set-up: the database found is an old copy; eTimeTrackLite saves today's
+  punches somewhere else. The set-up looks at every SQL Server and database on the computer and takes the one with the
+  newest punch; if even that is old, it lists any Access files (.mdb) in eSSL folders - eTimeTrackLite may be keeping
+  attendance in one of those, or it may run on another computer (then run `SETUP.bat` there). eTimeTrackLite's own
+  Database Settings, on its sign-in screen, say which it uses.
+- **Cannot open database**: leave `name =` empty in `config.ini` and the program finds the database by itself, or run
+  `SETUP.bat` as administrator.
 - **Nothing new although people punched:** eTimeTrackLite has not downloaded from the machines yet; its own download
   interval decides how "live" attendance can be.
 
