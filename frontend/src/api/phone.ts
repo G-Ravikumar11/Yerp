@@ -116,7 +116,7 @@ export async function signedAndroidPunch(which: 'in' | 'out', where: Where | nul
     }
     throw say(unlockMessage(e))
   }
-  const body: Record<string, unknown> = { nonce: code.nonce, device_id: status.deviceId, signed_at: signedAt, signature, device_info: navigator.userAgent.slice(0, 120) }
+  const body: Record<string, unknown> = { nonce: code.nonce, device_id: status.deviceId, signed_at: signedAt, signature, device_info: navigator.userAgent.slice(0, 120), ...(status.hardwareId ? { hardware_id: status.hardwareId } : {}) }
   if (selfie && which === 'in') body.selfie = selfie
   return post<{ message?: string }>(`/api/employee/attendance/clock-${which}`, body)
 }
