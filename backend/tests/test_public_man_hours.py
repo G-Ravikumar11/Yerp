@@ -1,5 +1,5 @@
-"""The website's live man-hours counter: site labour and site staff hours from the first record on, never reset by an
-injury, still running for anyone clocked in at a site today; public, cached, totals only."""
+"""The website's live man-hours counter: our employees' hours, at a site or in the office, from the first record on, never
+reset by an injury, still running for anyone clocked in today; public, cached, totals only."""
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -50,38 +50,46 @@ def day(cid, emp, on, job=None, clock_in="09:00:00", clock_out="", hours=0.0):
         s.commit()
 
 
-def test_labour_and_site_staff_add_up_and_an_injury_does_not_reset_it(tenant, client, ours):
+def test_employees_hours_add_up_office_too_and_an_injury_does_not_reset_it(tenant, client, ours):
     j = site(tenant)
-    diary(tenant, j, d(5), 10)                                          # 80
+    diary(tenant, j, d(5), 10)                                          # contractors' labour: not counted for now
     emp = person(ours)
     day(ours, emp, d(4), j, clock_out="17:00:00", hours=8)              # 8 at the site
-    day(ours, emp, d(3), None, clock_out="17:00:00", hours=8)           # office: not counted
+    day(ours, emp, d(3), None, clock_out="17:00:00", hours=8)           # 8 in the office
     res = tenant.post("/api/safety/incidents", json={
         "job_id": j, "happened_on": d(2), "kind": "Lost time injury", "lost_days": 3, "happened_at": "10:00", "location": "A",
         "description": "Slipped", "injured_name": "Ravi", "injury": "", "treatment": "", "immediate_action": "Cordoned"})
     assert res.status_code == 200, res.text
     got = client.get("/api/public/safe-man-hours")
     assert got.status_code == 200
-    assert got.json() == {"hours": 88, "per_hour": 0}
+    assert got.json() == {"hours": 16, "per_hour": 0}
     assert "max-age" in got.headers["cache-control"] and got.headers["cache-control"].startswith("public")
-    assert client.get("/api/public/site").json()["numbers"]["safe_man_hours"] == 88
+    assert client.get("/api/public/site").json()["numbers"]["safe_man_hours"] == 16
 
 
-def test_someone_clocked_in_at_a_site_today_counts_as_it_runs(tenant, ours):
-    j = site(tenant)
-    a, b, c = person(ours, "Ravi"), person(ours, "Sita"), person(ours, "Office")
+def test_ten_people_for_eight_hours_make_eighty_counting_as_it_runs(tenant, ours):
+    people = [person(ours, "P%d" % n) for n in range(10)]
+    now = datetime.now().replace(hour=13, minute=0, second=0, microsecond=0)
+    today = now.strftime("%Y-%m-%d")
+    for n, p in enumerate(people):
+        day(ours, p, today, None if n % 2 else site(tenant, "S%d" % n), clock_in="09:00:00")
+    with database.SessionLocal() as s:
+        assert worked_hours(s, ours, now) == {"hours": pytest.approx(40), "working_now": 10}        # 4 hours each so far
+        assert worked_hours(s, ours, now.replace(hour=17)) == {"hours": pytest.approx(80), "working_now": 10}
+        assert worked_hours(s, ours, now.replace(hour=13, second=36))["hours"] == pytest.approx(40.1)   # every second counts
+
+
+def test_a_finished_day_counts_its_hours_and_a_forgotten_clock_out_stops_at_the_cap(tenant, ours):
+    a, b = person(ours, "Ravi"), person(ours, "Sita")
     now = datetime.now().replace(hour=13, minute=30, second=0, microsecond=0)
     today = now.strftime("%Y-%m-%d")
-    day(ours, a, today, j, clock_in="09:00:00")                          # 4.5 so far
-    day(ours, b, today, j, clock_in="08:00:00", clock_out="12:00:00", hours=4)
-    day(ours, c, today, None, clock_in="09:00:00")                      # office: not counted
-    day(ours, a, (now - timedelta(days=1)).strftime("%Y-%m-%d"), j, clock_in="09:00:00")   # yesterday, never clocked out
+    day(ours, a, today, None, clock_in="09:00:00")                       # 4.5 so far
+    day(ours, b, today, None, clock_in="08:00:00", clock_out="12:00:00", hours=4)
+    day(ours, a, (now - timedelta(days=1)).strftime("%Y-%m-%d"), None, clock_in="09:00:00")   # yesterday, never clocked out: 0
     with database.SessionLocal() as s:
-        got = worked_hours(s, ours, now)
-        assert got == {"hours": pytest.approx(8.5), "working_now": 1}
+        assert worked_hours(s, ours, now) == {"hours": pytest.approx(8.5), "working_now": 1}
         # A forgotten clock-out stops counting at the auto clock-out (10 hours by default).
-        late = worked_hours(s, ours, now.replace(hour=23))
-        assert late == {"hours": pytest.approx(14), "working_now": 0}
+        assert worked_hours(s, ours, now.replace(hour=23)) == {"hours": pytest.approx(14), "working_now": 0}
 
 
 def test_the_count_goes_on_between_counts_and_is_worked_out_once_a_minute(ours, monkeypatch, client):

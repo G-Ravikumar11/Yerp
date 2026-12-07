@@ -57,7 +57,7 @@ export function ManHours() {
       <p className="num" aria-label={`${c.whole} man-hours`}>
         <b>{c.whole}</b><span className="rest" aria-hidden="true">:{c.rest}</span>
       </p>
-      <small className={running ? 'live' : undefined}>{running ? 'Counting live from site attendance' : 'From site attendance and labour records'}</small>
+      <small className={running ? 'live' : undefined}>{running ? 'Counting live from attendance' : 'From attendance records'}</small>
     </div>
   )
 }

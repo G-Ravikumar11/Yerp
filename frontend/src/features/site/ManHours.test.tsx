@@ -30,7 +30,7 @@ describe('The live safe man-hours counter', () => {
     expect(fetch).toHaveBeenCalledWith('/api/public/safe-man-hours')
     expect(screen.getByLabelText('2,41,600 man-hours').textContent).toBe('2,41,600:00:00')
     expect(screen.getByText('Safe man-hours without a lost-time incident')).toBeTruthy()
-    expect(screen.getByText('Counting live from site attendance')).toBeTruthy()
+    expect(screen.getByText('Counting live from attendance')).toBeTruthy()
     act(() => { vi.advanceTimersByTime(15 * 60 * 1000) })                 // a quarter of an hour, four people: one hour
     expect(screen.getByLabelText('2,41,601 man-hours').textContent).toBe('2,41,601:00:00')
   })
@@ -43,7 +43,7 @@ describe('The live safe man-hours counter', () => {
     vi.stubGlobal('fetch', fetch)
     show()
     await settle()
-    expect(screen.getByText('From site attendance and labour records')).toBeTruthy()
+    expect(screen.getByText('From attendance records')).toBeTruthy()
     act(() => { vi.advanceTimersByTime(5 * 60 * 1000) })                  // fetched again: a little lower
     await settle()
     expect(fetch).toHaveBeenCalledTimes(2)

@@ -391,7 +391,7 @@
     }
   ],
   "options": {
-    "safeHoursFrom": 100000,
+    "safeHoursFrom": 0,
     "showProgress": false
   },
   "enquiry": {

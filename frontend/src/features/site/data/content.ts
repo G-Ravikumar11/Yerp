@@ -193,7 +193,7 @@ export const SITE = {
 
   // What the owner decides about the live figures. The live safe man-hours counter (opening) shows only once past `safeHoursFrom`; a project's
   // "% done" (from its programme) only when `showProgress` is ticked.
-  options: { safeHoursFrom: 100000, showProgress: false },
+  options: { safeHoursFrom: 0, showProgress: false },
 
   // Start a project: what happens after the enquiry, beside the form.
   enquiry: {
