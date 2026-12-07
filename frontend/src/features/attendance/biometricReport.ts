@@ -144,3 +144,15 @@ export function personShown(p: { name: string; employee_code: string; biometric_
   return p.name.toLowerCase().includes(t) || p.employee_code.toLowerCase().includes(t)
     || (!!digits && p.biometric_id.replace(/^0+/, '').includes(digits)) || (!!lp && lp.name.toLowerCase().includes(t))
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** A punch time as people say it: "Today 09:08", "Yesterday 17:43", "5 Dec 17:43"; '' for none. */
+export function spoken(at: string | null | undefined, today: string): string {
+  if (!at) return ''
+  const day = at.slice(0, 10)
+  const time = at.slice(11, 16)
+  if (day === today) return `Today ${time}`
+  if (day === before(today, 1)) return `Yesterday ${time}`
+  const [y, m, d] = day.split('-').map(Number)
+  return `${d} ${MONTHS[m - 1] ?? ''}${y !== Number(today.slice(0, 4)) ? ` ${y}` : ''} ${time}`.trim()
+}

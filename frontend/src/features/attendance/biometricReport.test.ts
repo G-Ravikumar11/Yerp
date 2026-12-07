@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inWhen, machineShown, namesDiffer, NO_FILTERS, numberShown, officeProblems, personShown, unmatchedFound, type BioFilters, type OfficeReport } from './biometricReport'
+import { inWhen, spoken, machineShown, namesDiffer, NO_FILTERS, numberShown, officeProblems, personShown, unmatchedFound, type BioFilters, type OfficeReport } from './biometricReport'
 
 const report = (over: Partial<OfficeReport> = {}): OfficeReport => ({
   at: '2026-12-07 17:30:00', error: '', source: 'DeviceLogs', newest_in_db: '2026-12-07 17:20:00', read: 4, ahead: 0, refused: 0, clock_off_minutes: 0, ...over,
@@ -110,5 +110,15 @@ describe('Biometric tab filters', () => {
     expect(machineShown(d, f({ site: 'office' }), today, machines)).toBe(false)
     expect(machineShown(d, f({ machine: '91' }), today, machines)).toBe(false)
     expect(machineShown(d, f({ when: 'older' }), today, machines)).toBe(false)
+  })
+})
+
+describe('spoken punch times', () => {
+  it('says today, yesterday, or the date', () => {
+    expect(spoken('2026-12-08 09:08:00', '2026-12-08')).toBe('Today 09:08')
+    expect(spoken('2026-12-07 17:43:10', '2026-12-08')).toBe('Yesterday 17:43')
+    expect(spoken('2026-12-05 17:43:10', '2026-12-08')).toBe('5 Dec 17:43')
+    expect(spoken('2025-12-05 17:43:10', '2026-12-08')).toBe('5 Dec 2025 17:43')
+    expect(spoken('', '2026-12-08')).toBe('')
   })
 })

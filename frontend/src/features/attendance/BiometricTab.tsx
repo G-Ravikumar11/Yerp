@@ -1,15 +1,13 @@
 import { useState } from 'react'
-import { X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import { Download, KeyRound, RefreshCw } from 'lucide-react'
-import { Badge, Button, Card, ConfirmDialog, Input, Modal, Select, Stat, StatGrid } from '@/components/ui'
+import { Check, Cpu, Download, KeyRound, MapPin, RefreshCw, Search, Users, X } from 'lucide-react'
+import { Badge, Button, Card, ConfirmDialog, Input, Modal, Select, Stat, StatGrid, Tabs } from '@/components/ui'
 import { apiUrl, get, post, put } from '@/lib/api'
 import { toast } from '@/stores/toast'
 import { projectLabel, useProjects } from '@/api/projects'
 import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
-import { formatDate } from '@/lib/format'
-import { filtering, machineShown, namesDiffer, NO_FILTERS, numberShown, officeProblems, personShown, type BioFilters, type OfficeReport } from './biometricReport'
+import { filtering, machineShown, namesDiffer, NO_FILTERS, numberShown, officeProblems, personShown, spoken, type BioFilters, type OfficeReport } from './biometricReport'
 
 interface Device { id: number; device_code: string; name: string; job_id: number | null; site: string; last_punch_at: string }
 interface Person {
@@ -35,7 +33,9 @@ interface Status {
 
 const KEY = ['attendance', 'biometric']
 const INVALIDATE = [KEY, ['attendance']]
-const SHOWN = 100     // unmatched numbers drawn at once; the search reaches the rest
+const SHOWN = 100     // rows drawn at once; the filters reach the rest
+type Part = 'people' | 'numbers' | 'machines'
+type Unmatched = Status['unmatched'][number]
 
 /**
  * Attendance from the biometric machines. A small program in the office reads the attendance system (eSSL
@@ -49,6 +49,7 @@ export function BiometricTab() {
   const projects = useProjects()
   const [key, setKey] = useState('')
   const [f, setF] = useState<BioFilters>(NO_FILTERS)
+  const [part, setPart] = useState<Part>('people')
   const pick = <K extends keyof BioFilters>(k: K, v: BioFilters[K]) => setF((x) => ({ ...x, [k]: v }))
   const [today] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
   const [asking, setAsking] = useState(false)
@@ -88,153 +89,138 @@ export function BiometricTab() {
   const sites = (projects.data ?? []).map((p) => ({ value: p.id, label: projectLabel(p) }))
   // What the filters leave of each list.
   const machines = s?.devices ?? []
+  const people = s?.employees ?? []
+  const numbers = s?.unmatched ?? []
   const shownMachines = machines.filter((d) => machineShown(d, f, today, machines))
-  const shownNumbers = (s?.unmatched ?? []).filter((u) => numberShown(u, f, today, machines))
-  const shownPeople = (s?.employees ?? []).filter((p) => personShown(p, f, today, machines))
+  const shownNumbers = numbers.filter((u) => numberShown(u, f, today, machines))
+  const shownPeople = people.filter((p) => personShown(p, f, today, machines))
   // Only sites that have a machine, and head office where a machine has none.
   const machineSites = [
     ...(machines.some((d) => d.job_id === null) ? [{ value: 'office', label: 'Head office (no site)' }] : []),
     ...sites.filter((x) => machines.some((d) => d.job_id === x.value)).map((x) => ({ value: String(x.value), label: x.label })),
   ]
-  const of = (shown: number, all: number) => (filtering(f) && shown !== all ? ` (${shown} of ${all})` : '')
+  const machineName = (code: string) => {
+    const d = machines.find((m) => m.device_code === code)
+    return d?.name && d.name !== `Machine ${code}` ? d.name : `Machine ${code}`
+  }
+  const state = !s?.connected ? 'off' : late === null ? 'waiting' : failing ? 'failing' : late <= 10 ? 'working' : 'silent'
+  const stateText = { off: 'Not set up', waiting: 'No punches yet', failing: 'Failing', working: 'Working', silent: `Silent for ${late === null ? '' : late >= 2880 ? `${Math.round(late / 1440)} days` : late >= 120 ? `${Math.round(late / 60)} hours` : `${late} minutes`}` }[state]
+  const dot = { off: 'bg-muted-foreground', waiting: 'bg-muted-foreground', failing: 'bg-danger', working: 'bg-success', silent: 'bg-warning' }[state]
+  const shown = { people: [shownPeople.length, people.length], numbers: [shownNumbers.length, numbers.length], machines: [shownMachines.length, machines.length] }[part]
 
   return (
     <>
-      <StatGrid className="xl:grid-cols-4">
-        <Stat label="Sync program" loading={q.isPending}
-          value={!s?.connected ? 'Not set up' : late === null ? 'No punches yet' : failing ? 'Failing' : late <= 10 ? 'Working' : `Silent ${late >= 120 ? `${Math.round(late / 60)} h` : `${late} min`}`}
-          tone={!s?.connected ? undefined : failing ? 'danger' : late !== null && late <= 10 ? 'success' : 'warning'}
-          sub={s?.last_sync ? `Last heard ${formatDate(s.last_sync)} ${s.last_sync.slice(11, 16)}` : 'Make a key and start the program in the office'} />
-        <Stat label="Punches today" value={String(s?.punches_today ?? 0)} loading={q.isPending} />
-        <Stat label="People in by machine today" value={String(s?.people_today ?? 0)} loading={q.isPending} />
-        <Stat label="Punches belonging to nobody" value={String((s?.unmatched ?? []).reduce((n, u) => n + u.punches, 0))}
-          tone={(s?.unmatched ?? []).length ? 'warning' : undefined} sub={(s?.unmatched ?? []).length ? `${s!.unmatched_total ?? s!.unmatched.length} number${(s!.unmatched_total ?? s!.unmatched.length) === 1 ? '' : 's'} to match below` : undefined} loading={q.isPending} />
-      </StatGrid>
-
-      <Card className="mb-5 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold">The office sync program</h2>
-            <p className="text-[13px] text-muted-foreground">
-              It runs on the computer that holds the attendance system's database and sends new punches every minute.
-              {s?.agent ? ` Last sent by: ${s.agent}.` : ''}
-            </p>
-            {s?.connected && late !== null && late > 10 && (
-              <p role="status" className="mt-2 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-[13px]">
-                Nothing heard from the office computer since {formatDate(s.last_sync)} {s.last_sync.slice(11, 16)}. Its every-minute task is not running, or it cannot reach the internet. On that computer, open the biometric folder and run <strong>run_now.bat</strong>: it says what is wrong. Running <strong>SETUP.bat</strong> again puts the task back.
+      <Card className="mb-4 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="relative grid size-10 shrink-0 place-items-center rounded-full bg-muted" aria-hidden>
+              <span className={`size-3 rounded-full ${dot}`} />
+              {state === 'working' && <span className={`absolute size-3 animate-ping rounded-full opacity-60 ${dot}`} />}
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold">Office sync <span className="ml-1 font-normal text-muted-foreground">-</span> <span className={state === 'working' ? 'text-success' : state === 'failing' ? 'text-danger' : state === 'silent' ? 'text-warning' : ''}>{stateText}</span></p>
+              <p className="truncate text-xs text-muted-foreground">
+                {s?.last_sync ? `Last heard ${spoken(s.last_sync, today)}` : 'Make a key and start the program on the office computer'}
+                {s?.agent ? ` · ${s.agent}` : ''}
               </p>
-            )}
-            {problems.length > 0 && (
-              <ul aria-label="What the office program reports" className="mt-2 space-y-1.5">
-                {problems.map((p) => (
-                  <li key={p.text} className={p.tone === 'danger' ? 'rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-[13px] text-danger' : 'rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-[13px]'}>
-                    {p.text}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {master && !s?.connected && (
-              <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-[13px] text-muted-foreground">
-                <li>On the office computer that holds the attendance database, open this page and press <strong>Download set-up package</strong>.</li>
-                <li>Unzip it, double-click <strong>SETUP.bat</strong> and click Yes. It does the rest in about a minute, on any Windows from 7 to 11, with nothing to download.</li>
-                <li>This page then says <strong>Working</strong>, and attendance arrives by itself.</li>
-              </ol>
-            )}
+            </div>
           </div>
           {master && (
             <div className="flex flex-wrap gap-2">
-              <Button loading={downloading} onClick={() => (s?.connected ? setConfirmPackage(true) : void downloadPackage())}><Download /> Download set-up package</Button>
-              <Button variant="ghost" onClick={() => setAsking(true)}><KeyRound /> Key only</Button>
+              <Button size="sm" loading={downloading} onClick={() => (s?.connected ? setConfirmPackage(true) : void downloadPackage())}><Download /> Set-up package</Button>
+              <Button size="sm" variant="ghost" onClick={() => setAsking(true)}><KeyRound /> Key only</Button>
             </div>
           )}
         </div>
-      </Card>
-
-      <Card className="mb-5 p-4" aria-label="Filters">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="grid gap-1 text-xs text-muted-foreground">Find
-            <Input aria-label="Find a number, a name or an employee code" placeholder="Number, name or code" className="w-56" value={f.text} onChange={(e) => pick('text', e.target.value)} />
-          </label>
-          <label className="grid gap-1 text-xs text-muted-foreground">Machine
-            <Select aria-label="Machine" className="w-44" value={f.machine} placeholder="All machines" onChange={(e) => pick('machine', e.target.value)}
-              options={machines.map((d) => ({ value: d.device_code, label: d.name && d.name !== `Machine ${d.device_code}` ? `${d.device_code} - ${d.name}` : `Machine ${d.device_code}` }))} />
-          </label>
-          <label className="grid gap-1 text-xs text-muted-foreground">Site
-            <Select aria-label="Site" className="w-52" value={f.site} placeholder="All sites" onChange={(e) => pick('site', e.target.value)} options={machineSites} />
-          </label>
-          <label className="grid gap-1 text-xs text-muted-foreground">Last punch
-            <Select aria-label="Last punch" className="w-40" value={f.when} placeholder="Any time" onChange={(e) => pick('when', e.target.value as BioFilters['when'])}
-              options={[{ value: 'today', label: 'Today' }, { value: 'yesterday', label: 'Yesterday' }, { value: 'week', label: 'Last 7 days' }, { value: 'older', label: 'Not in 7 days' }]} />
-          </label>
-          <label className="grid gap-1 text-xs text-muted-foreground">People
-            <Select aria-label="Which people" className="w-52" value={f.people} placeholder="Everybody" onChange={(e) => pick('people', e.target.value as BioFilters['people'])}
-              options={[{ value: 'punched', label: 'Punched this week' }, { value: 'none', label: 'No punch this week' }, { value: 'differs', label: 'Machine says another name' }, { value: 'nonumber', label: 'No number set' }]} />
-          </label>
-          <label className="grid gap-1 text-xs text-muted-foreground">Numbers for nobody
-            <Select aria-label="Which numbers for nobody" className="w-52" value={f.numbers} placeholder="All numbers" onChange={(e) => pick('numbers', e.target.value as BioFilters['numbers'])}
-              options={[{ value: 'suggested', label: 'Looks like somebody' }, { value: 'named', label: 'With a name on the machine' }, { value: 'unnamed', label: 'No name on the machine' }]} />
-          </label>
-          {filtering(f) && <Button variant="ghost" size="sm" onClick={() => setF(NO_FILTERS)}><X /> Clear filters</Button>}
-        </div>
-      </Card>
-
-      <h2 className="mb-2 text-base font-semibold">Machines{of(shownMachines.length, machines.length)}</h2>
-      <Card className="mb-5 overflow-hidden">
-        {machines.length > 0 && shownMachines.length === 0 ? <p className="p-4 text-sm text-muted-foreground">No machine matches the filters.</p> : (s?.devices ?? []).length === 0 ? <p className="p-4 text-sm text-muted-foreground">No machine has sent a punch yet. Each appears here the first time it does.</p> : (
-          <table className="w-full text-sm">
-            <thead><tr className="border-b border-border text-left text-xs text-muted-foreground"><th className="px-3 py-2">Machine</th><th className="px-3 py-2">Name</th><th className="px-3 py-2">Stands at</th><th className="px-3 py-2">Last punch</th></tr></thead>
-            <tbody>{shownMachines.map((d) => <DeviceRow key={d.id} d={d} sites={sites} manage={manage} />)}</tbody>
-          </table>
+        {(problems.length > 0 || (s?.connected && late !== null && late > 10)) && (
+          <ul aria-label="What the office program reports" className="mt-3 space-y-1.5 border-t border-border pt-3">
+            {s?.connected && late !== null && late > 10 && (
+              <li className="rounded-lg bg-warning-soft px-3 py-2 text-[13px]">
+                Nothing heard from the office computer since {spoken(s.last_sync, today)}. On that computer, run <strong>run_now.bat</strong> in the biometric folder: it says what is wrong. <strong>SETUP.bat</strong> puts the every-minute task back.
+              </li>
+            )}
+            {problems.map((p) => (
+              <li key={p.text} className={p.tone === 'danger' ? 'rounded-lg bg-danger-soft px-3 py-2 text-[13px] text-danger' : 'rounded-lg bg-warning-soft px-3 py-2 text-[13px]'}>{p.text}</li>
+            ))}
+          </ul>
+        )}
+        {master && !s?.connected && (
+          <ol className="mt-3 list-decimal space-y-0.5 border-t border-border pl-5 pt-3 text-[13px] text-muted-foreground">
+            <li>On the office computer that holds the attendance database, open this page and press <strong>Set-up package</strong>.</li>
+            <li>Unzip it, double-click <strong>SETUP.bat</strong> and click Yes. It does the rest in about a minute, on any Windows from 7 to 11.</li>
+            <li>This page then says <strong>Working</strong>, and attendance arrives by itself.</li>
+          </ol>
         )}
       </Card>
 
-      {(s?.unmatched ?? []).length > 0 && (
-        <>
-          <div className="mb-2 flex items-center justify-between gap-3">
-            <h2 className="text-base font-semibold">Punches belonging to nobody{of(shownNumbers.length, (s?.unmatched ?? []).length)}</h2>
-            {manage && <Button size="sm" variant="outline" loading={rematch.isPending} onClick={() => rematch.mutate()}><RefreshCw /> Match again</Button>}
-          </div>
-          <Card className="mb-5 p-4">
-            <p className="mb-3 text-[13px] text-muted-foreground">These numbers came from the machines and match no employee code, newest punch first. Put each number against its person below; their punches are counted at once.</p>
-            {(() => {
-              const found = shownNumbers
-              const total = s?.unmatched_total ?? (s?.unmatched ?? []).length
-              return (
-                <>
-                  {found.length === 0 && <p className="text-sm text-muted-foreground">No number matches the filters.</p>}
-                  {found.length > SHOWN && <p className="mb-2 text-xs text-muted-foreground">Showing the newest {SHOWN} of {found.length}; type to narrow.</p>}
-                  {!filtering(f) && total > (s?.unmatched ?? []).length && <p className="mb-2 text-xs text-muted-foreground">{total} numbers in all; the newest {(s?.unmatched ?? []).length} are searched here.</p>}
-            <ul className="divide-y divide-border">
-              {found.slice(0, SHOWN).map((u) => (
-                <li key={u.biometric_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                  <span>
-                    <Badge tone="warning">{u.biometric_id}</Badge>{' '}
-                    <span className="font-medium">{u.name || 'No name on the machine'}</span>
-                    <span className="ml-2 text-xs text-muted-foreground">{u.punches} punch{u.punches === 1 ? '' : 'es'}, last {u.last.slice(0, 16)}{u.last_device ? ` on Machine ${u.last_device}` : ''}{(u.devices ?? []).length > 1 ? ` (machines ${(u.devices ?? []).join(', ')})` : ''}</span>
-                  </span>
-                  {manage && u.suggestion && (
-                    <Button size="sm" variant="outline" loading={match.isPending && match.variables?.number === u.biometric_id}
-                      onClick={() => match.mutate({ id: u.suggestion!.id, number: u.biometric_id })}>
-                      Looks like {u.suggestion.name} - match
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-                </>
-              )
-            })()}
-          </Card>
-        </>
-      )}
+      <StatGrid className="xl:grid-cols-4">
+        <Stat label="Punches today" value={String(s?.punches_today ?? 0)} loading={q.isPending} />
+        <Stat label="People in by machine today" value={String(s?.people_today ?? 0)} loading={q.isPending} />
+        <Stat label="Machines" value={String(machines.length)} sub={`${machines.filter((d) => (d.last_punch_at ?? '').startsWith(today)).length} punched today`} loading={q.isPending} />
+        <Stat label="Numbers to match" value={String(s?.unmatched_total ?? numbers.length)} tone={numbers.length ? 'warning' : undefined}
+          sub={numbers.length ? (() => { const n = numbers.reduce((t, u) => t + u.punches, 0); return `${n} punch${n === 1 ? '' : 'es'} waiting` })() : 'Every punch has its person'} loading={q.isPending} />
+      </StatGrid>
 
-      <h2 className="mb-2 text-base font-semibold">People and their number on the machine{of(shownPeople.length, (s?.employees ?? []).length)}</h2>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <Tabs label="Biometric lists" value={part} onChange={(v) => { setPart(v); setF((x) => ({ ...x, people: '', numbers: '' })) }} items={[
+          { value: 'people', label: 'People', count: people.length },
+          { value: 'numbers', label: 'Numbers to match', count: s?.unmatched_total ?? numbers.length },
+          { value: 'machines', label: 'Machines', count: machines.length },
+        ]} />
+        {part === 'numbers' && manage && <Button size="sm" variant="outline" loading={rematch.isPending} onClick={() => rematch.mutate()}><RefreshCw /> Match again</Button>}
+      </div>
+
       <Card className="overflow-hidden">
-        <p className="border-b border-border p-3 text-[13px] text-muted-foreground">A punch is matched on the employee code. Fill a number here only where the machine knows the person by a different one.</p>
-        <table className="w-full text-sm">
-          <thead><tr className="border-b border-border text-left text-xs text-muted-foreground"><th className="px-3 py-2">Employee</th><th className="px-3 py-2">Employee code</th><th className="px-3 py-2">Number on the machine</th></tr></thead>
-          <tbody>{shownPeople.map((p) => <PersonRow key={p.id} p={p} manage={manage} />)}{shownPeople.length === 0 && (s?.employees ?? []).length > 0 && <tr><td colSpan={3} className="px-3 py-4 text-sm text-muted-foreground">Nobody matches the filters.</td></tr>}</tbody>
-        </table>
+        <div aria-label="Filters" role="group" className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/30 p-3">
+          {part !== 'machines' && <div className="relative min-w-52 flex-1 sm:max-w-72">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input aria-label="Find a number, a name or an employee code" placeholder="Find a number, name or code"
+              className="h-9 pl-8" value={f.text} onChange={(e) => pick('text', e.target.value)} />
+          </div>}
+          <Select aria-label="Machine" className="h-9 w-40" value={f.machine} placeholder="All machines" onChange={(e) => pick('machine', e.target.value)}
+            options={machines.map((d) => ({ value: d.device_code, label: machineName(d.device_code) }))} />
+          <Select aria-label="Site" className="h-9 w-44" value={f.site} placeholder="All sites" onChange={(e) => pick('site', e.target.value)} options={machineSites} />
+          <Select aria-label="Last punch" className="h-9 w-36" value={f.when} placeholder="Any time" onChange={(e) => pick('when', e.target.value as BioFilters['when'])}
+            options={[{ value: 'today', label: 'Today' }, { value: 'yesterday', label: 'Yesterday' }, { value: 'week', label: 'Last 7 days' }, { value: 'older', label: 'Not in 7 days' }]} />
+          {part === 'people' && (
+            <Select aria-label="Which people" className="h-9 w-48" value={f.people} placeholder="Everybody" onChange={(e) => pick('people', e.target.value as BioFilters['people'])}
+              options={[{ value: 'punched', label: 'Punched this week' }, { value: 'none', label: 'No punch this week' }, { value: 'differs', label: 'Machine says another name' }, { value: 'nonumber', label: 'No number set' }]} />
+          )}
+          {part === 'numbers' && (
+            <Select aria-label="Which numbers" className="h-9 w-48" value={f.numbers} placeholder="All numbers" onChange={(e) => pick('numbers', e.target.value as BioFilters['numbers'])}
+              options={[{ value: 'suggested', label: 'Looks like somebody' }, { value: 'named', label: 'With a name' }, { value: 'unnamed', label: 'With no name' }]} />
+          )}
+          {filtering(f) && <Button size="sm" variant="ghost" onClick={() => setF(NO_FILTERS)}><X /> Clear</Button>}
+          <span className="ml-auto text-xs text-muted-foreground tabular">{filtering(f) ? `${shown[0]} of ${shown[1]}` : `${shown[1]}`} shown{shown[0] > SHOWN ? ` · first ${SHOWN}` : ''}</span>
+        </div>
+
+        {part === 'people' && (
+          shownPeople.length === 0 ? <Empty icon={<Users />} text={people.length ? 'Nobody matches the filters.' : 'No employees yet.'} /> : (
+            <>
+              <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">A punch is matched on the employee code. Fill a number only where the machine knows the person by another one.</p>
+              <ul className="divide-y divide-border">{shownPeople.slice(0, SHOWN).map((p) => <PersonRow key={p.id} p={p} manage={manage} today={today} machineName={machineName} />)}</ul>
+            </>
+          )
+        )}
+
+        {part === 'numbers' && (
+          shownNumbers.length === 0 ? <Empty icon={<Check />} text={numbers.length ? 'No number matches the filters.' : 'Every punch belongs to somebody.'} /> : (
+            <>
+              <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">These numbers came from the machines and match no employee. Give each its person: their punches count at once.</p>
+              <ul className="divide-y divide-border">
+                {shownNumbers.slice(0, SHOWN).map((u) => <NumberRow key={u.biometric_id} u={u} today={today} manage={manage} people={people} machineName={machineName}
+                  busy={match.isPending && match.variables?.number === u.biometric_id} onMatch={(id) => match.mutate({ id, number: u.biometric_id })} />)}
+              </ul>
+              {!filtering(f) && (s?.unmatched_total ?? 0) > numbers.length && <p className="border-t border-border px-4 py-2 text-xs text-muted-foreground">{s?.unmatched_total} numbers in all; the newest {numbers.length} are listed.</p>}
+            </>
+          )
+        )}
+
+        {part === 'machines' && (
+          shownMachines.length === 0 ? <Empty icon={<Cpu />} text={machines.length ? 'No machine matches the filters.' : 'No machine has sent a punch yet. Each appears here the first time it does.'} /> : (
+            <div className="grid gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3">{shownMachines.map((d) => <MachineCard key={d.id} d={d} sites={sites} manage={manage} today={today} />)}</div>
+          )
+        )}
       </Card>
 
       <ConfirmDialog open={confirmPackage} onOpenChange={setConfirmPackage} title="Make a new set-up package?" confirmLabel="Download"
@@ -251,46 +237,102 @@ export function BiometricTab() {
   )
 }
 
-function DeviceRow({ d, sites, manage }: { d: Device; sites: { value: number; label: string }[]; manage: boolean }) {
+function Empty({ icon, text }: { icon: React.ReactNode; text: string }) {
+  return (
+    <div className="grid place-items-center gap-2 px-4 py-10 text-center text-sm text-muted-foreground">
+      <span className="grid size-10 place-items-center rounded-full bg-muted [&_svg]:size-5" aria-hidden>{icon}</span>
+      {text}
+    </div>
+  )
+}
+
+function MachineCard({ d, sites, manage, today }: { d: Device; sites: { value: number; label: string }[]; manage: boolean; today: string }) {
   const [name, setName] = useState(d.name)
   const [job, setJob] = useState<number | null>(d.job_id)
   const save = useAction(() => put<{ message: string }>(`/api/biometric/devices/${d.id}`, { name, job_id: job }), { invalidate: [KEY] })
   const dirty = name !== d.name || job !== d.job_id
+  const active = (d.last_punch_at ?? '').startsWith(today)
   return (
-    <tr className="border-b border-border last:border-0">
-      <td className="px-3 py-2 font-mono text-xs">{d.device_code}</td>
-      <td className="px-3 py-2"><Input aria-label={`Name of machine ${d.device_code}`} disabled={!manage} value={name} onChange={(e) => setName(e.target.value)} /></td>
-      <td className="px-3 py-2"><Select aria-label={`Site of machine ${d.device_code}`} disabled={!manage} value={job ?? ''} onChange={(e) => setJob(Number(e.target.value) || null)} placeholder="Head office" options={sites} /></td>
-      <td className="px-3 py-2 text-xs text-muted-foreground">
-        <span className="mr-3">{d.last_punch_at ? d.last_punch_at.slice(0, 16) : '-'}</span>
+    <section aria-label={`Machine ${d.device_code}`} className="rounded-xl border border-border bg-card p-3">
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary-soft font-mono text-xs font-semibold text-primary">{d.device_code}</span>
+          <span className="truncate text-sm font-medium">{d.name || `Machine ${d.device_code}`}</span>
+        </div>
+        <Badge tone={active ? 'success' : 'neutral'} dot>{active ? 'Active today' : d.last_punch_at ? 'Quiet today' : 'Never'}</Badge>
+      </div>
+      <div className="grid gap-2">
+        <Input aria-label={`Name of machine ${d.device_code}`} disabled={!manage} className="h-9" placeholder="Name it - gate, store, block A..." value={name} onChange={(e) => setName(e.target.value)} />
+        <Select aria-label={`Site of machine ${d.device_code}`} disabled={!manage} className="h-9" value={job ?? ''} onChange={(e) => setJob(Number(e.target.value) || null)} placeholder="Head office" options={sites} />
+      </div>
+      <div className="mt-2.5 flex min-h-8 items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1"><MapPin className="size-3.5" aria-hidden />{d.site || 'Head office'} · last punch {spoken(d.last_punch_at, today) || 'none'}</span>
         {manage && dirty && <Button size="sm" loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}
-      </td>
-    </tr>
+      </div>
+    </section>
   )
 }
 
-function PersonRow({ p, manage }: { p: Person; manage: boolean }) {
+function Initial({ name, tone }: { name: string; tone?: 'warning' }) {
+  return <span className={`grid size-9 shrink-0 place-items-center rounded-full text-sm font-semibold ${tone === 'warning' ? 'bg-warning-soft text-warning' : 'bg-muted text-muted-foreground'}`} aria-hidden>{(name.trim()[0] ?? '?').toUpperCase()}</span>
+}
+
+function PersonRow({ p, manage, today, machineName }: { p: Person; manage: boolean; today: string; machineName: (code: string) => string }) {
   const [id, setId] = useState(p.biometric_id)
   const save = useAction(() => put<{ message: string }>(`/api/biometric/employees/${p.id}`, { biometric_id: id }), { invalidate: INVALIDATE })
+  const lp = p.last_punch
+  const differs = !!lp && namesDiffer(lp.name, p.name)
+  const inToday = !!lp && lp.at.startsWith(today)
   return (
-    <tr className="border-b border-border last:border-0">
-      <td className="px-3 py-2">
-        <div>{p.name}</div>
-        {p.last_punch && (
-          <div className={`text-xs ${namesDiffer(p.last_punch.name, p.name) ? 'text-warning font-medium' : 'text-muted-foreground'}`}>
-            Last punch {formatDate(p.last_punch.at)} {p.last_punch.at.slice(11, 16)}{p.last_punch.device ? ` on Machine ${p.last_punch.device}` : ''}
-            {p.last_punch.name ? ` - the machine says "${p.last_punch.name}"` : ''}
-            {namesDiffer(p.last_punch.name, p.name) ? '. Somebody else? Check the number.' : ''}
-          </div>
-        )}
-      </td>
-      <td className="px-3 py-2 font-mono text-xs">{p.employee_code || '-'}</td>
-      <td className="px-3 py-2">
-        <div className="flex items-center gap-2">
-          <Input aria-label={`Number on the machine for ${p.name}`} disabled={!manage} className="w-40 font-mono" value={id} placeholder={p.employee_code || ''} onChange={(e) => setId(e.target.value)} />
-          {manage && id !== p.biometric_id && <Button size="sm" loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}
+    <li className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+      <Initial name={p.name} />
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+          {p.name}
+          <span className="font-mono text-xs font-normal text-muted-foreground">{p.employee_code || 'no code'}</span>
+          {inToday && <Badge tone="success" dot>In today</Badge>}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {lp ? <>Last punch {spoken(lp.at, today)}{lp.device ? ` on ${machineName(lp.device)}` : ''}</> : 'No punch this week'}
+          {differs && <span className="ml-1.5 font-medium text-warning">· the machine says "{lp.name}" - somebody else? Check the number.</span>}
+        </p>
+      </div>
+      <div className="flex items-center gap-2">
+        <Input aria-label={`Number on the machine for ${p.name}`} disabled={!manage} className="h-9 w-36 font-mono" value={id} placeholder={p.employee_code || 'Number'} onChange={(e) => setId(e.target.value)} />
+        {manage && id !== p.biometric_id && <Button size="sm" loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}
+      </div>
+    </li>
+  )
+}
+
+function NumberRow({ u, today, manage, people, machineName, busy, onMatch }: {
+  u: Unmatched; today: string; manage: boolean; people: Person[]; machineName: (code: string) => string; busy: boolean; onMatch: (id: number) => void
+}) {
+  const [who, setWho] = useState(0)
+  const used = u.devices ?? []
+  return (
+    <li className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+      <Initial name={u.name || '?'} tone="warning" />
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+          <span className="font-mono">{u.biometric_id}</span>
+          <span className={u.name ? '' : 'font-normal italic text-muted-foreground'}>{u.name || 'no name on the machine'}</span>
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {u.punches} punch{u.punches === 1 ? '' : 'es'} · last {spoken(u.last, today)}{u.last_device ? ` on ${machineName(u.last_device)}` : ''}
+          {used.length > 1 ? ` · also ${used.filter((c) => c !== u.last_device).map(machineName).join(', ')}` : ''}
+        </p>
+      </div>
+      {manage && (
+        <div className="flex flex-wrap items-center gap-2">
+          {u.suggestion && (
+            <Button size="sm" variant="outline" loading={busy && who === 0} onClick={() => onMatch(u.suggestion!.id)}><Check /> {u.suggestion.name}</Button>
+          )}
+          <Select aria-label={`Give number ${u.biometric_id} to`} className="h-9 w-44" value={who || ''} placeholder={u.suggestion ? 'Somebody else...' : 'Give it to...'}
+            onChange={(e) => setWho(Number(e.target.value) || 0)} options={people.map((p) => ({ value: p.id, label: p.name }))} />
+          {who > 0 && <Button size="sm" loading={busy} onClick={() => onMatch(who)}>Match</Button>}
         </div>
-      </td>
-    </tr>
+      )}
+    </li>
   )
 }
