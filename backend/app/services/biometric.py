@@ -506,5 +506,7 @@ def punch_history(db, client_id, employee_id, start, end):
     for k, d in sorted(days.items(), key=lambda kv: (kv[1]["employee"], kv[0][1]), reverse=False):
         a = att.get(k)
         out.append({**d, "clock_in": (a.clock_in or "") if a else "", "clock_out": (a.clock_out or "") if a else "",
-                    "hours": float(a.total_hours or 0) if a else 0.0, "status": (a.status or "") if a else ""})
+                    "hours": float(a.total_hours or 0) if a else 0.0, "status": (a.status or "") if a else "",
+                    # Closed by the auto clock-out (services/attendance_job.py), not by a punch out.
+                    "auto_out": bool(a and a.clock_out and "automatically" in (a.notes or "").lower())})
     return {"from": start, "to": end, "punches": punches, "days": out}

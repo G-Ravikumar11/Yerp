@@ -6,7 +6,7 @@ import { apiUrl, get } from '@/lib/api'
 import { spoken } from './biometricReport'
 
 interface Punch { at: string; device: string; machine: string; site: string; direction: string; name_on_machine: string }
-interface Day { date: string; first: string; last: string; punches: number; clock_in: string; clock_out: string; hours: number; status: string }
+interface Day { date: string; first: string; last: string; punches: number; clock_in: string; clock_out: string; hours: number; status: string; auto_out?: boolean }
 interface History { from: string; to: string; punches: Punch[]; days: Day[] }
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -59,10 +59,10 @@ export function PunchHistory({ person, onClose }: { person: { id: number; name: 
             {days.map((d) => (
               <li key={d.date} className="px-3 py-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-medium">{spoken(d.date + ' 00:00', today).replace(' 00:00', '')} <span className="ml-1 text-xs font-normal text-muted-foreground tabular">{d.first.slice(0, 5)} - {d.last.slice(0, 5)}</span></p>
+                  <p className="text-sm font-medium">{spoken(d.date + ' 00:00', today).replace(' 00:00', '')} <span className="ml-1 text-xs font-normal text-muted-foreground tabular">{d.punches === 1 ? `${d.first.slice(0, 5)} in · no punch out` : `${d.first.slice(0, 5)} - ${d.last.slice(0, 5)}`}</span></p>
                   <span className="flex items-center gap-2 text-xs text-muted-foreground tabular">
                     {d.hours > 0 && <span>{d.hours.toFixed(1)} h</span>}
-                    {d.status && <Badge tone={d.status === 'late' ? 'warning' : d.status === 'absent' ? 'danger' : 'success'}>{d.status === 'completed' ? 'Done' : d.status[0].toUpperCase() + d.status.slice(1)}</Badge>}
+                    {d.auto_out ? <Badge tone="warning" title={`No punch out came, so the day was closed ${d.clock_out.slice(0, 5)} by the auto clock-out. A punch out that arrives later puts the real time in.`}>Auto clock-out {d.clock_out.slice(0, 5)}</Badge> : d.status && <Badge tone={d.status === 'late' ? 'warning' : d.status === 'absent' ? 'danger' : 'success'}>{d.status === 'completed' ? 'Done' : d.status[0].toUpperCase() + d.status.slice(1)}</Badge>}
                   </span>
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">

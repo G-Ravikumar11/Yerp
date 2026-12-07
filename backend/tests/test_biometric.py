@@ -304,6 +304,7 @@ def test_a_persons_punch_history_by_day_and_as_a_workbook(tenant):
     days = {d["date"]: d for d in h["days"]}
     assert days[yesterday]["first"] == "08:55:00" and days[yesterday]["last"] == "17:30:00" and days[yesterday]["punches"] == 2
     assert days[yesterday]["clock_out"] == "17:30:00" and days[yesterday]["hours"] > 8
+    assert days[yesterday]["auto_out"] is False
     # A range: only the days asked for.
     only = tenant.get("/api/biometric/employees/%d/punches?start=%s&end=%s" % (emp["id"], TODAY, TODAY)).json()
     assert [p["at"][11:16] for p in only["punches"]] == ["09:05"]
@@ -312,3 +313,17 @@ def test_a_persons_punch_history_by_day_and_as_a_workbook(tenant):
     book = tenant.get("/api/biometric/punches.xlsx?employee_id=%d" % emp["id"])
     assert book.status_code == 200 and book.content[:2] == b"PK"
     assert tenant.get("/api/biometric/punches.xlsx").status_code == 200          # everybody
+
+
+def test_a_day_with_one_punch_closed_by_the_auto_clock_out_says_so(tenant):
+    from app import db as database, models
+    key = key_for(tenant)
+    emp = coded(tenant, "E-92")
+    send(tenant, key, [{"employee_code": "E-92", "time": at("09:19"), "device": "82"}])
+    with database.SessionLocal() as s:                  # what the nightly auto clock-out leaves
+        a = s.query(models.DBAttendance).filter(models.DBAttendance.employee_id == emp["id"]).one()
+        a.clock_out, a.total_hours, a.status = "19:19:00", 10.0, "completed"
+        a.notes = "Clocked out automatically after 10 hours: no clock-out was recorded."
+        s.commit()
+    d = tenant.get("/api/biometric/employees/%d/punches" % emp["id"]).json()["days"][0]
+    assert d["punches"] == 1 and d["first"] == d["last"] == "09:19:00" and d["auto_out"] is True and d["clock_out"] == "19:19:00"
