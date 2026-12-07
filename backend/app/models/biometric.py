@@ -38,4 +38,5 @@ class DBBiometricPunch(Base):
     direction = Column(String, default="")                       # in | out | "" when the machine does not say
     employee_id = Column(Integer, ForeignKey("employees.id"), nullable=True, index=True)
     employee_name = Column(String, default="")                   # the person's name in the attendance system, to suggest who a number is
+    device_number = Column(String, default="")                   # the person's number on the machine itself, where the code sent is another
     received_at = Column(String, default=_now)

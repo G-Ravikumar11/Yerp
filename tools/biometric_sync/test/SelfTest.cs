@@ -69,7 +69,8 @@ namespace YerpBiometric
         static KeyValuePair<string[], List<object[]>> Employees()
         {
             return T(new[] { "EmployeeId", "EmployeeName", "EmployeeCode", "EmployeeCodeInDevice" },
-                     new object[] { 11, "E-77", "5", "RAVI  KUMAR" }, new object[] { 12, "E-78", "6", "Sita Rao" }, new object[] { 13, "", "7", "No Code" });
+                     new object[] { 11, "E-77", "5", "RAVI  KUMAR" }, new object[] { 12, "E-78", "6", "Sita Rao" }, new object[] { 13, "", "7", "No Code" },
+                     new object[] { 14, "0", "100482", "MANASA BONGURU" });
         }
 
         static Settings Cfg(string send = "code")
@@ -103,14 +104,20 @@ namespace YerpBiometric
                 { "Employees", Employees() },
                 { "AttendanceLogs", T(new[] { "EmployeeId", "AttendanceDate", "InTime", "OutTime", "InDeviceId", "OutDeviceId" },
                     new object[] { 12, day, "09:02", "18:31", 1, 1 }, new object[] { 11, day, "09:10", "1900-01-01 00:00:00", 1, null },
-                    new object[] { 13, day, new DateTime(2026, 11, 16, 8, 55, 0), new TimeSpan(17, 5, 0), 2, 2 }) },
+                    new object[] { 13, day, new DateTime(2026, 11, 16, 8, 55, 0), new TimeSpan(17, 5, 0), 2, 2 },
+                    new object[] { 14, day, "09:08", null, 68, null }) },
             };
             got = Attendance.Gather(Cfg(), new FakeDb(daily), day);
             var by = got.Value.ToDictionary(x => x.Code + "/" + x.Direction);
             Check("the daily table is read when there are no raw logs", got.Key == "AttendanceLogs");
             Check("a day's in and out, as times on that day", by["E-78/in"].Time == "2026-11-16 09:02:00" && by["E-78/out"].Time == "2026-11-16 18:31:00");
             Check("no out when the out is 1900", !by.ContainsKey("E-77/out") && by["E-77/in"].Name == "RAVI KUMAR");
-            Check("real datetime and time columns are read too", by["13/in"].Time == "2026-11-16 08:55:00" && by["13/out"].Time == "2026-11-16 17:05:00");
+            Check("real datetime and time columns are read too", by["7/in"].Time == "2026-11-16 08:55:00" && by["7/out"].Time == "2026-11-16 17:05:00");
+            // Somebody with no code in eTimeTrackLite (or "0", which many share) is sent by the number on the machine - not
+            // as "0", which gave their punch to whoever had 0 in Y ERP.
+            Check("no code: sent by the number on the machine, never as 0", by.ContainsKey("100482/in") && by["100482/in"].Number == "100482"
+                  && by["100482/in"].Name == "MANASA BONGURU" && !got.Value.Any(x => x.Code == "0" || x.Code == "14"));
+            Check("the machine's number goes with every punch", by["E-78/in"].Number == "6" && by["E-77/in"].Number == "5");
 
             // Times written every way the attendance system has been seen to write them.
             Check("clock: 24-hour with seconds", Attendance.Clock(day, "09:02:07") == "2026-11-16 09:02:07");

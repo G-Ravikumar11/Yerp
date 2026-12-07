@@ -173,12 +173,14 @@ namespace YerpBiometric
     public class Punch
     {
         public string Code, Name, Time, Device, Direction;
-        public string Key { get { return Code + "|" + Time + "|" + Device; } }
+        public string Number = "";        // the person's number on the machine, sent beside the code: Y ERP matches either
+        public string Key { get { return Code + "|" + Number + "|" + Time + "|" + Device; } }
 
         public Dictionary<string, object> ToJson()
         {
             var d = new Dictionary<string, object>();
             d["employee_code"] = Code; d["employee_name"] = Name; d["time"] = Time; d["device"] = Device; d["direction"] = Direction;
+            d["device_number"] = Number;
             return d;
         }
     }
@@ -215,29 +217,33 @@ namespace YerpBiometric
 
         static string Q(string name) { return "[" + name.Replace("]", "]]") + "]"; }
 
-        /// <summary>From the Employees table: what a daily row calls the person -> code, the number on the machine -> code,
-        /// and code -> name. eTimeTrackLite keeps its own EmployeeId, the code HR gave (EmployeeCode) and the number enrolled
-        /// on the machine (EmployeeCodeInDevice).</summary>
-        public static void People(IDb db, out Dictionary<string, string> byId, out Dictionary<string, string> byDevice, out Dictionary<string, string> names)
+        /// <summary>One person in eTimeTrackLite: the code HR gave (EmployeeCode), the number enrolled on the machine
+        /// (EmployeeCodeInDevice) and the name.</summary>
+        public class Person { public string Code = "", Number = "", Name = ""; }
+
+        /// <summary>A code that names nobody: empty, or noughts only - what eTimeTrackLite shows where no code was filled
+        /// in, and which many people can share.</summary>
+        public static bool NoCode(string code) { return (code ?? "").Trim().TrimStart('0').Length == 0; }
+
+        /// <summary>From the Employees table, everybody - with or without a code - by eTimeTrackLite's own EmployeeId (what
+        /// a daily row calls the person) and by the number on the machine (what a raw punch calls them).</summary>
+        public static void People(IDb db, out Dictionary<string, Person> byId, out Dictionary<string, Person> byNumber)
         {
-            byId = new Dictionary<string, string>(); byDevice = new Dictionary<string, string>(); names = new Dictionary<string, string>();
+            byId = new Dictionary<string, Person>(); byNumber = new Dictionary<string, Person>();
             var cols = Columns(db, "Employees");
             string eid = Pick(cols, "EmployeeId"), code = Pick(cols, "EmployeeCode"), inDevice = Pick(cols, "EmployeeCodeInDevice");
             string name = Pick(cols, "EmployeeName", "FullName", "Name");
-            if (code == null) return;
-            var sql = string.Format("SELECT {0}, {1}, {2}, {3} FROM Employees", eid == null ? "NULL" : Q(eid), Q(code),
+            if (code == null && inDevice == null) return;
+            var sql = string.Format("SELECT {0}, {1}, {2}, {3} FROM Employees", eid == null ? "NULL" : Q(eid), code == null ? "NULL" : Q(code),
                                     inDevice == null ? "NULL" : Q(inDevice), name == null ? "NULL" : Q(name));
             foreach (var r in db.Query(sql))
             {
-                var c = Str(r[1]);
-                if (c.Length == 0) continue;
-                if (r[0] != null) byId[Str(r[0])] = c;
-                if (r[2] != null && Str(r[2]).Length > 0) byDevice[Str(r[2])] = c;
-                if (r[3] != null && Str(r[3]).Length > 0)
-                {
-                    var n = string.Join(" ", Str(r[3]).Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
-                    names[c] = n.Length > 100 ? n.Substring(0, 100) : n;
-                }
+                var p = new Person { Code = Str(r[1]), Number = Str(r[2]) };
+                var n = string.Join(" ", Str(r[3]).Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+                p.Name = n.Length > 100 ? n.Substring(0, 100) : n;
+                if (NoCode(p.Code) && p.Number.Length == 0) continue;
+                if (r[0] != null && Str(r[0]).Length > 0) byId[Str(r[0])] = p;
+                if (p.Number.Length > 0) byNumber[p.Number] = p;
             }
         }
 
@@ -259,7 +265,7 @@ namespace YerpBiometric
         }
 
         /// <summary>Every punch since `since` from the monthly DeviceLogs_month_year tables - the machines' own log.</summary>
-        public static List<Punch> RawPunches(IDb db, DateTime since, Dictionary<string, string> byDevice, string use, Dictionary<string, string> names)
+        public static List<Punch> RawPunches(IDb db, DateTime since, Dictionary<string, Person> byNumber, string use)
         {
             var output = new List<Punch>();
             var have = new Dictionary<string, string>();
@@ -278,12 +284,12 @@ namespace YerpBiometric
                 {
                     var u = Str(r[0]);
                     if (u.Length == 0 || !(r[1] is DateTime)) continue;
-                    string known;
-                    var hr = byDevice.TryGetValue(u, out known) ? known : u;
-                    string name;
+                    Person who;
+                    byNumber.TryGetValue(u, out who);
+                    var hr = who != null && !NoCode(who.Code) ? who.Code : u;     // no code in eTimeTrackLite: the machine's number
                     output.Add(new Punch {
-                        Code = use == "code" ? hr : u,
-                        Name = names.TryGetValue(hr, out name) ? name : "",
+                        Code = use == "code" ? hr : u, Number = u,
+                        Name = who != null ? who.Name : "",
                         Time = ((DateTime)r[1]).ToString(TimeFormat, CultureInfo.InvariantCulture),
                         Device = Str(r[2]), Direction = Str(r[3]).ToLowerInvariant(),
                     });
@@ -293,7 +299,7 @@ namespace YerpBiometric
         }
 
         /// <summary>From AttendanceLogs - one row a person a day with the day's first in and last out - where there are no raw logs.</summary>
-        public static List<Punch> DailyPunches(IDb db, DateTime since, Dictionary<string, string> byId, Dictionary<string, string> names)
+        public static List<Punch> DailyPunches(IDb db, DateTime since, Dictionary<string, Person> byId, string use = "code")
         {
             var cols = Columns(db, "AttendanceLogs");
             string day = Pick(cols, "AttendanceDate"), emp = Pick(cols, "EmployeeId"), tIn = Pick(cols, "InTime"), tOut = Pick(cols, "OutTime");
@@ -305,14 +311,19 @@ namespace YerpBiometric
             var output = new List<Punch>();
             foreach (var r in db.Query(sql, since.Date))
             {
-                string known, name;
-                var code = byId.TryGetValue(Str(r[0]), out known) ? known : Str(r[0]);
+                Person who;
+                byId.TryGetValue(Str(r[0]), out who);
+                // The code HR gave; with none (or "0", which many share), the number on the machine names the person; with
+                // neither, eTimeTrackLite's own id, so the punch shows in Y ERP as somebody to match.
+                string number = who != null ? who.Number : "", code;
+                if (who != null && !NoCode(who.Code) && use != "device") code = who.Code;
+                else code = number.Length > 0 ? number : Str(r[0]);
                 var on = r[1] is DateTime ? (DateTime)r[1] : DateTime.MinValue;
                 foreach (var side in new[] { new { Raw = r[2], Device = r[4], Way = "in" }, new { Raw = r[3], Device = r[5], Way = "out" } })
                 {
                     var when = Clock(on, side.Raw);
                     if (when == null) continue;
-                    output.Add(new Punch { Code = code, Name = names.TryGetValue(code, out name) ? name : "", Time = when, Device = Str(side.Device), Direction = side.Way });
+                    output.Add(new Punch { Code = code, Number = number, Name = who != null ? who.Name : "", Time = when, Device = Str(side.Device), Direction = side.Way });
                 }
             }
             return output;
@@ -453,14 +464,14 @@ namespace YerpBiometric
         /// <summary>(where the punches were read from, the punches since `since`).</summary>
         public static KeyValuePair<string, List<Punch>> Gather(Settings cfg, IDb db, DateTime since)
         {
-            Dictionary<string, string> byId, byDevice, names;
-            People(db, out byId, out byDevice, out names);
+            Dictionary<string, Person> byId, byNumber;
+            People(db, out byId, out byNumber);
             var source = cfg.Get("database", "source", "auto").ToLowerInvariant();
             var use = cfg.Get("database", "send", "code").ToLowerInvariant();         // code = the HR employee code; device = the number on the machine
             var hasRaw = RecentRawLogs(db, since);
             if (source == "devicelogs" || (source == "auto" && hasRaw))
-                return new KeyValuePair<string, List<Punch>>("DeviceLogs", RawPunches(db, since, byDevice, use, names));
-            return new KeyValuePair<string, List<Punch>>("AttendanceLogs", DailyPunches(db, since, byId, names));
+                return new KeyValuePair<string, List<Punch>>("DeviceLogs", RawPunches(db, since, byNumber, use));
+            return new KeyValuePair<string, List<Punch>>("AttendanceLogs", DailyPunches(db, since, byId, use));
         }
     }
 
@@ -815,9 +826,11 @@ namespace YerpBiometric
                         Console.WriteLine("   NOTHING NEW IS ARRIVING: the attendance software that downloads from the machines (eTimeTrackLite)\n" +
                                           "   has not saved a punch here since then. Get it downloading again; Y ERP then gets them within a minute.");
                 }
-                Dictionary<string, string> byId, byDevice, names;
-                Attendance.People(db, out byId, out byDevice, out names);
-                Console.WriteLine(string.Format("   employees with a code: {0} ({1} with a number on the machine, {2} with a name)", byId.Count, byDevice.Count, names.Count));
+                Dictionary<string, Attendance.Person> byId, byNumber;
+                Attendance.People(db, out byId, out byNumber);
+                var people = byId.Values.Concat(byNumber.Values).Distinct().ToList();
+                Console.WriteLine(string.Format("   employees: {0} ({1} with a code, {2} with a number on the machine; {3} without a code are matched by that number)",
+                    people.Count, people.Count(x => !Attendance.NoCode(x.Code)), people.Count(x => x.Number.Length > 0), people.Count(x => Attendance.NoCode(x.Code))));
                 var got = Attendance.Gather(cfg, db, DateTime.Today);
                 Console.WriteLine(string.Format("3. Today's punches read from {0}: {1}", got.Key, got.Value.Count));
                 foreach (var p in got.Value.Take(5)) Console.WriteLine(string.Format("    {0}  {1}  {2}  machine {3}  {4}", p.Code, p.Name, p.Time, p.Device, p.Direction));

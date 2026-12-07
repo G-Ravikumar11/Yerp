@@ -8,10 +8,14 @@ import { projectLabel, useProjects } from '@/api/projects'
 import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatDate } from '@/lib/format'
-import { officeProblems, type OfficeReport } from './biometricReport'
+import { namesDiffer, officeProblems, type OfficeReport } from './biometricReport'
 
 interface Device { id: number; device_code: string; name: string; job_id: number | null; site: string; last_punch_at: string }
-interface Person { id: number; name: string; employee_code: string; biometric_id: string }
+interface Person {
+  id: number; name: string; employee_code: string; biometric_id: string
+  /** Their newest punch this week, with the name the attendance system gave it. */
+  last_punch?: { at: string; name: string; device: string } | null
+}
 interface Status {
   connected: boolean
   last_sync: string
@@ -213,7 +217,16 @@ function PersonRow({ p, manage }: { p: Person; manage: boolean }) {
   const save = useAction(() => put<{ message: string }>(`/api/biometric/employees/${p.id}`, { biometric_id: id }), { invalidate: INVALIDATE })
   return (
     <tr className="border-b border-border last:border-0">
-      <td className="px-3 py-2">{p.name}</td>
+      <td className="px-3 py-2">
+        <div>{p.name}</div>
+        {p.last_punch && (
+          <div className={`text-xs ${namesDiffer(p.last_punch.name, p.name) ? 'text-warning font-medium' : 'text-muted-foreground'}`}>
+            Last punch {formatDate(p.last_punch.at)} {p.last_punch.at.slice(11, 16)}{p.last_punch.device ? ` on Machine ${p.last_punch.device}` : ''}
+            {p.last_punch.name ? ` - the machine says "${p.last_punch.name}"` : ''}
+            {namesDiffer(p.last_punch.name, p.name) ? '. Somebody else? Check the number.' : ''}
+          </div>
+        )}
+      </td>
       <td className="px-3 py-2 font-mono text-xs">{p.employee_code || '-'}</td>
       <td className="px-3 py-2">
         <div className="flex items-center gap-2">

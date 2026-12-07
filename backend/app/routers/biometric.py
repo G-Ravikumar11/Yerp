@@ -100,6 +100,9 @@ def set_biometric_id(employee_id: int, request: Request, body: dict = Body(...),
     if not emp:
         raise HTTPException(404, "Employee not found")
     number = str(body.get("biometric_id") or "").strip()[:40]
+    if number and not bio.usable(bio.norm_id(number)):
+        raise HTTPException(400, "%s cannot be a number on the machine: it is what the attendance system shows for "
+                                 "nobody, so it would take other people's punches. Leave it empty." % number)
     if number:
         taken = bio.employee_index(db, client.id).get(bio.norm_id(number))
         if taken is not None and taken.id != emp.id:
@@ -109,7 +112,7 @@ def set_biometric_id(employee_id: int, request: Request, body: dict = Body(...),
     found = bio.rematch(db, client.id)
     db.commit()
     return {"ok": True, "matched": found,
-            "message": "Saved." + (" %d waiting punch%s now counted." % (found, "" if found == 1 else "es") if found else "")}
+            "message": "Saved." + (" %d punch%s now counted for the right person." % (found, "" if found == 1 else "es") if found else "")}
 
 
 @router.post("/api/biometric/rematch")

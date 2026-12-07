@@ -43,3 +43,13 @@ export function officeProblems(r: OfficeReport | null | undefined, today = new D
   if (r.refused > 0) out.push({ tone: 'warning', text: `${r.refused} punch${r.refused === 1 ? ' was' : 'es were'} refused: no number on it, or dated more than 10 minutes ahead or 120 days back.` })
   return out
 }
+
+/** True when the name the attendance system gave a punch shares no word with the person it was counted for - most likely
+ *  somebody else's punch (a shared number, or "0"). Either name missing: no doubt raised. */
+export function namesDiffer(machineName: string | null | undefined, person: string | null | undefined): boolean {
+  const words = (s: string | null | undefined) => new Set((s ?? '').toLowerCase().replace(/[^a-z ]/g, ' ').split(' ').filter((w) => w.length > 1))
+  const a = words(machineName), b = words(person)
+  if (a.size === 0 || b.size === 0) return false
+  for (const w of a) if (b.has(w)) return false
+  return true
+}

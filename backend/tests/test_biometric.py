@@ -232,3 +232,38 @@ def test_the_office_program_is_told_of_a_newer_version_and_can_fetch_it_with_its
     assert "class Updater" in got["source"] and "\r" not in got["source"]
     assert hashlib.sha256(got["source"].encode("utf-8")).hexdigest()[:16] == got["version"]
     assert tenant.get("/api/biometric/program", headers={"X-Biometric-Key": "wrong"}).status_code == 401
+
+
+def test_a_0_names_nobody_and_a_punch_given_to_the_wrong_person_moves(tenant):
+    """eTimeTrackLite shows 0 where no code was filled in. One person had 0 as their number in Y ERP, so somebody else's
+    punch became their attendance. 0 now names nobody, the machine's own number is used instead, and the wrong day goes."""
+    from app import db as database, models
+    from app.models.biometric import DBBiometricPunch
+    from app.services import biometric as bio
+    key = key_for(tenant)
+    hr, manasa = make_employee(tenant), make_employee(tenant)
+    assert tenant.put("/api/biometric/employees/%d" % manasa["id"], json={"biometric_id": "100482"}).status_code == 200
+    refused = tenant.put("/api/biometric/employees/%d" % hr["id"], json={"biometric_id": "000"})
+    assert refused.status_code == 400 and "cannot be a number on the machine" in refused.json()["detail"]
+    # What was there before: 0 set by hand, and Manasa's 09:08 counted for that person.
+    with database.SessionLocal() as s:
+        s.get(models.DBEmployee, hr["id"]).biometric_id = "0"
+        client_id = s.get(models.DBEmployee, hr["id"]).client_id
+        s.add(DBBiometricPunch(client_id=client_id, biometric_id="0", punched_at=at("09:08"), device_code="68", employee_id=hr["id"],
+                               employee_name="MANASA BONGURU"))
+        s.flush()
+        bio.apply_day(s, client_id, hr["id"], TODAY)
+        s.commit()
+    assert day_of(tenant, hr["id"])["clock_in"] == "09:08:00"
+    moved = tenant.post("/api/biometric/rematch").json()
+    assert moved["matched"] == 1 and day_of(tenant, hr["id"]) is None
+    # A punch sent as 0 with no number goes to nobody, even with 0 still set on somebody.
+    res = send(tenant, key, [{"employee_code": "0", "time": at("09:30"), "device": "68"}]).json()
+    assert res["unmatched"] == ["0"] and day_of(tenant, hr["id"]) is None
+    # The office program now sends the machine's number beside the code: Manasa's punch is hers.
+    res = send(tenant, key, [{"employee_code": "0", "device_number": "100482", "time": at("09:08"), "device": "68",
+                              "employee_name": "MANASA BONGURU"}]).json()
+    assert res["new"] == 1 and res["unmatched"] == []
+    assert day_of(tenant, manasa["id"])["clock_in"] == "09:08:00"
+    mine = [e for e in tenant.get("/api/biometric/status").json()["employees"] if e["id"] == manasa["id"]][0]
+    assert mine["last_punch"]["name"] == "MANASA BONGURU" and mine["last_punch"]["device"] == "68"

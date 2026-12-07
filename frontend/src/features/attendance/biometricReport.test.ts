@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { officeProblems, type OfficeReport } from './biometricReport'
+import { namesDiffer, officeProblems, type OfficeReport } from './biometricReport'
 
 const report = (over: Partial<OfficeReport> = {}): OfficeReport => ({
   at: '2026-12-07 17:30:00', error: '', source: 'DeviceLogs', newest_in_db: '2026-12-07 17:20:00', read: 4, ahead: 0, refused: 0, clock_off_minutes: 0, ...over,
@@ -38,5 +38,14 @@ describe("What the office biometric program reports, in words", () => {
     const office = report({ source: 'AttendanceLogs', newest_in_db: '2020-12-27 08:32:02', read: 0 })
     expect(officeProblems(office, NOW, '2026-12-07 17:49:23')).toEqual([])
     expect(officeProblems(office, NOW)[0].text).toMatch(/no punch since/)
+  })
+})
+
+describe('A punch counted for somebody the machine names differently', () => {
+  it('is flagged when the names share no word, not for the same person written another way', () => {
+    expect(namesDiffer('MANASA BONGURU', 'Hr Infra')).toBe(true)
+    expect(namesDiffer('MANASA  BONGURU', 'Manasa Bonguru')).toBe(false)
+    expect(namesDiffer('G. Prasanth', 'Prasanth Kumar Guddati')).toBe(false)
+    expect(namesDiffer('', 'Hr Infra')).toBe(false)
   })
 })

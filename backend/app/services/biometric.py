@@ -59,17 +59,32 @@ def norm_id(value):
     return s.lstrip("0") or ("0" if s else "")
 
 
+def usable(number):
+    """A number that can name one person. "0" (and "000") is what an attendance system puts where nobody filled a code
+    in: many people can have it, so it names nobody - matching it gave one person's punches to another."""
+    return bool(number) and number != "0"
+
+
 def employee_index(db, client_id):
     """{normalised number: employee} - the biometric number where HR has set one, the employee code otherwise."""
     out = {}
     people = db.query(models.DBEmployee).filter(models.DBEmployee.client_id == client_id).all()
     for e in people:                                    # the employee code first...
-        if norm_id(e.employee_id):
+        if usable(norm_id(e.employee_id)):
             out.setdefault(norm_id(e.employee_id), e)
     for e in people:                                    # ...then a number HR set by hand, which wins
-        if norm_id(e.biometric_id):
+        if usable(norm_id(e.biometric_id)):
             out[norm_id(e.biometric_id)] = e
     return out
+
+
+def who_punched(people, code, number=""):
+    """The employee a punch is: by the code the attendance system gave the person, else by their number on the machine.
+    Neither is taken when it is "0" or empty."""
+    for key in (code, number):
+        if usable(key) and key in people:
+            return people[key]
+    return None
 
 
 def _when(value):
@@ -142,7 +157,9 @@ def take_punches(db, client, rows, agent="", report=None):
                 DBBiometricPunch.punched_at <= max(stamps)).all():
             have.add((b, t, d))
     for r in rows:
-        bid, when = norm_id(r.get("employee_code")), _when(r.get("time"))
+        bid, number, when = norm_id(r.get("employee_code")), norm_id(r.get("device_number")), _when(r.get("time"))
+        if not usable(bid) and usable(number):
+            bid = number                                # no code in the attendance system: the machine's number names them
         # A machine with a wrong clock can send next year's punches; one from long ago is history, not attendance to redo.
         if not bid or when is None or when > now + timedelta(minutes=10) or when < now - timedelta(days=120):
             refused += 1
@@ -152,10 +169,10 @@ def take_punches(db, client, rows, agent="", report=None):
             dup += 1
             continue
         have.add((bid, stamp, device))
-        emp = people.get(bid)
+        emp = who_punched(people, bid, number)
         db.add(DBBiometricPunch(client_id=client.id, biometric_id=bid, punched_at=stamp, device_code=device,
                                 direction=_direction(r.get("direction")), employee_id=emp.id if emp else None,
-                                employee_name=" ".join(str(r.get("employee_name") or "").split())[:100]))
+                                employee_name=" ".join(str(r.get("employee_name") or "").split())[:100], device_number=number[:40]))
         new += 1
         if device:
             devices[device] = max(devices.get(device, ""), stamp)
@@ -261,20 +278,37 @@ def apply_day(db, client_id, employee_id, day, devices=None):
     return att
 
 
+REMATCH_DAYS = 62
+
+
 def rematch(db, client_id):
-    """Punches that belonged to nobody, now that somebody's number may have been filled in. Returns how many found
-    their person."""
+    """Every punch of the last two months matched again, now that somebody's number may have changed: one waiting for
+    its person gets it, and one counted for the wrong person (a number given to two people, or "0") moves - that
+    person's day is worked out again without it. Returns how many punches found a person or moved."""
     people = employee_index(db, client_id)
-    waiting = db.query(DBBiometricPunch).filter(DBBiometricPunch.client_id == client_id, DBBiometricPunch.employee_id.is_(None)).all()
-    touched, found = set(), 0
-    for p in waiting:
-        emp = people.get(p.biometric_id)
-        if emp is not None:
-            p.employee_id = emp.id
-            touched.add((emp.id, p.punched_at[:10]))
-            found += 1
+    since = (datetime.now() - timedelta(days=REMATCH_DAYS)).strftime("%Y-%m-%d 00:00:00")
+    punches = db.query(DBBiometricPunch).filter(DBBiometricPunch.client_id == client_id, DBBiometricPunch.punched_at >= since).all()
+    gained, lost, found = set(), set(), 0
+    for p in punches:
+        emp = who_punched(people, p.biometric_id, p.device_number or "")
+        now_id = emp.id if emp else None
+        if now_id == p.employee_id:
+            continue
+        if p.employee_id is not None:
+            lost.add((p.employee_id, p.punched_at[:10]))
+        if now_id is not None:
+            gained.add((now_id, p.punched_at[:10]))
+        p.employee_id = now_id
+        found += 1
     db.flush()
-    for emp_id, day in sorted(touched):
+    # A day made from the machine alone is made again from the punches left; one clocked on the phone keeps the phone's.
+    for emp_id, day in sorted(lost):
+        att = db.query(models.DBAttendance).filter(models.DBAttendance.client_id == client_id, models.DBAttendance.employee_id == emp_id,
+                                                   models.DBAttendance.date == day).first()
+        if att is not None and (att.check_type or "") == "biometric":
+            db.delete(att)
+    db.flush()
+    for emp_id, day in sorted(lost | gained):
         apply_day(db, client_id, emp_id, day)
     return found
 
@@ -377,6 +411,14 @@ def status(db, client_id):
             and (e.status or "active") not in ("terminated", "left", "inactive")]
     for w in waiting.values():
         w["suggestion"] = suggest_person(free, w["name"])
+    # Each person's newest punch this week with the name the attendance system gave it: a wrong match shows at a glance.
+    last_punch, week = {}, (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d 00:00:00")
+    for emp_id, at, who, dev in db.query(DBBiometricPunch.employee_id, DBBiometricPunch.punched_at, DBBiometricPunch.employee_name,
+                                         DBBiometricPunch.device_code).filter(
+            DBBiometricPunch.client_id == client_id, DBBiometricPunch.employee_id.isnot(None),
+            DBBiometricPunch.punched_at >= week).all():
+        if emp_id not in last_punch or at > last_punch[emp_id]["at"]:
+            last_punch[emp_id] = {"at": at, "name": who or "", "device": dev or ""}
     return {
         "connected": bool(tenant_setting(db, client_id, KEY_SETTING, "")), "last_sync": last, "minutes_since_sync": stale,
         "agent": tenant_setting(db, client_id, LAST_AGENT, ""),
@@ -390,5 +432,6 @@ def status(db, client_id):
                     for d in db.query(DBBiometricDevice).filter(DBBiometricDevice.client_id == client_id).order_by(DBBiometricDevice.device_code).all()],
         "unmatched": sorted(waiting.values(), key=lambda w: -w["punches"])[:200],
         "employees": [{"id": e.id, "name": employee_name(e), "employee_code": e.employee_id or "", "biometric_id": e.biometric_id or "",
-                       "status": e.status or ""} for e in people if (e.status or "active") not in ("terminated", "left", "inactive")],
+                       "status": e.status or "", "last_punch": last_punch.get(e.id)}
+                      for e in people if (e.status or "active") not in ("terminated", "left", "inactive")],
     }
