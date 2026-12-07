@@ -106,6 +106,7 @@ export function BiometricTab() {
     const d = machines.find((m) => m.device_code === code)
     return d?.name && d.name !== `Machine ${code}` ? d.name : `Machine ${code}`
   }
+  const newestPunch = machines.reduce((m, d) => (d.last_punch_at > m ? d.last_punch_at : m), '')
   const state = !s?.connected ? 'off' : late === null ? 'waiting' : failing ? 'failing' : late <= 10 ? 'working' : 'silent'
   const stateText = { off: 'Not set up', waiting: 'No punches yet', failing: 'Failing', working: 'Working', silent: `Silent for ${late === null ? '' : late >= 2880 ? `${Math.round(late / 1440)} days` : late >= 120 ? `${Math.round(late / 60)} hours` : `${late} minutes`}` }[state]
   const dot = { off: 'bg-muted-foreground', waiting: 'bg-muted-foreground', failing: 'bg-danger', working: 'bg-success', silent: 'bg-warning' }[state]
@@ -126,6 +127,8 @@ export function BiometricTab() {
                 {s?.last_sync ? `Last heard ${spoken(s.last_sync, today)}` : 'Make a key and start the program on the office computer'}
                 {s?.agent ? ` · ${s.agent}` : ''}
               </p>
+              {/* "Working" only says the program checks in; this says when a punch last actually came. */}
+              {newestPunch && <p className="truncate text-xs text-muted-foreground">Newest punch received {spoken(newestPunch, today)}</p>}
             </div>
           </div>
           {master && (

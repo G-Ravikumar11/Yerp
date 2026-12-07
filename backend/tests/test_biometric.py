@@ -327,3 +327,17 @@ def test_a_day_with_one_punch_closed_by_the_auto_clock_out_says_so(tenant):
         s.commit()
     d = tenant.get("/api/biometric/employees/%d/punches" % emp["id"]).json()["days"][0]
     assert d["punches"] == 1 and d["first"] == d["last"] == "09:19:00" and d["auto_out"] is True and d["clock_out"] == "19:19:00"
+
+
+def test_an_earlier_machine_punch_on_a_phone_day_counts_the_hours_again(tenant):
+    """In and out on the phone 11:42 - 11:44, then the machine's 09:01 arrives: 09:01 - 11:44 is 2.72 hours, not 0.03."""
+    from app import db as database, models
+    key = key_for(tenant)
+    emp = coded(tenant, "E-93")
+    with database.SessionLocal() as s:
+        s.add(models.DBAttendance(client_id=s.get(models.DBEmployee, emp["id"]).client_id, employee_id=emp["id"], date=TODAY,
+                                  clock_in="11:42:00", clock_out="11:44:00", total_hours=0.03, status="completed", check_type="gps"))
+        s.commit()
+    send(tenant, key, [{"employee_code": "E-93", "time": at("09:01"), "device": "82"}])
+    d = day_of(tenant, emp["id"])
+    assert d["clock_in"] == "09:01:00" and d["clock_out"] == "11:44:00" and d["total_hours"] == 2.72

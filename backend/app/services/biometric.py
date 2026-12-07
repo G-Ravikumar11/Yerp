@@ -236,6 +236,7 @@ def apply_day(db, client_id, employee_id, day, devices=None):
         devices = {d.device_code: d for d in db.query(DBBiometricDevice).filter(DBBiometricDevice.client_id == client_id).all()}
     device = devices.get(first[1].device_code)
     label = (device.name if device and device.name else "Biometric machine %s" % (first[1].device_code or "")).strip()
+    moved = False
     if att is None:
         att = models.DBAttendance(client_id=client_id, employee_id=employee_id, date=day, clock_in=bio_in, status="present",
                                   check_type="biometric", device_info="Biometric", location_label=label[:120],
@@ -246,6 +247,7 @@ def apply_day(db, client_id, employee_id, day, devices=None):
         phone = (att.check_type or "") != "biometric"
         if not att.clock_in or bio_in < att.clock_in:
             att.clock_in = bio_in                           # the earlier of the two
+            moved = True
         if (att.status or "") == "absent":
             att.status = "present"
         if not att.job_id and device and device.job_id:
@@ -275,6 +277,13 @@ def apply_day(db, client_id, employee_id, day, devices=None):
         att.clock_out, att.total_hours, att.overtime_hours = "", 0.0, 0.0
         if (att.status or "") == "completed":
             att.status = "present"
+    elif moved and att.clock_out:
+        # Clocked in and out on the phone, then an earlier machine punch moved the clock-in: the hours were still the
+        # phone's few minutes (09:01 - 11:44 said 0.03h). Count them again from the new clock-in to the same clock-out.
+        try:
+            end_shift(db, att, client_id, datetime.strptime("%s %s" % (day, att.clock_out[:8]), "%Y-%m-%d %H:%M:%S"))
+        except ValueError:
+            pass
     return att
 
 
