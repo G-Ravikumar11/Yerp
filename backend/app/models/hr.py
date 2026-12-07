@@ -589,6 +589,7 @@ class DBEmployeeDevice(Base):
     revoke_reason = Column(String, default="")
     last_used_at = Column(String, default="")
     request_note = Column(String, default="")             # why the person is changing their phone, in their own words
+    hardware_id = Column(String, default="")             # Android: a hash of the phone's own id, the same after the app is put on again
 
 
 class DBClockChallenge(Base):

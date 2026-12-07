@@ -192,6 +192,7 @@ def register_android(db, client_id, emp, body) -> dict:
     if not device_id:
         raise HTTPException(400, "The app did not say which phone this is.")
     key = key_text(parse_android_key(body.get("public_key")))
+    hardware_id = "".join(c for c in str(body.get("hardware_id") or "").strip().lower() if c in "0123456789abcdef")[:64]
     details = {"model": str(body.get("model") or "")[:80], "os_version": str(body.get("os_version") or "")[:40],
                "app_version": str(body.get("app_version") or "")[:40]}
     mine = db.query(models.DBEmployeeDevice).filter(
@@ -204,6 +205,8 @@ def register_android(db, client_id, emp, body) -> dict:
         # Sent again with a reason (a second tap, or a better word for the Master): the latest one is kept.
         if clean_note(body):
             same.request_note = clean_note(body)
+        if hardware_id and not same.hardware_id:
+            same.hardware_id = hardware_id
         db.commit()
         return device_view(same)
     # The same phone with a new key (the app was reinstalled, or a fingerprint was added): the old key is dead, and the
@@ -211,9 +214,23 @@ def register_android(db, client_id, emp, body) -> dict:
     for d in mine:
         if d.status == APPROVED:
             d.status, d.revoked_at, d.revoke_reason = REVOKED, stamp(), "The phone made a new key (the app was reinstalled or a fingerprint was added)."
-    row = models.DBEmployeeDevice(client_id=client_id, employee_id=emp.id, kind=ANDROID, device_id=device_id, public_key=key, status=PENDING, request_note=clean_note(body), **details)
+    row = models.DBEmployeeDevice(client_id=client_id, employee_id=emp.id, kind=ANDROID, device_id=device_id, public_key=key, status=PENDING, request_note=clean_note(body), hardware_id=hardware_id, **details)
     db.add(row)
     db.flush()
+    # The app was uninstalled and put on again on the very phone the Master approved: Android made a new key and a new install id,
+    # but the phone's own id is the same. Nothing changed that the Master decided about, so the approval carries over and nobody
+    # is asked. (A key killed by a new fingerprint keeps its install id, so it took the branch above and is still asked.)
+    if hardware_id and not mine:
+        before = next((d for d in db.query(models.DBEmployeeDevice).filter(
+            models.DBEmployeeDevice.client_id == client_id, models.DBEmployeeDevice.employee_id == emp.id, models.DBEmployeeDevice.kind == ANDROID,
+            models.DBEmployeeDevice.status == APPROVED, models.DBEmployeeDevice.hardware_id == hardware_id,
+            models.DBEmployeeDevice.id != row.id).order_by(models.DBEmployeeDevice.id.desc()).all()), None)
+        if before is not None:
+            before.status, before.revoked_at, before.revoke_reason = REVOKED, stamp(), "The app was put on again on the same phone; the new key took over."
+            row.status, row.approved_by_name, row.approved_at = APPROVED, before.approved_by_name or "Approved before", before.approved_at or stamp()
+            row.request_note = ""
+            db.commit()
+            return device_view(row)
     _supersede_waiting(db, emp.id, keep_id=row.id)
     _tell_master(db, client_id, emp, row)
     db.commit()

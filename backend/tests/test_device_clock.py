@@ -825,3 +825,60 @@ def test_sending_the_same_key_again_keeps_the_latest_reason(portal, staff):
     assert again["note"] == "old phone broke and was thrown away"
     # No reason in the repeat: the one given is not wiped.
     assert portal.post("/api/employee/device/register", json={**body, "note": ""}).json()["note"] == "old phone broke and was thrown away"
+
+
+# ---- the app put on again on the phone the Master approved ---------------------------------------------------------------
+
+HW = "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+
+
+def register_with(portal, phone, hardware_id=HW, **more):
+    return portal.post("/api/employee/device/register", json={"device_id": phone.device_id, "public_key": phone.public, "model": "SM-A576B",
+                                                              "os_version": "15", "app_version": "1.0", "hardware_id": hardware_id, **more})
+
+
+def test_the_app_put_on_again_on_the_same_phone_needs_no_new_approval(tenant, portal, staff):
+    first = AndroidPhone()
+    assert register_with(portal, first).status_code == 200
+    approve(tenant, staff["id"])
+    # Uninstalled and installed again: a new key and a new install id, the same phone.
+    again = AndroidPhone()
+    res = register_with(portal, again)
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "APPROVED" and res.json()["device_id"] == again.device_id
+    assert [s for _, s, _ in device_of(staff["id"])] == ["REVOKED", "APPROVED"]
+    # It can clock in at once, and nothing is waiting for the Master.
+    assert portal.post(url("in"), json=again.signed(portal, "in")).status_code == 200
+    assert device_of(staff["id"], "PENDING") == []
+    # The old key is dead.
+    assert portal.post(url("out"), json=first.signed(portal, "out")).status_code >= 400
+
+
+def test_a_different_phone_is_still_asked_about(tenant, portal, staff):
+    assert register_with(portal, AndroidPhone()).status_code == 200
+    approve(tenant, staff["id"])
+    res = register_with(portal, AndroidPhone(), hardware_id="ffffffffffffffffffffffffffffffff")
+    assert res.json()["status"] == "PENDING"
+    # An app that does not say which phone it is (an older one) is asked about too.
+    res = portal.post("/api/employee/device/register", json={"device_id": AndroidPhone().device_id, "public_key": AndroidPhone().public})
+    assert res.json()["status"] == "PENDING"
+
+
+def test_a_new_fingerprint_is_still_asked_about_even_with_the_same_phone_id(tenant, portal, staff):
+    phone = AndroidPhone()
+    assert register_with(portal, phone).status_code == 200
+    approve(tenant, staff["id"])
+    # Same install id, new key: Android killed the old one (a fingerprint was added), which is the Master's call.
+    killed = AndroidPhone(device_id=phone.device_id)
+    assert register_with(portal, killed).json()["status"] == "PENDING"
+
+
+def test_another_persons_phone_id_does_not_carry_an_approval(tenant, portal, staff):
+    # Somebody else's approved phone with the same id must not approve this person's new phone.
+    with database.SessionLocal() as db:
+        other = db.query(models.DBEmployee).filter(models.DBEmployee.id == staff["id"]).first()
+        db.add(models.DBEmployeeDevice(client_id=other.client_id, employee_id=other.id + 1000, kind="android_key", device_id="x", public_key="k",
+                                       status="APPROVED", hardware_id=HW))
+        db.commit()
+    assert register_with(portal, AndroidPhone()).json()["status"] == "PENDING"
+

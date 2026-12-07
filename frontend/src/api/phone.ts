@@ -73,7 +73,7 @@ export async function registerThisAndroid(note?: string): Promise<MyPhone> {
     status = await keyStatus()
   }
   const { model, os } = modelFromAgent()
-  return post<MyPhone>('/api/employee/device/register', { device_id: status.deviceId, public_key: status.publicKey, model, os_version: os, app_version: await appVersion(), ...(note ? { note } : {}) })
+  return post<MyPhone>('/api/employee/device/register', { device_id: status.deviceId, public_key: status.publicKey, model, os_version: os, app_version: await appVersion(), ...(status.hardwareId ? { hardware_id: status.hardwareId } : {}), ...(note ? { note } : {}) })
 }
 
 /* --- the position, as the phone says it ---------------------------------------------------------------- */

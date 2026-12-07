@@ -170,6 +170,7 @@ HR_PAYROLL_COLUMNS = (
     ("employees", "webauthn_user_handle", "VARCHAR DEFAULT ''"), ("attendance_settings", "signed_clock_only", "BOOLEAN DEFAULT FALSE"),
     # Why a person is changing their phone, in their own words, for the Master to read beside the approval.
     ("employee_devices", "request_note", "VARCHAR DEFAULT ''"),
+    ("employee_devices", "hardware_id", "VARCHAR DEFAULT ''"),
 )
 
 # One overtime entry per person per day. Run after any duplicates are removed, or the index cannot be built.

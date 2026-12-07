@@ -42,6 +42,13 @@ describe('a person who signs in on a phone that is not their registered one', ()
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/employee/device/register', expect.objectContaining({ device_id: 'new-phone', note: 'My old phone broke' })))
   })
 
+  it('tells the server which phone it is, so an app put on again is not taken for a new phone', async () => {
+    key = { ...key, hardwareId: 'abc123' } as typeof key
+    get.mockResolvedValue({ status: 'none', ...signedOnly })
+    gate()
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/employee/device/register', expect.objectContaining({ hardware_id: 'abc123' })))
+  })
+
   it('still sets up by itself the very first time, when the server has no phone for them', async () => {
     get.mockResolvedValue({ status: 'none', ...signedOnly })
     gate()
