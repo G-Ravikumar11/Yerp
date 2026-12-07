@@ -278,3 +278,13 @@ def test_numbers_for_nobody_come_newest_first_with_their_count(tenant):
     st = tenant.get("/api/biometric/status").json()
     assert [u["biometric_id"] for u in st["unmatched"]] == ["100239", "700"] and st["unmatched_total"] == 2
     assert st["unmatched"][0]["name"] == "sathish"
+    assert st["unmatched"][1]["devices"] == [] and st["unmatched"][1]["last_device"] == ""
+
+
+def test_a_number_for_nobody_says_which_machines_it_punched_on(tenant):
+    key = key_for(tenant)
+    send(tenant, key, [{"employee_code": "4400", "time": at("08:00"), "device": "82"},
+                       {"employee_code": "4400", "time": at("17:00"), "device": "91"},
+                       {"employee_code": "4400", "time": at("12:00"), "device": "82"}])
+    u = tenant.get("/api/biometric/status").json()["unmatched"][0]
+    assert u["biometric_id"] == "4400" and sorted(u["devices"]) == ["82", "91"] and u["last_device"] == "91"

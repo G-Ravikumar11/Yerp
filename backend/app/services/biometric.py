@@ -400,13 +400,18 @@ def status(db, client_id):
             stale = None
     jobs = {j.id: j for j in db.query(models.DBJob).filter(models.DBJob.client_id == client_id).all()}
     waiting = {}
-    for bid, at, who in db.query(DBBiometricPunch.biometric_id, DBBiometricPunch.punched_at, DBBiometricPunch.employee_name).filter(
+    for bid, at, who, dev in db.query(DBBiometricPunch.biometric_id, DBBiometricPunch.punched_at, DBBiometricPunch.employee_name,
+                                      DBBiometricPunch.device_code).filter(
             DBBiometricPunch.client_id == client_id, DBBiometricPunch.employee_id.is_(None)).all():
-        w = waiting.setdefault(bid, {"biometric_id": bid, "punches": 0, "last": "", "name": "", "suggestion": None})
+        w = waiting.setdefault(bid, {"biometric_id": bid, "punches": 0, "last": "", "name": "", "suggestion": None,
+                                     "devices": [], "last_device": ""})
         w["punches"] += 1
+        if dev and dev not in w["devices"]:
+            w["devices"].append(dev)                # the machines this number punched on: what the tab filters by
         if at >= w["last"]:
             w["last"] = at
             w["name"] = who or w["name"]
+            w["last_device"] = dev or w["last_device"]
     people = db.query(models.DBEmployee).filter(models.DBEmployee.client_id == client_id).order_by(models.DBEmployee.first_name).all()
     free = [(e.id, employee_name(e)) for e in people if not norm_id(e.biometric_id)
             and (e.status or "active") not in ("terminated", "left", "inactive")]

@@ -64,3 +64,83 @@ export function unmatchedFound(u: { biometric_id: string; name: string }, search
   if (/^\d+$/.test(s)) return u.biometric_id.replace(/^0+/, '').includes(digits || '0')
   return loose(u.name).includes(loose(s)) || u.biometric_id.toLowerCase().includes(s)
 }
+
+/* --- Filters on the Biometric tab ---------------------------------------- */
+
+export type When = '' | 'today' | 'yesterday' | 'week' | 'older'
+export type PeopleShow = '' | 'punched' | 'none' | 'differs' | 'nonumber'
+export type NumbersShow = '' | 'named' | 'unnamed' | 'suggested'
+export interface BioFilters {
+  /** A number, a name or an employee code. */
+  text: string
+  /** A machine's number, or '' for any. */
+  machine: string
+  /** A site's id, 'office' for machines with no site, or '' for any. */
+  site: string
+  /** When the last punch was. */
+  when: When
+  people: PeopleShow
+  numbers: NumbersShow
+}
+export const NO_FILTERS: BioFilters = { text: '', machine: '', site: '', when: '', people: '', numbers: '' }
+export const filtering = (f: BioFilters) => Object.values(f).some(Boolean)
+
+interface MachineAt { device_code: string; job_id: number | null }
+const dayOf = (at: string) => at.slice(0, 10)
+const before = (day: string, n: number) => {
+  const d = new Date(day + 'T12:00:00')
+  d.setDate(d.getDate() - n)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** A punch at `at` (or none) against the "Last punch" choice, `today` being YYYY-MM-DD. */
+export function inWhen(at: string | null | undefined, when: When, today: string): boolean {
+  if (!when) return true
+  const d = at ? dayOf(at) : ''
+  if (when === 'older') return !d || d < before(today, 6)
+  if (!d) return false
+  if (when === 'today') return d === today
+  if (when === 'yesterday') return d === before(today, 1)
+  return d >= before(today, 6)
+}
+
+/** Machines at the chosen site: 'office' is those with no site. */
+function atSite(code: string, site: string, machines: MachineAt[]) {
+  if (!site) return true
+  const m = machines.find((x) => x.device_code === code)
+  const job = m?.job_id ?? null
+  return site === 'office' ? job === null : String(job) === site
+}
+
+export function machineShown(d: MachineAt & { last_punch_at: string }, f: BioFilters, today: string, machines: MachineAt[]) {
+  if (f.machine && d.device_code !== f.machine) return false
+  if (!atSite(d.device_code, f.site, machines)) return false
+  return inWhen(d.last_punch_at, f.when, today)
+}
+
+export function numberShown(u: { biometric_id: string; name: string; last: string; devices?: string[]; suggestion: unknown }, f: BioFilters, today: string, machines: MachineAt[]) {
+  const used = u.devices ?? []
+  if (f.machine && !used.includes(f.machine)) return false
+  if (f.site && !used.some((c) => atSite(c, f.site, machines))) return false
+  if (!inWhen(u.last, f.when, today)) return false
+  if (f.numbers === 'named' && !u.name.trim()) return false
+  if (f.numbers === 'unnamed' && u.name.trim()) return false
+  if (f.numbers === 'suggested' && !u.suggestion) return false
+  return unmatchedFound(u, f.text)
+}
+
+export function personShown(p: { name: string; employee_code: string; biometric_id: string; last_punch?: { at: string; name: string; device: string } | null }, f: BioFilters, today: string, machines: MachineAt[]) {
+  const lp = p.last_punch ?? null
+  if (f.machine && lp?.device !== f.machine) return false
+  if (f.site && !(lp && atSite(lp.device, f.site, machines))) return false
+  if (!inWhen(lp?.at, f.when, today)) return false
+  if (f.people === 'punched' && !lp) return false
+  if (f.people === 'none' && lp) return false
+  if (f.people === 'differs' && !(lp && namesDiffer(lp.name, p.name))) return false
+  if (f.people === 'nonumber' && p.biometric_id.trim()) return false
+  const t = f.text.trim().toLowerCase()
+  if (!t) return true
+  const digits = t.replace(/^0+/, '')
+  return p.name.toLowerCase().includes(t) || p.employee_code.toLowerCase().includes(t)
+    || (!!digits && p.biometric_id.replace(/^0+/, '').includes(digits)) || (!!lp && lp.name.toLowerCase().includes(t))
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { namesDiffer, officeProblems, unmatchedFound, type OfficeReport } from './biometricReport'
+import { inWhen, machineShown, namesDiffer, NO_FILTERS, numberShown, officeProblems, personShown, unmatchedFound, type BioFilters, type OfficeReport } from './biometricReport'
 
 const report = (over: Partial<OfficeReport> = {}): OfficeReport => ({
   at: '2026-12-07 17:30:00', error: '', source: 'DeviceLogs', newest_in_db: '2026-12-07 17:20:00', read: 4, ahead: 0, refused: 0, clock_off_minutes: 0, ...over,
@@ -64,5 +64,51 @@ describe('unmatchedFound', () => {
   })
   it('shows everything when the search is empty', () => {
     expect(unmatchedFound(u, '  ')).toBe(true)
+  })
+})
+
+describe('Biometric tab filters', () => {
+  const today = '2026-12-08'
+  const machines = [{ device_code: '82', job_id: 5 }, { device_code: '91', job_id: null }]
+  const f = (over: Partial<BioFilters>): BioFilters => ({ ...NO_FILTERS, ...over })
+
+  it('reads the last punch against today, yesterday, the week and older', () => {
+    expect(inWhen('2026-12-08 09:00:00', 'today', today)).toBe(true)
+    expect(inWhen('2026-12-07 17:00:00', 'yesterday', today)).toBe(true)
+    expect(inWhen('2026-12-02 08:00:00', 'week', today)).toBe(true)
+    expect(inWhen('2026-12-01 08:00:00', 'week', today)).toBe(false)
+    expect(inWhen('2026-12-01 08:00:00', 'older', today)).toBe(true)
+    expect(inWhen(null, 'older', today)).toBe(true)
+    expect(inWhen(null, 'today', today)).toBe(false)
+  })
+
+  it('finds numbers for nobody by machine, site, name and suggestion', () => {
+    const u = { biometric_id: '4400', name: 'RAJU', last: '2026-12-08 08:00:00', devices: ['82'], suggestion: null }
+    expect(numberShown(u, f({ machine: '82' }), today, machines)).toBe(true)
+    expect(numberShown(u, f({ machine: '91' }), today, machines)).toBe(false)
+    expect(numberShown(u, f({ site: '5' }), today, machines)).toBe(true)
+    expect(numberShown(u, f({ site: 'office' }), today, machines)).toBe(false)
+    expect(numberShown(u, f({ numbers: 'unnamed' }), today, machines)).toBe(false)
+    expect(numberShown(u, f({ numbers: 'suggested' }), today, machines)).toBe(false)
+    expect(numberShown(u, f({ text: 'raj', when: 'today' }), today, machines)).toBe(true)
+  })
+
+  it('finds people by their last punch, number and name on the machine', () => {
+    const p = { name: 'Manasa Bonguru', employee_code: '100482', biometric_id: '', last_punch: { at: '2026-12-08 09:08:00', name: 'HR INFRA', device: '91' } }
+    expect(personShown(p, f({ site: 'office' }), today, machines)).toBe(true)
+    expect(personShown(p, f({ machine: '82' }), today, machines)).toBe(false)
+    expect(personShown(p, f({ people: 'differs' }), today, machines)).toBe(true)
+    expect(personShown(p, f({ people: 'nonumber' }), today, machines)).toBe(true)
+    expect(personShown(p, f({ people: 'none' }), today, machines)).toBe(false)
+    expect(personShown({ ...p, last_punch: null }, f({ people: 'none', when: 'older' }), today, machines)).toBe(true)
+    expect(personShown(p, f({ text: '100482' }), today, machines)).toBe(true)
+  })
+
+  it('shows machines at the chosen site and the one chosen', () => {
+    const d = { device_code: '82', job_id: 5, last_punch_at: '2026-12-08 08:00:00' }
+    expect(machineShown(d, f({ site: '5' }), today, machines)).toBe(true)
+    expect(machineShown(d, f({ site: 'office' }), today, machines)).toBe(false)
+    expect(machineShown(d, f({ machine: '91' }), today, machines)).toBe(false)
+    expect(machineShown(d, f({ when: 'older' }), today, machines)).toBe(false)
   })
 })

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { Download, KeyRound, RefreshCw } from 'lucide-react'
 import { Badge, Button, Card, ConfirmDialog, Input, Modal, Select, Stat, StatGrid } from '@/components/ui'
@@ -8,7 +9,7 @@ import { projectLabel, useProjects } from '@/api/projects'
 import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatDate } from '@/lib/format'
-import { namesDiffer, officeProblems, unmatchedFound, type OfficeReport } from './biometricReport'
+import { filtering, machineShown, namesDiffer, NO_FILTERS, numberShown, officeProblems, personShown, type BioFilters, type OfficeReport } from './biometricReport'
 
 interface Device { id: number; device_code: string; name: string; job_id: number | null; site: string; last_punch_at: string }
 interface Person {
@@ -27,7 +28,7 @@ interface Status {
   people_today: number
   devices: Device[]
   /** Newest first; unmatched_total says how many there are in all. */
-  unmatched: { biometric_id: string; punches: number; last: string; name: string; suggestion: { id: number; name: string } | null }[]
+  unmatched: { biometric_id: string; punches: number; last: string; name: string; suggestion: { id: number; name: string } | null; devices?: string[]; last_device?: string }[]
   unmatched_total?: number
   employees: Person[]
 }
@@ -47,7 +48,9 @@ export function BiometricTab() {
   const q = useQuery({ queryKey: KEY, queryFn: () => get<Status>('/api/biometric/status'), refetchInterval: 60_000 })
   const projects = useProjects()
   const [key, setKey] = useState('')
-  const [find, setFind] = useState('')
+  const [f, setF] = useState<BioFilters>(NO_FILTERS)
+  const pick = <K extends keyof BioFilters>(k: K, v: BioFilters[K]) => setF((x) => ({ ...x, [k]: v }))
+  const [today] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
   const [asking, setAsking] = useState(false)
   const make = useAction(() => post<{ key: string }>('/api/biometric/key'), { invalidate: [KEY], success: false, onSuccess: (r) => { setKey(r.key); setAsking(false) } })
   const [downloading, setDownloading] = useState(false)
@@ -83,6 +86,17 @@ export function BiometricTab() {
   const problems = officeProblems(s?.report, undefined, (s?.devices ?? []).map((d) => d.last_punch_at ?? '').sort().pop() ?? '')
   const failing = !!s?.report?.error && late !== null && late <= 10
   const sites = (projects.data ?? []).map((p) => ({ value: p.id, label: projectLabel(p) }))
+  // What the filters leave of each list.
+  const machines = s?.devices ?? []
+  const shownMachines = machines.filter((d) => machineShown(d, f, today, machines))
+  const shownNumbers = (s?.unmatched ?? []).filter((u) => numberShown(u, f, today, machines))
+  const shownPeople = (s?.employees ?? []).filter((p) => personShown(p, f, today, machines))
+  // Only sites that have a machine, and head office where a machine has none.
+  const machineSites = [
+    ...(machines.some((d) => d.job_id === null) ? [{ value: 'office', label: 'Head office (no site)' }] : []),
+    ...sites.filter((x) => machines.some((d) => d.job_id === x.value)).map((x) => ({ value: String(x.value), label: x.label })),
+  ]
+  const of = (shown: number, all: number) => (filtering(f) && shown !== all ? ` (${shown} of ${all})` : '')
 
   return (
     <>
@@ -136,12 +150,40 @@ export function BiometricTab() {
         </div>
       </Card>
 
-      <h2 className="mb-2 text-base font-semibold">Machines</h2>
+      <Card className="mb-5 p-4" aria-label="Filters">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="grid gap-1 text-xs text-muted-foreground">Find
+            <Input aria-label="Find a number, a name or an employee code" placeholder="Number, name or code" className="w-56" value={f.text} onChange={(e) => pick('text', e.target.value)} />
+          </label>
+          <label className="grid gap-1 text-xs text-muted-foreground">Machine
+            <Select aria-label="Machine" className="w-44" value={f.machine} placeholder="All machines" onChange={(e) => pick('machine', e.target.value)}
+              options={machines.map((d) => ({ value: d.device_code, label: d.name && d.name !== `Machine ${d.device_code}` ? `${d.device_code} - ${d.name}` : `Machine ${d.device_code}` }))} />
+          </label>
+          <label className="grid gap-1 text-xs text-muted-foreground">Site
+            <Select aria-label="Site" className="w-52" value={f.site} placeholder="All sites" onChange={(e) => pick('site', e.target.value)} options={machineSites} />
+          </label>
+          <label className="grid gap-1 text-xs text-muted-foreground">Last punch
+            <Select aria-label="Last punch" className="w-40" value={f.when} placeholder="Any time" onChange={(e) => pick('when', e.target.value as BioFilters['when'])}
+              options={[{ value: 'today', label: 'Today' }, { value: 'yesterday', label: 'Yesterday' }, { value: 'week', label: 'Last 7 days' }, { value: 'older', label: 'Not in 7 days' }]} />
+          </label>
+          <label className="grid gap-1 text-xs text-muted-foreground">People
+            <Select aria-label="Which people" className="w-52" value={f.people} placeholder="Everybody" onChange={(e) => pick('people', e.target.value as BioFilters['people'])}
+              options={[{ value: 'punched', label: 'Punched this week' }, { value: 'none', label: 'No punch this week' }, { value: 'differs', label: 'Machine says another name' }, { value: 'nonumber', label: 'No number set' }]} />
+          </label>
+          <label className="grid gap-1 text-xs text-muted-foreground">Numbers for nobody
+            <Select aria-label="Which numbers for nobody" className="w-52" value={f.numbers} placeholder="All numbers" onChange={(e) => pick('numbers', e.target.value as BioFilters['numbers'])}
+              options={[{ value: 'suggested', label: 'Looks like somebody' }, { value: 'named', label: 'With a name on the machine' }, { value: 'unnamed', label: 'No name on the machine' }]} />
+          </label>
+          {filtering(f) && <Button variant="ghost" size="sm" onClick={() => setF(NO_FILTERS)}><X /> Clear filters</Button>}
+        </div>
+      </Card>
+
+      <h2 className="mb-2 text-base font-semibold">Machines{of(shownMachines.length, machines.length)}</h2>
       <Card className="mb-5 overflow-hidden">
-        {(s?.devices ?? []).length === 0 ? <p className="p-4 text-sm text-muted-foreground">No machine has sent a punch yet. Each appears here the first time it does.</p> : (
+        {machines.length > 0 && shownMachines.length === 0 ? <p className="p-4 text-sm text-muted-foreground">No machine matches the filters.</p> : (s?.devices ?? []).length === 0 ? <p className="p-4 text-sm text-muted-foreground">No machine has sent a punch yet. Each appears here the first time it does.</p> : (
           <table className="w-full text-sm">
             <thead><tr className="border-b border-border text-left text-xs text-muted-foreground"><th className="px-3 py-2">Machine</th><th className="px-3 py-2">Name</th><th className="px-3 py-2">Stands at</th><th className="px-3 py-2">Last punch</th></tr></thead>
-            <tbody>{(s?.devices ?? []).map((d) => <DeviceRow key={d.id} d={d} sites={sites} manage={manage} />)}</tbody>
+            <tbody>{shownMachines.map((d) => <DeviceRow key={d.id} d={d} sites={sites} manage={manage} />)}</tbody>
           </table>
         )}
       </Card>
@@ -149,27 +191,26 @@ export function BiometricTab() {
       {(s?.unmatched ?? []).length > 0 && (
         <>
           <div className="mb-2 flex items-center justify-between gap-3">
-            <h2 className="text-base font-semibold">Punches belonging to nobody</h2>
+            <h2 className="text-base font-semibold">Punches belonging to nobody{of(shownNumbers.length, (s?.unmatched ?? []).length)}</h2>
             {manage && <Button size="sm" variant="outline" loading={rematch.isPending} onClick={() => rematch.mutate()}><RefreshCw /> Match again</Button>}
           </div>
           <Card className="mb-5 p-4">
             <p className="mb-3 text-[13px] text-muted-foreground">These numbers came from the machines and match no employee code, newest punch first. Put each number against its person below; their punches are counted at once.</p>
-            <Input aria-label="Find a number or a name" placeholder="Find a number or a name" className="mb-3 max-w-xs" value={find} onChange={(e) => setFind(e.target.value)} />
             {(() => {
-              const found = (s?.unmatched ?? []).filter((u) => unmatchedFound(u, find))
+              const found = shownNumbers
               const total = s?.unmatched_total ?? (s?.unmatched ?? []).length
               return (
                 <>
-                  {found.length === 0 && <p className="text-sm text-muted-foreground">No number or name like "{find.trim()}" came from the machines.</p>}
+                  {found.length === 0 && <p className="text-sm text-muted-foreground">No number matches the filters.</p>}
                   {found.length > SHOWN && <p className="mb-2 text-xs text-muted-foreground">Showing the newest {SHOWN} of {found.length}; type to narrow.</p>}
-                  {!find.trim() && total > (s?.unmatched ?? []).length && <p className="mb-2 text-xs text-muted-foreground">{total} numbers in all; the newest {(s?.unmatched ?? []).length} are searched here.</p>}
+                  {!filtering(f) && total > (s?.unmatched ?? []).length && <p className="mb-2 text-xs text-muted-foreground">{total} numbers in all; the newest {(s?.unmatched ?? []).length} are searched here.</p>}
             <ul className="divide-y divide-border">
               {found.slice(0, SHOWN).map((u) => (
                 <li key={u.biometric_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                   <span>
                     <Badge tone="warning">{u.biometric_id}</Badge>{' '}
                     <span className="font-medium">{u.name || 'No name on the machine'}</span>
-                    <span className="ml-2 text-xs text-muted-foreground">{u.punches} punch{u.punches === 1 ? '' : 'es'}, last {u.last.slice(0, 16)}</span>
+                    <span className="ml-2 text-xs text-muted-foreground">{u.punches} punch{u.punches === 1 ? '' : 'es'}, last {u.last.slice(0, 16)}{u.last_device ? ` on Machine ${u.last_device}` : ''}{(u.devices ?? []).length > 1 ? ` (machines ${(u.devices ?? []).join(', ')})` : ''}</span>
                   </span>
                   {manage && u.suggestion && (
                     <Button size="sm" variant="outline" loading={match.isPending && match.variables?.number === u.biometric_id}
@@ -187,12 +228,12 @@ export function BiometricTab() {
         </>
       )}
 
-      <h2 className="mb-2 text-base font-semibold">People and their number on the machine</h2>
+      <h2 className="mb-2 text-base font-semibold">People and their number on the machine{of(shownPeople.length, (s?.employees ?? []).length)}</h2>
       <Card className="overflow-hidden">
         <p className="border-b border-border p-3 text-[13px] text-muted-foreground">A punch is matched on the employee code. Fill a number here only where the machine knows the person by a different one.</p>
         <table className="w-full text-sm">
           <thead><tr className="border-b border-border text-left text-xs text-muted-foreground"><th className="px-3 py-2">Employee</th><th className="px-3 py-2">Employee code</th><th className="px-3 py-2">Number on the machine</th></tr></thead>
-          <tbody>{(s?.employees ?? []).map((p) => <PersonRow key={p.id} p={p} manage={manage} />)}</tbody>
+          <tbody>{shownPeople.map((p) => <PersonRow key={p.id} p={p} manage={manage} />)}{shownPeople.length === 0 && (s?.employees ?? []).length > 0 && <tr><td colSpan={3} className="px-3 py-4 text-sm text-muted-foreground">Nobody matches the filters.</td></tr>}</tbody>
         </table>
       </Card>
 
