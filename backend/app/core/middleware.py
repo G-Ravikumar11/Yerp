@@ -22,6 +22,7 @@ from app.db import engine, SessionLocal
 
 from app.core.application import app
 from app.core.auth import WRITE_METHODS
+from app.core import origin_guard
 from app.core.cache import _WRITE_VERSION
 from app.core.config import (
     CLIENT_RESET,
@@ -167,6 +168,14 @@ class BodyLimitMiddleware:
 app.add_middleware(BodyLimitMiddleware)
 
 _IDEM_LOCKS = {}
+
+
+@app.middleware("http")
+async def foreign_origin_middleware(request: Request, call_next):
+    """A change asked for by a page on another website is refused (app/core/origin_guard.py)."""
+    if origin_guard.foreign_change(request.method, request.url.path, request.headers):
+        return JSONResponse({"detail": "This request came from another website and was refused."}, status_code=403)
+    return await call_next(request)
 
 
 @app.middleware("http")

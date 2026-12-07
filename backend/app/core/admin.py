@@ -23,7 +23,7 @@ class AdminAuth(AuthenticationBackend):
         with SessionLocal() as db:
             user = db.query(models.DBAdminUser).filter_by(username=username).first()
             if user and verify_password(password, user.password):
-                request.session.update({"token": "admin_token"})
+                request.session.update({"token": "admin_token", "admin_panel_user": user.username})
                 return True
         return False
 
@@ -32,7 +32,8 @@ class AdminAuth(AuthenticationBackend):
         return True
 
     async def authenticate(self, request: Request) -> bool:
-        return bool(request.session.get("token"))
+        # The panel's own sign-in sets both, and nothing else in the app does: a session that merely has some "token" is not enough.
+        return request.session.get("token") == "admin_token" and bool(request.session.get("admin_panel_user"))
 
 
 authentication_backend = AdminAuth(secret_key=SECRET_KEY)
