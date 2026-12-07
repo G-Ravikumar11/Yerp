@@ -5,6 +5,7 @@ import { isApplePhone, phoneKeys, registerThisAndroid, useMyPhone } from '@/api/
 import { deviceKeyAvailable, keyStatus } from '@/lib/deviceKey'
 import { useAction } from '@/lib/mutate'
 import { cn } from '@/lib/utils'
+import { ChangePhoneAsk } from '@/features/staff/ChangePhoneAsk'
 import { Pill, redBtn, Sheet } from './ui'
 
 /**
@@ -13,6 +14,8 @@ import { Pill, redBtn, Sheet } from './ui'
  * again (after a turn-down, or to use a different phone) without finding the My Phone screen. The same state as that screen,
  * from the same answers (api/phone.ts), so the two never disagree.
  */
+const CHANGED = 'I changed my phone'
+
 export function PhoneRow() {
   const me = useMyPhone()
   const can = deviceKeyAvailable()
@@ -33,14 +36,14 @@ export function PhoneRow() {
   } else if (m.status === 'APPROVED') {
     pill = { tone: 'warn', text: 'Another phone' }
     line = `The Master approved ${m.model || 'another phone'} for you, not this one.`
-    label = 'Use this phone instead'
+    label = CHANGED
   } else if (m.status === 'PENDING' && mine) {
     pill = { tone: 'warn', text: 'Waiting for the Master' }
     line = 'You can clock in as soon as it is approved. You will get a notice.'
   } else if (m.status === 'PENDING') {
     pill = { tone: 'warn', text: 'Another phone' }
     line = 'A different phone is waiting for approval.'
-    label = 'Use this phone instead'
+    label = CHANGED
   } else {
     pill = { tone: m.status === 'none' ? 'quiet' : 'bad', text: m.status === 'none' ? 'Not registered' : m.status === 'REJECTED' ? 'Turned down' : 'Taken off' }
     line = m.revoke_reason ? `The Master said: ${m.revoke_reason}` : 'Register this phone so the Master can approve it for clock-in.'
@@ -56,8 +59,11 @@ export function PhoneRow() {
           <p className="mt-1 text-[13px] text-muted-foreground">{line}</p>
         </div>
       </div>
-      {label && can && (
-        <button type="button" disabled={ask.isPending} onClick={() => ask.mutate()} className={cn(redBtn, 'mt-3 h-11 w-full text-sm disabled:opacity-60')}>
+      {label === CHANGED && can && (
+        <ChangePhoneAsk label={label} busy={ask.isPending} onSend={(note) => ask.mutate(note)} className={cn(redBtn, 'mt-3 h-11 w-full text-sm disabled:opacity-60')} />
+      )}
+      {label && label !== CHANGED && can && (
+        <button type="button" disabled={ask.isPending} onClick={() => ask.mutate(undefined)} className={cn(redBtn, 'mt-3 h-11 w-full text-sm disabled:opacity-60')}>
           {ask.isPending ? 'Sending…' : label}
         </button>
       )}

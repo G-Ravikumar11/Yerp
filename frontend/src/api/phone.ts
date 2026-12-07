@@ -34,6 +34,8 @@ export interface MyPhone {
   approved_by_name?: string
   revoked_at?: string
   revoke_reason?: string
+  /** Why the person is changing their phone, in their own words. */
+  note?: string
   last_used_at?: string
 }
 
@@ -59,7 +61,7 @@ async function appVersion() {
 const say = (message: string) => new ApiError(400, message)
 
 /** Asks the phone to make its key (if it has none) and sends the public half to the server, where it waits for the Master. */
-export async function registerThisAndroid(): Promise<MyPhone> {
+export async function registerThisAndroid(note?: string): Promise<MyPhone> {
   let status = await keyStatus()
   if (!status.deviceSecure) throw say('Set a PIN or pattern on your phone first.')
   if (!status.hasKey || status.invalidated) {
@@ -67,7 +69,7 @@ export async function registerThisAndroid(): Promise<MyPhone> {
     status = await keyStatus()
   }
   const { model, os } = modelFromAgent()
-  return post<MyPhone>('/api/employee/device/register', { device_id: status.deviceId, public_key: status.publicKey, model, os_version: os, app_version: await appVersion() })
+  return post<MyPhone>('/api/employee/device/register', { device_id: status.deviceId, public_key: status.publicKey, model, os_version: os, app_version: await appVersion(), ...(note ? { note } : {}) })
 }
 
 /* --- the position, as the phone says it ---------------------------------------------------------------- */
@@ -125,7 +127,7 @@ const passkeyMessage = (e: unknown) => {
 }
 
 /** Makes a passkey on this iPhone (Face ID, Touch ID or passcode) and sends it to the server to wait for the Master. */
-export async function registerPasskey(): Promise<MyPhone> {
+export async function registerPasskey(note?: string): Promise<MyPhone> {
   const options = await post<PublicKeyCredentialCreationOptionsJSON>('/api/employee/device/passkey/options')
   let credential
   try {
@@ -133,7 +135,7 @@ export async function registerPasskey(): Promise<MyPhone> {
   } catch (e) {
     throw say(passkeyMessage(e))
   }
-  return post<MyPhone>('/api/employee/device/passkey/verify', { credential, model: isApplePhone() ? 'iPhone' : '', browser: navigator.userAgent.slice(0, 80) })
+  return post<MyPhone>('/api/employee/device/passkey/verify', { credential, model: isApplePhone() ? 'iPhone' : '', browser: navigator.userAgent.slice(0, 80), ...(note ? { note } : {}) })
 }
 
 /** A passkey punch is two steps, so the passkey prompt is the very next thing after a tap: the code (with the position) first,
@@ -161,7 +163,7 @@ export async function sendWebPunch(ready: Ready) {
 
 /* --- what the clock card should show ------------------------------------------------------------------ */
 
-export type Blocked = { state: 'blocked'; title: string; text: string; /** Something the person can do about it. */ action?: { label: string; run: () => void; busy: boolean }; /** The My phone screen, for an iPhone on the website. */ setup?: boolean }
+export type Blocked = { state: 'blocked'; title: string; text: string; /** Something the person can do about it. */ action?: { label: string; run: (note?: string) => void; busy: boolean; /** Ask why first: the person's note goes to the Master with the request. */ askWhy?: boolean }; /** The My phone screen, for an iPhone on the website. */ setup?: boolean }
 
 export type ClockGate =
   | { state: 'loading' }
@@ -204,8 +206,11 @@ function useStrictGate(me: ReturnType<typeof useMyPhone>): ClockGate {
 
   const m = me.data
   const k = key.data
-  // First time in the app after signing in: make the key and ask the Master, without the person doing anything.
-  const mustRegister = available && !!m && !!k && k.deviceSecure && (!k.hasKey || k.invalidated || m.status === 'none') && !asked
+  // The very first phone a person uses (the server has none for them), or this phone's own key that Android killed: make the key
+  // and ask the Master, without the person doing anything. A person who already has a phone on record and signs in on another one
+  // is NOT asked for behind their back: they are told this is not their registered phone and choose to ask (below).
+  const ownKeyDied = !!m && !!k && k.invalidated && m.kind === 'android_key' && !!k.deviceId && m.device_id === k.deviceId
+  const mustRegister = available && !!m && !!k && k.deviceSecure && (m.status === 'none' || ownKeyDied) && !asked
   useEffect(() => {
     if (!mustRegister || tried.current || registerNow.isPending) return
     tried.current = true
@@ -217,12 +222,12 @@ function useStrictGate(me: ReturnType<typeof useMyPhone>): ClockGate {
     if (me.isPending || key.isPending) return { state: 'loading' }
     if (!m || !k) return { state: 'blocked', title: 'Could not check this phone', text: 'Check your connection and open the app again.' }
     if (!k.deviceSecure) return { state: 'blocked', title: 'Set a PIN or pattern on your phone first', text: 'Clock-in uses your phone\'s unlock (fingerprint, face or PIN), so the phone needs a screen lock. Set one in Settings, then open Y ERP again.' }
-    if (registerNow.isError) return { state: 'blocked', title: 'This phone could not be set up', text: (registerNow.error as Error).message, action: { label: 'Try again', run: () => registerNow.mutate(), busy: registerNow.isPending } }
+    if (registerNow.isError) return { state: 'blocked', title: 'This phone could not be set up', text: (registerNow.error as Error).message, action: { label: 'Try again', run: () => registerNow.mutate(undefined), busy: registerNow.isPending } }
     if (registerNow.isPending || mustRegister) return { state: 'loading' }
     const mine = m.kind === 'android_key' && !!k.deviceId && m.device_id === k.deviceId
     if (m.status === 'APPROVED' && mine) return { state: 'android' }
     if (m.status === 'APPROVED' || (m.status === 'PENDING' && !mine)) {
-      return { state: 'blocked', title: 'Your approved phone is a different one', text: 'The Master approved another phone for you. To clock in from this one, ask for it to be approved instead.', action: { label: asked ? 'Asked: waiting for the Master' : 'Use this phone instead', run: () => registerNow.mutate(), busy: registerNow.isPending || asked } }
+      return { state: 'blocked', title: 'This is not your registered phone', text: 'Clock in from the phone the Master approved for you. If you have changed your phone, ask the Master to approve this one instead.', action: { label: asked ? 'Asked: waiting for the Master' : 'I changed my phone', run: (note) => registerNow.mutate(note), busy: registerNow.isPending || asked, askWhy: !asked } }
     }
     if (m.status === 'PENDING') return { state: 'blocked', title: 'Waiting for the Master to approve this phone', text: 'You can clock in as soon as it is approved. You will get a notice.' }
     return {

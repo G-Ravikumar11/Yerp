@@ -790,3 +790,27 @@ def test_a_deleted_person_still_signed_in_cannot_clock(tenant, portal, staff):
     assert res.status_code == 401, res.text
     with database.SessionLocal() as db:
         assert db.query(models.DBAttendance).filter(models.DBAttendance.employee_id == staff["id"]).count() == 0
+
+
+# ---- the reason a person gives for changing their phone -----------------------------------------------------------------
+
+def test_the_reason_for_a_new_phone_reaches_the_master(tenant, portal, staff, android):
+    new = AndroidPhone()
+    res = portal.post("/api/employee/device/register", json={
+        "device_id": new.device_id, "public_key": new.public, "model": "Pixel 9", "os_version": "15", "app_version": "1.0",
+        "note": "  My old phone\n broke   yesterday "})
+    assert res.status_code == 200
+    assert res.json()["note"] == "My old phone broke yesterday"
+    listed = [d for d in tenant.get("/api/devices?status=pending").json()["devices"] if d["device_id"] == new.device_id]
+    assert listed and listed[0]["note"] == "My old phone broke yesterday"
+    pending = tenant.get("/api/approvals/inbox")
+    assert pending.status_code == 200
+    assert "Reason: My old phone broke yesterday" in str(pending.json())
+
+
+def test_the_reason_is_optional_and_kept_short(portal, staff):
+    plain = AndroidPhone()
+    assert plain.register(portal).json()["note"] == ""
+    long = AndroidPhone()
+    res = portal.post("/api/employee/device/register", json={"device_id": long.device_id, "public_key": long.public, "note": "x" * 900})
+    assert len(res.json()["note"]) == 300

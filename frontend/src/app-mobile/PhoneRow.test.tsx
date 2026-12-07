@@ -52,11 +52,11 @@ describe('the Menu line for the clock-in phone', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it('offers "Use this phone instead" when another phone is the approved one', async () => {
+  it('offers "I changed my phone" when another phone is the approved one', async () => {
     phone = { status: 'APPROVED', kind: 'android_key', model: 'Galaxy A14', device_id: 'someone-elses-phone' }
     mount()
     expect(await screen.findByText('Another phone')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Use this phone instead' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'I changed my phone' })).toBeTruthy()
   })
 
   it('shows the Master\'s reason and offers to ask again after a turn-down', async () => {
@@ -65,6 +65,20 @@ describe('the Menu line for the clock-in phone', () => {
     expect(await screen.findByText('Turned down')).toBeTruthy()
     expect(screen.getByText('The Master said: Not your own phone')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Ask again' })).toBeTruthy()
+  })
+
+  it('asks why before sending, and sends the reason to the Master', async () => {
+    phone = { status: 'APPROVED', kind: 'android_key', model: 'Galaxy A14', device_id: 'someone-elses-phone' }
+    mount()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'I changed my phone' }))
+    expect(sent).toEqual([])
+    const send = screen.getByRole('button', { name: 'Send to Master' }) as HTMLButtonElement
+    expect(send.disabled).toBe(true)
+    await user.type(screen.getByLabelText('Why is your phone changing?'), 'My old phone broke')
+    await user.click(send)
+    expect(sent[0][0]).toBe('/api/employee/device/register')
+    expect((sent[0][1] as { note?: string }).note).toBe('My old phone broke')
   })
 
   it('points an app that cannot make the key at the My Phone screen', async () => {

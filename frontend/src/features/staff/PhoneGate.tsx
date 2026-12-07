@@ -8,6 +8,7 @@ import { useAction } from '@/lib/mutate'
 import { selfieDataUrl } from '@/lib/selfie'
 import { toast } from '@/stores/toast'
 import { cn } from '@/lib/utils'
+import { ChangePhoneAsk } from './ChangePhoneAsk'
 
 /** What stands where the clock buttons would be when the phone is not ready to clock in, and what the person can do about it. */
 export function GateNotice({ gate, className }: { gate: Blocked; className?: string }) {
@@ -17,8 +18,9 @@ export function GateNotice({ gate, className }: { gate: Blocked; className?: str
       <div className="min-w-0 flex-1 text-sm">
         <b className="block font-semibold">{gate.title}</b>
         <span className="mt-0.5 block text-muted-foreground">{gate.text}</span>
-        {gate.action && (
-          <button type="button" disabled={gate.action.busy} onClick={gate.action.run} className="mt-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-[13px] font-semibold disabled:opacity-60">
+        {gate.action?.askWhy && <ChangePhoneAsk label={gate.action.label} busy={gate.action.busy} onSend={(note) => gate.action?.run(note)} />}
+        {gate.action && !gate.action.askWhy && (
+          <button type="button" disabled={gate.action.busy} onClick={() => gate.action?.run()} className="mt-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-[13px] font-semibold disabled:opacity-60">
             {gate.action.label}
           </button>
         )}
