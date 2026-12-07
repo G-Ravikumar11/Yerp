@@ -139,7 +139,7 @@ export default function GrnForm({ doc, base = '/store/hub/inward/grn' }: { doc?:
         {gate && <p className="mb-3 text-xs text-muted-foreground">If you do not know the rate, leave it empty.</p>}
         <div className="grid gap-3">
           {rows.map((r) => (
-            <div key={r.key} className="grid gap-3 rounded-lg border border-border p-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_8rem_8rem_minmax(0,1fr)_auto]">
+            <div key={r.key} data-paste-row className="grid gap-3 rounded-lg border border-border p-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_8rem_8rem_minmax(0,1fr)_auto]">
               {r.needsItem ? (
                 <div className="grid gap-2 lg:col-span-6">
                   <div><div className="text-sm font-medium">{r.label}</div><div className="text-xs text-muted-foreground">{r.hint}</div></div>

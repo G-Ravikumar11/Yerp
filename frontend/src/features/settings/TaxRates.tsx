@@ -21,7 +21,7 @@ export function TaxRates() {
         <>
           <div className="flex flex-col gap-2">
             {rows.map((r, i) => (
-              <div key={i} className="grid grid-cols-[1fr_6rem_auto_auto] items-center gap-2">
+              <div key={i} data-paste-row className="grid grid-cols-[1fr_6rem_auto_auto] items-center gap-2">
                 <Input aria-label={`Tax rate ${i + 1} name`} placeholder="Name, e.g. GST" value={r.name} onChange={(e) => edit(i, { name: e.target.value })} />
                 <NumField aria-label={`Tax rate ${i + 1} percent`} value={r.percent} onValue={(n) => edit(i, { percent: n })} />
                 <label className="flex items-center gap-1.5 text-[13px]"><input type="radio" name="default-tax" checked={r.is_default} onChange={() => makeDefault(i)} /> Default</label>

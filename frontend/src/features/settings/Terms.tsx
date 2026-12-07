@@ -24,7 +24,7 @@ export function Terms() {
         <>
           <div className="flex flex-col gap-3">
             {rows.map((r, i) => (
-              <div key={i} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-[12rem_1fr_auto]">
+              <div key={i} data-paste-row className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-[12rem_1fr_auto]">
                 <Input aria-label={`Condition ${i + 1} heading`} placeholder="Heading" value={r.clause_category} onChange={(e) => edit(i, { clause_category: e.target.value })} />
                 <Textarea aria-label={`Condition ${i + 1} text`} rows={2} value={r.clause_text} onChange={(e) => edit(i, { clause_text: e.target.value })} />
                 <Button type="button" variant="ghost" size="icon" aria-label={`Remove condition ${i + 1}`} onClick={() => setRows((l) => l.filter((_, j) => j !== i))}><Trash2 className="size-4" /></Button>

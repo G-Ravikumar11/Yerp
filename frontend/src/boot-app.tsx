@@ -6,8 +6,11 @@ import { registerSW } from 'virtual:pwa-register'
 import { Capacitor } from '@capacitor/core'
 import { initMobile } from './lib/mobile'
 import { toast } from './stores/toast'
+import { installExcelPaste } from './lib/excelPaste'
 
 void initMobile()
+// Rows copied in Excel paste into any line of a form, across and down, as in Excel.
+installExcelPaste()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

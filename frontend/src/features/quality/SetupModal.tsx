@@ -77,7 +77,7 @@ function TemplateForm({ template: t, job, onDone }: { template: Template | null;
         <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Items and what each must meet</p>
         <ul className="grid gap-2">
           {items.map((x, n) => (
-            <li key={n} className="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[2fr_2fr_auto]">
+            <li key={n} data-paste-row className="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[2fr_2fr_auto]">
               <Input aria-label={`Item ${n + 1}`} placeholder="What is checked" value={x.item} onChange={(e) => edit(n, { item: e.target.value })} />
               <Input aria-label={`Acceptance criterion ${n + 1}`} className="max-sm:order-3 max-sm:col-span-2" placeholder="Acceptance criterion (from the specification)" value={x.criteria} onChange={(e) => edit(n, { criteria: e.target.value })} />
               <Button variant="ghost" size="sm" aria-label={`Remove item ${n + 1}`} onClick={() => setItems((l) => l.filter((_, k) => k !== n))}><Trash2 /></Button>

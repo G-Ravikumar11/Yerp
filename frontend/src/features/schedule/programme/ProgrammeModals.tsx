@@ -30,7 +30,7 @@ export function CopyUnitsModal({ open, source, onClose, onCopy }: { open: boolea
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!ready} onClick={submit}>Copy</Button></>}>
       <div className="grid gap-2">
         {lines.map((l, i) => (
-          <div key={i} className="grid grid-cols-[1fr_10rem_7rem_auto] items-end gap-2">
+          <div key={i} data-paste-row className="grid grid-cols-[1fr_10rem_7rem_auto] items-end gap-2">
             <Field label={i === 0 ? 'Unit' : ''} htmlFor={`cu-n${i}`}><Input id={`cu-n${i}`} placeholder="A-18" value={l.name} onChange={(e) => set(i, 'name', e.target.value)} /></Field>
             <Field label={i === 0 ? 'Starts on' : ''} htmlFor={`cu-s${i}`}><Input id={`cu-s${i}`} type="date" value={l.start} onChange={(e) => set(i, 'start', e.target.value)} /></Field>
             <Field label={i === 0 ? 'or days later' : ''} htmlFor={`cu-o${i}`}><Input id={`cu-o${i}`} inputMode="numeric" placeholder="0" disabled={!!l.start} value={l.offset} onChange={(e) => set(i, 'offset', e.target.value)} /></Field>

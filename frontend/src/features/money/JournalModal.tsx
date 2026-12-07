@@ -40,7 +40,7 @@ export function JournalModal({ ledgers, defaultJob, onClose }: { ledgers: { key:
       </div>
       <div className="space-y-2">
         {lines.map((l, i) => (
-          <div key={i} className="grid items-end gap-2 rounded-lg border border-border p-2 md:grid-cols-[8rem_1fr_12rem_8rem_8rem_auto]">
+          <div key={i} data-paste-row className="grid items-end gap-2 rounded-lg border border-border p-2 md:grid-cols-[8rem_1fr_12rem_8rem_8rem_auto]">
             <Field label="Line"><Select aria-label="Line kind" value={l.kind} onChange={(e) => set(i, { kind: e.target.value as LineKind })}
               options={[{ value: 'party', label: 'Party' }, { value: 'head', label: 'Expense / income' }, { value: 'account', label: 'Bank / cash' }, { value: 'ledger', label: 'Books ledger' }]} /></Field>
             {l.kind === 'party' ? (

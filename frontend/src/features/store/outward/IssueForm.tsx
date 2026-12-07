@@ -117,7 +117,7 @@ export default function IssueForm({ doc, base = '/store/hub/outward/issue' }: { 
         <p className="mb-3 text-xs text-muted-foreground">Pick from this store&rsquo;s item list.{!f.store_id && ' Choose the store first.'}</p>
         <div className="grid gap-3">
           {rows.map((r) => (
-            <div key={r.key} className="grid gap-3 rounded-lg border border-border p-3 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1.1fr)_auto]">
+            <div key={r.key} data-paste-row className="grid gap-3 rounded-lg border border-border p-3 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1.1fr)_auto]">
               <div>
                 {r.indentLine ? <div><div className="text-sm font-medium">{r.item?.name}</div><div className="text-xs text-muted-foreground">from the request</div></div> : <ItemPicker storeId={f.store_id} value={r.item} onChange={(item) => upd(r.key, { item, qty: { qty: '', uom: item?.base_uom ?? '' }, due: '' })} />}
               </div>

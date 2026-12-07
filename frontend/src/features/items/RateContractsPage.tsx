@@ -73,7 +73,7 @@ function NewContract({ onClose }: { onClose: () => void }) {
         <div className="grid gap-2">
           <p className="text-sm font-medium">Items and agreed rates</p>
           {lines.map((l, i) => (
-            <div key={i} className="flex flex-wrap items-center gap-2">
+            <div key={i} data-paste-row className="flex flex-wrap items-center gap-2">
               <Select aria-label={`Item ${i + 1}`} className="min-w-64 flex-1" value={l.item_code} placeholder="Choose an item" onChange={(e) => set(i, { item_code: e.target.value })}
                 options={(items.data?.items ?? []).map((it) => ({ value: it.item_code, label: `${it.item_code} - ${it.item_name}` }))} />
               <Input aria-label={`Rate for item ${i + 1}`} inputMode="decimal" className="w-32 text-right" placeholder="Rate" value={l.rate} onChange={(e) => set(i, { rate: e.target.value })} />

@@ -44,7 +44,7 @@ export function TransferForm({ doc }: { doc?: Doc }) {
         <h3 id="t-lines" className="mb-2 border-b pb-1 text-sm font-semibold">Items</h3>
         <div className="grid gap-3">
           {rows.map((r) => (
-            <div key={r.key} className="grid gap-3 rounded-lg border border-border p-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_auto]">
+            <div key={r.key} data-paste-row className="grid gap-3 rounded-lg border border-border p-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_auto]">
               <ItemPicker value={r.item} onChange={(item) => upd(r.key, { item, qty: { qty: '', uom: item?.base_uom ?? '' } })} />
               <UomQtyInput itemId={r.item?.id ?? null} value={r.qty} onChange={(qty) => upd(r.key, { qty })} />
               <Button type="button" variant="ghost" size="sm" aria-label="Remove line" disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}><Trash2 /></Button>
@@ -99,7 +99,7 @@ export function CountForm() {
       {f.count_type === 'PARTIAL' && (
         <section aria-labelledby="c-items">
           <h3 id="c-items" className="mb-2 border-b pb-1 text-sm font-semibold">Items to count</h3>
-          <div className="grid gap-2">{items.map((it, i) => <ItemPicker key={i} value={it} onChange={(v) => setItems((xs) => xs.map((x, j) => (j === i ? v : x)))} />)}</div>
+          <div className="grid gap-2">{items.map((it, i) => <div key={i} data-paste-row><ItemPicker value={it} onChange={(v) => setItems((xs) => xs.map((x, j) => (j === i ? v : x)))} /></div>)}</div>
           <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setItems((xs) => [...xs, null])}><Plus /> Add item</Button>
         </section>
       )}
@@ -147,7 +147,7 @@ export function ScrapForm({ doc }: { doc?: Doc }) {
         <h3 id="s-lines" className="mb-2 border-b pb-1 text-sm font-semibold">Items written off</h3>
         <div className="grid gap-3">
           {rows.map((r) => (
-            <div key={r.key} className="grid gap-3 rounded-lg border border-border p-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_9rem_minmax(0,1.3fr)_auto]">
+            <div key={r.key} data-paste-row className="grid gap-3 rounded-lg border border-border p-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_9rem_minmax(0,1.3fr)_auto]">
               <ItemPicker value={r.item} onChange={(item) => upd(r.key, { item, qty: { qty: '', uom: item?.base_uom ?? '' }, request: 0 })} />
               <UomQtyInput itemId={r.item?.id ?? null} value={r.qty} onChange={(qty) => upd(r.key, { qty })} />
               <Select aria-label="Disposal" value={r.disposal} onChange={(e) => upd(r.key, { disposal: e.target.value as 'SCRAP' | 'WASTAGE', realised: '' })} options={[{ value: 'SCRAP', label: 'Scrap' }, { value: 'WASTAGE', label: 'Wastage' }]} />

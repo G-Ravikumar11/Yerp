@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Plus, Search, X } from 'lucide-react'
 import { Input } from '@/components/ui'
 import { scanCode, scanWhat, useItemSearch, useScanning, type StoreItemOption } from '@/api/store'
-import { ApiError } from '@/lib/api'
+import { ApiError, get } from '@/lib/api'
+import { onExcelPaste } from '@/lib/excelPaste'
 import { toast } from '@/stores/toast'
 import { ScanButton } from './Scanner'
 
@@ -56,8 +57,26 @@ export function ItemPicker({ value, onChange, placeholder = 'Search item code or
     }
   }
 
+  // A cell pasted from Excel (lib/excelPaste): the item whose code or name it is, or the only one it finds; else it is left
+  // typed in the search for somebody to pick.
+  const pasteBox = useRef<HTMLDivElement>(null)
+  const latest = useRef({ onChange, storeId })
+  useLayoutEffect(() => { latest.current = { onChange, storeId } })
+  useEffect(() => onExcelPaste(pasteBox.current, async (cell) => {
+    const w = cell.trim()
+    if (!w) return
+    const sid = latest.current.storeId ?? 0
+    const r = await get<{ items: StoreItemOption[] }>(`/api/store/lookup/items?q=${encodeURIComponent(w)}${sid ? `&store_id=${sid}` : ''}`).catch(() => ({ items: [] as StoreItemOption[] }))
+    const lw = w.toLowerCase()
+    const hit = r.items.find((i) => i.code.toLowerCase() === lw) ?? r.items.find((i) => i.name.trim().toLowerCase() === lw)
+      ?? r.items.find((i) => `${i.code} ${i.name}`.toLowerCase() === lw) ?? (r.items.length === 1 ? r.items[0] : undefined)
+    if (hit) latest.current.onChange(hit)
+    else { latest.current.onChange(null); setText(w); setOpen(true) }
+  }), [])
+
   if (value) {
     return (
+      <div ref={pasteBox} data-paste-field="item" className="contents">
       <div className="flex h-10 items-center justify-between gap-2 rounded-md border border-input px-3 text-sm">
         <span className="min-w-0 truncate">
           <span className="font-mono text-xs text-muted-foreground">{value.code}</span> {value.name}
@@ -76,9 +95,11 @@ export function ItemPicker({ value, onChange, placeholder = 'Search item code or
           </button>
         )}
       </div>
+      </div>
     )
   }
   return (
+    <div ref={pasteBox} data-paste-field="item" className="contents">
     <div ref={box} className="relative flex gap-2">
       <div className="min-w-0 flex-1">
       <Input
@@ -142,6 +163,7 @@ export function ItemPicker({ value, onChange, placeholder = 'Search item code or
         </ul>
       )}
       {adding !== null && storeId ? <Suspense fallback={null}><AddFromPicker storeId={storeId} name={adding} onClose={() => setAdding(null)} onAdded={onChange} /></Suspense> : null}
+    </div>
     </div>
   )
 }

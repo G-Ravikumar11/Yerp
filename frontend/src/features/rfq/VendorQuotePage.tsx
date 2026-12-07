@@ -126,7 +126,7 @@ export default function VendorQuotePage() {
         <h2 className="mb-2 text-sm font-semibold">{page.open ? '2. Your rates' : 'The items'}</h2>
         <ul className="grid gap-2">
           {page.lines.map((l, i) => (
-            <li key={l.rfq_line_id} className="rounded-xl border border-border p-3">
+            <li key={l.rfq_line_id} data-paste-row className="rounded-xl border border-border p-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                 <span className="font-medium">{l.description}</span>
                 <span className="text-sm text-muted-foreground">{l.qty} {l.uom}{l.item_code && ` · ${l.item_code}`}</span>

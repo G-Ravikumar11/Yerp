@@ -87,7 +87,7 @@ export function IndentForm({ indent }: { indent?: Indent }) {
         <h3 id="ix-lines" className="mb-2 border-b pb-1 text-sm font-semibold">Material asked for</h3>
         <div className="grid gap-3">
           {rows.map((r) => (
-            <div key={r.key} className="grid gap-3 rounded-lg border border-border p-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_auto]">
+            <div key={r.key} data-paste-row className="grid gap-3 rounded-lg border border-border p-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_auto]">
               <ItemPicker storeId={f.store_id} value={r.item} onChange={(item) => upd(r.key, { item, qty: { qty: '', uom: item?.base_uom ?? '' } })} />
               <UomQtyInput itemId={r.item?.id ?? null} value={r.qty} onChange={(qty) => upd(r.key, { qty })} />
               <Input aria-label="Used for" placeholder="What it is for" value={r.purpose} onChange={(e) => upd(r.key, { purpose: e.target.value })} />
