@@ -380,8 +380,12 @@ def start_approval(db, client_id, doc, entity_type, submitted_by, request, actor
     if not chain:
         # Nobody on the staff above them: the owner signs.
         chain = [chain_rung(None, db, client_id)]
-    if over_budget and not any(step["employee_id"] is None for step in chain):
-        chain.append(chain_rung(None, db, client_id))
+    if over_budget:
+        # Past the project's budget: the MD signs it last (the Master only when there is no MD).
+        if budget_approver(db, client_id, exclude={submitted_by}) is not None:
+            chain = to_budget_approver(chain, db, client_id, exclude={submitted_by})
+        elif not any(step["employee_id"] is None for step in chain):
+            chain.append(chain_rung(None, db, client_id))
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     for i, step in enumerate(chain):
@@ -430,7 +434,8 @@ def pass_over_leavers(db, client_id, only=None):
     for row in rows:
         emp = by_id(db, models.DBEmployee, row.approver_id)
         if emp is not None and (emp.status or "active") not in GONE_STATUSES and (
-                employee_can(emp, APPROVE_RIGHT.get(row.entity_type, "bills.approve")) or employee_can(emp, "bills.pay")):
+                employee_can(emp, APPROVE_RIGHT.get(row.entity_type, "bills.approve")) or employee_can(emp, "bills.pay")
+                or employee_can(emp, BUDGET_RIGHT)):   # the MD, signing where a budget is exceeded
             continue
         doc = approval_doc(db, row.entity_type, row.entity_id, client_id)
         if doc is None or doc.approval_status != "pending":
@@ -638,6 +643,32 @@ def chain_rung(emp, db=None, client_id=None):
             "role": emp.role or "employee", "name": employee_name(emp)}
 
 
+BUDGET_RIGHT = "budgets.approve"
+
+
+def budget_approver(db, client_id, exclude=()):
+    """The MD: whoever on the staff signs budgets in the Master's place. None when nobody holds the right, and then
+    the Master signs, as before. The Master's own staff record (if any) is not counted - that is the Master."""
+    for emp in holders_of(db, client_id, BUDGET_RIGHT, exclude=exclude):
+        if (emp.permission_role or "").lower() != "owner":
+            return emp
+    return None
+
+
+def budget_rung(db, client_id, exclude=()):
+    """The last step for a budget: the MD, or the Master when there is no MD."""
+    return chain_rung(budget_approver(db, client_id, exclude), db, client_id)
+
+
+def to_budget_approver(chain, db, client_id, exclude=()):
+    """A chain whose last word on the budget is the MD's: the Master's step (if any) is taken off and the MD signs
+    last. Unchanged when there is no MD."""
+    md = budget_approver(db, client_id, exclude)
+    if md is None:
+        return chain
+    return [s for s in chain if s["employee_id"] not in (None, md.id)] + [chain_rung(md)]
+
+
 def tell_owner_approval(db, client_id, doc, entity_type):
     kind = {"bill": "Bill", "purchase_order": "Purchase order", "work_order": "Work order",
             "invoice": "Invoice"}.get(entity_type, "A document")
@@ -738,8 +769,8 @@ def approval_inbox(db, client, emp):
                      + (["Billed ahead of the goods received"] if bill_held_for_goods(db, doc, s.entity_type) else [])
                      + (_po_warnings(doc) if s.entity_type == "purchase_order" else [])))
 
-    # 2. Subcontract work orders waiting for approval.
-    if can("subcontracts.approve"):
+    # 2. Subcontract work orders waiting for approval (the MD's too, when one is past its budget).
+    if can("subcontracts.approve") or can(BUDGET_RIGHT):
         waiting = db.query(models.DBSubcontractOrder).filter(
             models.DBSubcontractOrder.client_id == client.id,
             models.DBSubcontractOrder.status == "PROVISIONAL").order_by(models.DBSubcontractOrder.id).all()

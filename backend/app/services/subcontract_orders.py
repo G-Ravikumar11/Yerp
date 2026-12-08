@@ -1915,6 +1915,9 @@ def wo_start_chain(db, client, order, submitter_id):
     # Priced above the budget: the Master signs it too, whatever the setting for orders within it.
     rungs = hierarchy_chain(db, client.id, submitter_id, "subcontracts.approve", order.job_id,
                             owner_signs=wo_owner_signs(db, client.id) or bool((order.over_budget_reason or "").strip()))         or [chain_rung(None, db, client.id)]
+    # Past its project's budget: the MD signs it last, in the Master's place (the Master when there is no MD).
+    if (order.over_budget_reason or "").strip() or wo_budget_breaches(db, client, order):
+        rungs = to_budget_approver(rungs, db, client.id, exclude={submitter_id} if submitter_id else ())
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     for i, rung in enumerate(rungs, 1):
         db.add(models.DBApprovalChain(
@@ -1941,7 +1944,8 @@ def wo_current_step(db, order):
         if row.approver_id is None:
             return row
         emp = db.query(models.DBEmployee).filter(models.DBEmployee.id == row.approver_id).first()
-        if emp and (emp.status or "active") not in GONE_STATUSES and employee_can(emp, "subcontracts.approve"):
+        if emp and (emp.status or "active") not in GONE_STATUSES and (
+                employee_can(emp, "subcontracts.approve") or employee_can(emp, BUDGET_RIGHT)):
             return row
         row.status, row.notes = "skipped", "No longer able to approve work orders"
         row.decided_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -1979,13 +1983,25 @@ def wo_decide_step(db, client, order, actor_id, actor_name, approve, comments=""
     is there - not earlier - that an overrun has to be explained. Sending it
     back at any step returns it to the person who raised it.
     """
+    owner = actor_id is None
+    actor = None if owner else db.query(models.DBEmployee).filter(models.DBEmployee.id == actor_id).first()
+    # The MD signs budgets, not orders in general: only an order waiting on them.
+    budget_only = actor is not None and not employee_can(actor, "subcontracts.approve")
     if (order.status or "") != "PROVISIONAL":
+        if budget_only:
+            raise HTTPException(403, "%s is not waiting for a budget approval." % order.wo_number)
         wo_apply(db, client, order, "APPROVE" if approve else "REJECT", actor_id, actor_name,
                  comments, override=override)
         return None
     ensure_wo_chain(db, client, order)
     step = wo_current_step(db, order)
-    owner = actor_id is None
+    md = budget_approver(db, client.id, exclude={order.submitted_by} if order.submitted_by else ())
+    over = bool(approve and md is not None and wo_budget_breaches(db, client, order))
+    md_signed = md is not None and any(r.approver_id == md.id and r.status == "approved"
+                                       for r in wo_chain_rows(db, order.id))
+    if owner and over and not md_signed:
+        raise HTTPException(403, "%s goes past its project's budget, so the MD (%s) approves it." % (
+            order.wo_number, employee_name(md)))
     if not owner and approve and order.submitted_by == actor_id:
         raise HTTPException(403, "You raised this order, so somebody else has to approve it. "
                                  "It is waiting with " + (wo_step_name(db, step) or "the Master") + ".")
@@ -2015,6 +2031,17 @@ def wo_decide_step(db, client, order, actor_id, actor_name, approve, comments=""
         step.status, step.notes, step.decided_at = "approved", (comments or "").strip(), now
     db.flush()
     nxt = None if owner else wo_current_step(db, order)
+    if nxt is None and over and not md_signed and actor_id != md.id:
+        # It went past the budget after its route was set (the budget was spent by another order meanwhile, or
+        # brought down): it is approved only when the MD has signed too, so the MD is added as the last step.
+        last = max([r.step for r in wo_chain_rows(db, order.id)] or [0])
+        nxt = models.DBApprovalChain(
+            client_id=client.id, entity_type="subcontract_order", entity_id=order.id,
+            employee_id=order.submitted_by, approver_id=md.id, level=md.level or "", step=last + 1,
+            status="pending", notes="Over the project's budget", created_at=now)
+        db.add(nxt)
+        db.flush()
+        forget_chain(db, "subcontract_order", order.id)
     if nxt is None:
         wo_apply(db, client, order, "APPROVE", actor_id, actor_name, comments, override=override)
         return None
@@ -2046,8 +2073,11 @@ from app.core.files import drop_files_of
 from app.core.notifications import notify, notify_employee
 from app.documents.letterhead import company_address, letterhead
 from app.services.approvals import (
+    BUDGET_RIGHT,
     _person,
+    budget_approver,
     chain_rung,
+    to_budget_approver,
     get_approval_chain_history,
     hierarchy_chain,
     holders_of,
@@ -2055,6 +2085,7 @@ from app.services.approvals import (
     wo_owner_signs,
 )
 from app.services.client_billing import billed_qty_to_date, measured_to_date
+from app.services.hr import employee_name
 from app.services.crm import advance_paid, next_item_code, norm_name, settled_on, standard_unit
 from app.services.invoicing import active_irn
 from app.services.subcontract_billing import released_retention, sub_gross_measured

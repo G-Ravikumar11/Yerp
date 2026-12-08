@@ -27,7 +27,8 @@ from app.core.sheets import (
 )
 from app.core.units import BOQ_ITEM_TYPES, CATEGORY_BY_KIND, ITEM_KINDS, ITEM_TYPES, UNITS_OF_MEASURE, canonical_unit
 from app.schemas.items import BomIn, ItemBulkIn, ItemCommitIn, ItemIn, MDDecision
-from app.services.approvals import set_approval_display_status
+from app.core.notifications import notify_employee
+from app.services.approvals import budget_rung, set_approval_display_status, tell_owner_approval
 from app.services.items import (
     build_item,
     codes_in_use,
@@ -385,6 +386,34 @@ def erp_delete_item(item_id: int, request: Request, db: Session = Depends(get_db
     return {"ok": True}
 
 
+def bom_total(db, wo_id):
+    return money(db.query(func.coalesce(func.sum(models.DBBomLine.amount), 0)).filter(
+        models.DBBomLine.work_order_id == wo_id).scalar() or 0)
+
+
+def budget_again(db, client_id, wo, was, now_total):
+    """A budget already approved and allocated again for MORE than was approved goes past what was signed: its
+    approval is set aside and it goes to the MD (the Master when there is no MD). The same or less needs nobody.
+    Returns the step it went to, or None."""
+    if (wo.approval_status or "none") != "approved" or money(now_total) <= money(was):
+        return None
+    last = db.query(func.max(models.DBApprovalChain.step)).filter(
+        models.DBApprovalChain.entity_type == "work_order",
+        models.DBApprovalChain.entity_id == wo.id).scalar() or 0
+    rung = budget_rung(db, client_id, exclude={wo.submitted_by} if wo.submitted_by else ())
+    db.add(models.DBApprovalChain(
+        client_id=client_id, entity_type="work_order", entity_id=wo.id, employee_id=wo.submitted_by,
+        approver_id=rung["employee_id"], level=rung["level"], step=last + 1, status="pending",
+        notes="Budget raised from %s to %s after approval" % (money(was), money(now_total)), created_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+    wo.approval_status = "pending"
+    wo.current_approval_step = last + 1
+    set_approval_display_status(wo, "work_order", "pending")
+    notify_employee(db, client_id, rung["employee_id"], "Budget to approve again",
+                    "The budget of %s was raised after it was approved." % wo.number,
+                    link="/next/approvals")
+    return rung
+
+
 @router.post("/api/erp/bom/build")
 def erp_build_bom(body: BomIn, request: Request, db: Session = Depends(get_db)):
     """The budget, allocated on screen against the lines actually sold."""
@@ -415,17 +444,23 @@ def erp_build_bom(body: BomIn, request: Request, db: Session = Depends(get_db)):
                             "rate": rate, "amount": money(qty * rate)})
 
     # Replaces rather than adds, so budgeting twice cannot double the cost.
+    was = bom_total(db, wo.id)
     db.query(models.DBBomLine).filter(models.DBBomLine.work_order_id == wo.id).delete()
     for a in allocations:
         db.add(models.DBBomLine(client_id=client.id, work_order_id=wo.id, **a))
     total = money(sum(a["amount"] for a in allocations))
+    rung = budget_again(db, client.id, wo, was, total)
     log_audit(db, client.id, "work_order_budgeted", "work_order", wo.id, wo.number,
-              "%d material line(s), cost %s" % (len(allocations), total), request)
+              "%d material line(s), cost %s" % (len(allocations), total)
+              + (" - approval set aside, sent to %s" % rung["name"] if rung else ""), request)
     db.commit()
+    if rung and rung["employee_id"] is None:
+        tell_owner_approval(db, client.id, wo, "work_order")
     db.refresh(wo)
     return {"ok": True, "total_cost": total,
             "work_order": work_order_to_dict(db, wo, detail=True),
-            "message": "Budget saved for %s: %d line(s)." % (wo.number, len(allocations))}
+            "message": "Budget saved for %s: %d line(s)." % (wo.number, len(allocations))
+                       + (" It is more than was approved, so it has gone to %s to approve." % rung["name"] if rung else "")}
 
 
 def _kind_counts(db, client_id):
@@ -565,16 +600,25 @@ async def erp_bom_upload(request: Request, file: UploadFile = File(...),
 
     # A re-upload replaces the allocation rather than adding to it, so
     # budgeting twice does not silently double the cost of the job.
+    was = bom_total(db, wo.id)
     db.query(models.DBBomLine).filter(models.DBBomLine.work_order_id == wo.id).delete()
     for a in result["lines"]:
         db.add(models.DBBomLine(client_id=client.id, work_order_id=wo.id, **a))
 
+    rung = budget_again(db, client.id, wo, was, money(result["total_cost"]))
+    again = rung is not None
+
     log_audit(db, client.id, "work_order_budgeted", "work_order", wo.id, wo.number,
-              f"{len(result['lines'])} material line(s), cost {result['total_cost']}", request)
+              f"{len(result['lines'])} material line(s), cost {result['total_cost']}"
+              + (" - approval set aside, sent to %s" % rung["name"] if again else ""), request)
     db.commit()
+    if again and rung["employee_id"] is None:
+        tell_owner_approval(db, client.id, wo, "work_order")
     return {**result, "created": len(result["lines"]),
             "message": f"Budget allocated for {wo.number}: "
-                       f"{len(result['lines'])} material line(s)."}
+                       f"{len(result['lines'])} material line(s)."
+                       + (f" It is more than was approved, so it has gone to {rung['name']} to approve."
+                          if again else "")}
 
 
 @router.get("/api/erp/inquiry")
