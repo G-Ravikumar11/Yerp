@@ -1263,6 +1263,25 @@ namespace YerpBiometric
             return found;
         }
 
+        /// <summary>Databases on this server named like eTimeTrackLite's (etime..., essl...) that are not among `readable`:
+        /// there, but this sign-in may not open them.</summary>
+        public static List<string> LockedOut(SqlDb db, List<string> readable)
+        {
+            var output = new List<string>();
+            try
+            {
+                foreach (var r in db.Query("SELECT name FROM sys.databases WHERE database_id > 4 AND state = 0 ORDER BY name"))
+                {
+                    var name = Attendance.Str(r[0]);
+                    var low = name.ToLowerInvariant();
+                    if ((low.Contains("etime") || low.Contains("essl")) && !readable.Any(n => n.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                        output.Add(name);
+                }
+            }
+            catch (SqlException) { }
+            return output;
+        }
+
         /// <summary>The newest punch in each of `databases` ("" when none can be read), the connection left on master.</summary>
         public static Dictionary<string, string> NewestIn(SqlDb db, IEnumerable<string> databases)
         {
@@ -1545,6 +1564,7 @@ namespace YerpBiometric
                 SqlDb first = null;
                 string firstServer = "", bestNewest = null;
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var locked = new List<KeyValuePair<string, string>>();     // (server, database) eTimeTrackLite's, this account may not open
                 foreach (var s in ServerCandidates(cfg.Get("database", "server")))
                 {
                     SqlDb candidate;
@@ -1554,6 +1574,7 @@ namespace YerpBiometric
                     try { instance = Attendance.Str(candidate.Query("SELECT @@SERVERNAME")[0][0]); } catch (SqlException) { }
                     if (instance.Length > 0 && !seen.Add(instance)) { candidate.Dispose(); continue; }   // the same server by another name
                     var dbs = AttendanceDatabases(candidate);
+                    foreach (var n in LockedOut(candidate, dbs)) locked.Add(new KeyValuePair<string, string>(s, n));
                     if (dbs.Count == 0)
                     {
                         Console.WriteLine(string.Format("   SQL Server at {0}: no attendance tables", s));
@@ -1577,6 +1598,39 @@ namespace YerpBiometric
                     if (first != null) first.Dispose();
                     first = null;
                     Console.WriteLine("   using " + server + " (signed in with this Windows account)");
+                }
+                // An eTimeTrackLite database this Windows account may not open, while what it can open is old (or nothing): that
+                // one is most likely the live one - ask for the SQL login eTimeTrackLite itself uses there (8 Dec 2026: the
+                // live etimetracklite on the main server took only its own login, and the set-up took the 2020 copy).
+                if (locked.Count > 0 && (db == null || Stale(bestNewest)))
+                {
+                    var target = locked[0];
+                    Console.WriteLine();
+                    Console.WriteLine("   !! " + target.Value + " on " + target.Key + " looks like eTimeTrackLite's database, but this Windows account");
+                    Console.WriteLine("   !! may not open it" + (db != null ? " - and what it can open is old (newest punch " + Age(bestNewest) + ")." : "."));
+                    Console.WriteLine("   Type the SQL Server login eTimeTrackLite uses (its Database Settings, on its sign-in screen; often sa).");
+                    Console.WriteLine("   It is used once, to make a read-only login for the sync; it is not kept.");
+                    for (int tries = 1; tries <= 3; tries++)
+                    {
+                        var login = Ask("   Login name for " + target.Key, "sa");
+                        if (login.Length == 0) break;
+                        var secret = AskSecret("   Password (not shown)");
+                        SqlDb withLogin;
+                        try { withLogin = new SqlDb(target.Key, "master", login, secret); }
+                        catch (SqlException exc) { Console.WriteLine("   Could not sign in: " + Program.Short(exc)); continue; }
+                        var open = AttendanceDatabases(withLogin);
+                        if (!open.Any(n => n.Equals(target.Value, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            Console.WriteLine("   Signed in, but " + target.Value + " still cannot be opened with that login.");
+                            withLogin.Dispose();
+                            continue;
+                        }
+                        if (db != null) db.Dispose();
+                        if (first != null) { first.Dispose(); first = null; }
+                        db = withLogin; server = target.Key; user = login; password = secret;
+                        Console.WriteLine("   signed in to " + server + " as " + login);
+                        break;
+                    }
                 }
                 // Nothing this Windows account can read: the SQL login an earlier set-up made, if it still signs in.
                 if (db == null && cfg.Get("database", "server").Length > 0 && cfg.Get("database", "user").Length > 0)
