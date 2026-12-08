@@ -151,6 +151,10 @@ PORTAL_PERMISSIONS = [
      "label": "Payroll & payslips"},
     {"key": "recruitment.manage", "group": "People",
      "label": "Recruitment"},
+    # Every People screen to look at - employees, departments, attendance, leave, payroll, recruitment - and nothing
+    # in it to change: the MD's. Seeing a record is not keeping it, so this one is not HR's alone.
+    {"key": "people.view", "group": "People",
+     "label": "See the People portal (read only)"},
     {"key": "items.manage", "group": "Contracts",
      "label": "Item master"},
     {"key": "siteprices.view", "group": "Contracts",
@@ -288,6 +292,10 @@ HO_QS_ONLY_ROLES = frozenset({"ho_qs", "owner"})
 # The rights only HR (and the Master) can hold: the people records and the payroll.
 HR_ONLY = frozenset(p["key"] for p in PORTAL_PERMISSIONS if p.get("only_role") == "hr")
 HR_ONLY_ROLES = frozenset({"hr", "owner"})
+# The rights a People screen asks for. "people.view" answers for any of them when the request only reads.
+PEOPLE_VIEW = "people.view"
+PEOPLE_RIGHTS = frozenset({"people.manage", "payroll.manage", "recruitment.manage", "attendance.view_team", "leave.approve"})
+READ_METHODS = frozenset({"GET", "HEAD"})
 # The HO Coordinator follows up and keeps drafts current; it starts nothing new: no project, tender, bill
 # or variation. (It still edits what is already open.)
 HO_FOLLOW_UP_ONLY_ROLES = frozenset({"ho_coordinator"})
@@ -415,7 +423,7 @@ PERMISSION_ROLES = [
         "code": "hr", "label": "HR", "rank": 2,
         "description": "Looks after people: employees, payroll, hiring, attendance and leave. "
                        "Can see every other portal but change nothing in them.",
-        "permissions": ["self.service", "people.manage", "payroll.manage", "recruitment.manage",
+        "permissions": ["self.service", "people.view", "people.manage", "payroll.manage", "recruitment.manage",
                         "attendance.view_team", "leave.approve",
                         "projects.view", "clients.view", "subcontractors.view", "store.view",
                         "money.view", "bills.view_all"] + _STORE_VIEW,
@@ -578,12 +586,12 @@ PERMISSION_ROLES = [
     # a project's budget is exceeded (budgets.approve).
     {
         "code": "md", "label": "MD", "rank": 5,
-        "description": "Managing Director. Everything else in the application read only. Owns the project budget: "
+        "description": "Managing Director. Everything else in the application read only, the People portal too. Owns the project budget: "
                        "sets and edits it (the Budgeting tab and cost centres), and is the one asked where it is "
                        "exceeded - a purchase or subcontract order past it, a budget raised after approval, a budget "
                        "raised by staff. Bills (supplier, subcontractor, RA) stay on their usual route.",
         "permissions": ["self.service", "reports.view", "bills.view_all", "ho.view_all", "siteprices.view",
-                        "budget.view", "budget.edit", "budgets.approve", "app.approve", "app.download_pdf",
+                        "budget.view", "budget.edit", "budgets.approve", PEOPLE_VIEW, "app.approve", "app.download_pdf",
                         "app.download_excel"] + _ALL_PORTALS + _STORE_VIEW,
     },
     # The first presets, before the list followed the departments. Still
@@ -722,8 +730,8 @@ PORTALS = [
      "read": ["money.view", "bills.view_all"], "write": ["bills.pay", "invoices.manage", "accounts.manage"]},
     {"code": "people", "label": "People Portal",
      "blurb": "Employees, departments, attendance, leave and payroll.",
-     "read": ["people.manage"],
-     "write": ["payroll.manage", "recruitment.manage", "attendance.view_team", "leave.approve"]},
+     "read": ["people.view"],
+     "write": ["people.manage", "payroll.manage", "recruitment.manage", "attendance.view_team", "leave.approve"]},
 ]
 PORTAL_KEYS = {k for pt in PORTALS for k in pt["read"] + pt["write"]}
 
@@ -779,6 +787,11 @@ def permissions_for(emp) -> set:
 
 def employee_can(emp, permission: str) -> bool:
     return permission in permissions_for(emp)
+
+
+def reads_people(emp, wanted, method) -> bool:
+    """Whether somebody holding "people.view" may have this: a People screen, read and not changed."""
+    return (method or "").upper() in READ_METHODS and bool(set(wanted) & PEOPLE_RIGHTS) and employee_can(emp, PEOPLE_VIEW)
 
 
 def is_head_office(emp) -> bool:

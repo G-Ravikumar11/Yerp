@@ -267,7 +267,7 @@ from app.models.subcontracts import (
     DBSubBillLine,
     DBMaterialRecovery,
 )
-from app.models.biometric import DBBiometricDevice, DBBiometricPunch  # noqa: F401
+from app.models.biometric import DBBiometricDevice, DBBiometricMessage, DBBiometricPunch  # noqa: F401
 from app.models.journals import DBJournal, DBJournalLine, DBSupplierDebitNote  # noqa: F401
 from app.models.party_openings import DBPartyOpening  # noqa: F401
 from app.models.recurring_payments import DBRecurringPayment, DBRecurringPaymentRun  # noqa: F401

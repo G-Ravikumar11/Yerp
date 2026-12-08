@@ -49,6 +49,19 @@ describe("What the office biometric program reports, in words", () => {
     expect(locked.map((p) => p.text).join(' ')).toMatch(/not allowed to read.*Run as administrator/)
     const moved = officeProblems({ ...office, found: 'SWITCHED to etimetracklite on . (newest punch 2026-12-08 09:12:00, was etimetracklite1) - ...' }, tuesday('10:00'), '2026-12-08 09:12:00')
     expect(moved[0].text).toMatch(/moved to it by itself: etimetracklite on \./)
+    // Punches today, then an hour of the working day with none while eTimeTrackLite is closed: said, with what to do.
+    const closed = report({ source: 'DeviceLogs', newest_in_db: '2026-12-08 19:16:26', software: 'none running' })
+    expect(officeProblems(closed, tuesday('17:02'), '2026-12-08 15:45:26').map((p) => p.text).join(' ')).toMatch(/No punch has come in since 15:45 \(76 minutes\), and eTimeTrackLite is closed/)
+    expect(officeProblems(closed, tuesday('16:30'), '2026-12-08 15:45:26').filter((p) => p.stalled)).toEqual([])       // 45 minutes: not yet
+    expect(officeProblems({ ...closed, software: 'open: eTimeTrackLite' }, tuesday('17:02'), '2026-12-08 15:45:26').filter((p) => p.stalled)).toEqual([])
+    expect(officeProblems(closed, tuesday('21:00'), '2026-12-08 15:45:26').filter((p) => p.stalled)).toEqual([])       // after hours
+    // Version 10 reads the machines itself: with all of them answering, a closed eTimeTrackLite is not raised; one that
+    // does not answer is named.
+    const selfRead = { ...closed, machines: 'Office (82) 192.168.0.201: read 1520, newest 08 Dec 15:45', machines_reached: 1 }
+    expect(officeProblems(selfRead, tuesday('17:02'), '2026-12-08 15:45:26').filter((p) => p.stalled)).toEqual([])
+    const oneDown = officeProblems({ ...selfRead, machines: selfRead.machines + ' | Site gate (91) 10.0.0.9: could not read - no answer on port 4370' }, tuesday('17:02'), '2026-12-08 15:45:26')
+    expect(oneDown.some((p) => p.stalled)).toBe(true)
+    expect(oneDown.map((p) => p.text).join(' ')).toMatch(/could not read this machine directly: Site gate \(91\) 10\.0\.0\.9: could not read - no answer/)
     // Version 8 says when a password like sa's is still kept on the server, and nothing when the sync has its own access.
     expect(officeProblems({ ...report(), login: 'sa - its password is still kept in config.ini (could not give the sync its own access)' }, NOW)[0].text).toMatch(/signs in with sa, and that password is kept/)
     expect(officeProblems({ ...report(), login: 'yerp_reader (read-only) - the sa password was taken out of config.ini' }, NOW)).toEqual([])

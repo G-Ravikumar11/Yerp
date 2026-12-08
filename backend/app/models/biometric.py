@@ -1,7 +1,7 @@
 """Punches read from the office's biometric attendance system (eSSL eTimeTrackLite), and the machines they came from."""
 from datetime import datetime
 
-from sqlalchemy import Column, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Column, ForeignKey, Integer, LargeBinary, String, UniqueConstraint
 
 from app.db.session import Base
 
@@ -22,6 +22,33 @@ class DBBiometricDevice(Base):
     job_id = Column(Integer, ForeignKey("jobs.id"), nullable=True)   # the site it stands at; none for the office
     last_punch_at = Column(String, default="")
     created_at = Column(String, default=_now)
+    # A machine that sends its punches over the internet (ADMS / iClock) says who it is by its serial number only. The
+    # office program reports each machine's from eTimeTrackLite; the Master can also type it in.
+    serial = Column(String, default="")
+    direction = Column(String, default="")                       # in | out when the machine stands at an entry or exit only
+    last_push_at = Column(String, default="")                    # when it last called Y ERP itself
+    office_ping = Column(String, default="")                     # when it last called the office's eTimeTrackLite, as that says
+
+
+class DBBiometricMessage(Base):
+    """What a machine sent Y ERP that still has to go somewhere: passed on to the server the machines sent to before
+    (when that server did not answer at the time), or held because no company has a machine with that serial number yet -
+    taken in the day one does."""
+    __tablename__ = "biometric_messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    client_id = Column(Integer, ForeignKey("clients.id"), nullable=True, index=True)   # none while the serial is unknown
+    serial = Column(String, default="")
+    state = Column(String, default="forward", index=True)       # forward | held
+    method = Column(String, default="POST")
+    target = Column(String, default="")                         # path and query, as the machine asked: /iclock/cdata?SN=..&table=ATTLOG
+    content_type = Column(String, default="")
+    user_agent = Column(String, default="")
+    body = Column(LargeBinary, nullable=True)
+    received_at = Column(String, default=_now, index=True)
+    tries = Column(Integer, default=0)
+    tried_at = Column(String, default="")
+    error = Column(String, default="")
 
 
 class DBBiometricPunch(Base):

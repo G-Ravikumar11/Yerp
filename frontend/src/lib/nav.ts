@@ -216,15 +216,15 @@ const NAV: NavEntry[] = [
   {
     kind: 'group',
     id: 'people',
-    perm: 'people.manage',
+    perm: 'people.manage|people.view',
     label: 'People',
     icon: Users,
     items: [
-      { label: 'Employees', path: '/people/employees', perm: 'people.manage' },
-      { label: 'Departments', path: '/people/departments', perm: 'people.manage' },
-      { label: 'Attendance', path: '/people/attendance', perm: 'attendance.view_team|people.manage' },
-      { label: 'Leave', path: '/people/leave', perm: 'leave.approve' },
-      { label: 'Payroll', path: '/people/payroll', perm: 'payroll.manage' },
+      { label: 'Employees', path: '/people/employees', perm: 'people.manage|people.view' },
+      { label: 'Departments', path: '/people/departments', perm: 'people.manage|people.view' },
+      { label: 'Attendance', path: '/people/attendance', perm: 'attendance.view_team|people.manage|people.view' },
+      { label: 'Leave', path: '/people/leave', perm: 'leave.approve|people.view' },
+      { label: 'Payroll', path: '/people/payroll', perm: 'payroll.manage|people.view' },
     ],
   },
   // The company website: the Master (who holds every right), and staff given "Manage website".

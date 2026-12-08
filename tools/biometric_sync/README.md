@@ -12,10 +12,14 @@ minute or two. It runs on the office computer that holds the attendance database
 That is all. `SETUP.bat`:
 - makes the program (`YerpBiometric.exe`) on the spot with the C# compiler that comes with Windows' .NET Framework -
   **nothing is downloaded and nothing is installed**;
-- finds the SQL Server and the attendance database by itself, signing in with this Windows account, or asking for
-  the SQL login you use in Management Studio if that does not work;
-- gives the sync **read-only** access: a read-only SQL login, or - when SQL Server allows Windows sign-in only, as SQL
-  Express does out of the box - read access for the computer's own SYSTEM account, so no password is kept at all;
+- looks at **every** SQL Server on the computer and takes the attendance database with the newest punch (an old copy,
+  such as `etimetracklite1` with punches up to 2020, often sits beside the live `etimetracklite`);
+- when eTimeTrackLite's live database will not open for this Windows account, asks for the SQL login eTimeTrackLite
+  itself uses there (its Database Settings, often `sa`). That login is used **once**, in the set-up window, and never saved;
+- gives the sync **read-only** access for the computer's own SYSTEM account, which the every-minute task runs as, so
+  **no password is kept at all**. Only if that cannot be given does it make a read-only SQL login (`yerp_reader`).
+  If `config.ini` ever holds another login's password, the program swaps it for its own access on its next run and
+  takes the password out;
 - sends the last 7 days' punches, starts an every-minute Windows task that keeps going with nobody signed in, and runs
   it once to prove it works.
 
@@ -29,6 +33,28 @@ Server 2005 or newer through .NET's own client, so no ODBC driver is needed, and
 Internet is needed only for reaching Y ERP itself.
 
 To bring in more history later: `YerpBiometric.exe --backfill 30` (in this folder).
+
+## eTimeTrackLite closed? The machines are read directly
+
+eTimeTrackLite saves punches only while it is open and downloading. When it is closed on the computer the sync runs on,
+or has saved nothing for 20 minutes, the sync reads the machines **itself**, every 5 minutes, the way eTimeTrackLite does
+(ZKTeco's protocol, network port 4370, with the address and comm key eTimeTrackLite has for each machine). It only
+**reads**: it never clears a machine's log, sets its clock or switches it off, so eTimeTrackLite still finds every punch
+when it is opened. A punch sent this way is the same punch eTimeTrackLite later saves (person, time, machine number), so
+nothing arrives twice. A machine that does not answer is tried again after 30 minutes; Y ERP's Biometric tab names it.
+Machines on a USB lead, or that send over the internet themselves, cannot be read this way. In `config.ini`, `[machines]`
+`read = off` turns it off, `always` reads them every few minutes whatever eTimeTrackLite does.
+The list of machines and everybody's number on them is kept in `machines.json` beside the program, so the machines are
+still read when the attendance database itself cannot be opened.
+
+## Machines that send to Y ERP themselves
+
+A machine can also be given Y ERP as its cloud server (Menu > Comm. > Cloud Server Setting: yalavartiinfra.com, port 443,
+HTTPS on). It then sends each punch to Y ERP the moment it is made, with no office computer in between. Y ERP knows a
+machine by its serial number: from version 11 this program reports each machine's serial number from eTimeTrackLite's
+Devices table, so nobody types them. On the Biometric tab the Master gives the address the machines sent to before
+(the office's eTimeTrackLite); Y ERP passes every message on to it unchanged, so eTimeTrackLite keeps getting every punch,
+and keeps what it missed while that server was off until it is back. A punch that arrives both ways is kept once.
 
 ## It updates itself
 
@@ -74,17 +100,18 @@ The Biometric tab says **Working** when punches are arriving.
   Database Settings, on its sign-in screen, say which it uses.
 - **Cannot open database**: leave `name =` empty in `config.ini` and the program finds the database by itself, or run
   `SETUP.bat` as administrator.
-- **Nothing new although people punched:** eTimeTrackLite has not downloaded from the machines yet; its own download
-  interval decides how "live" attendance can be.
+- **Nothing new although people punched:** with eTimeTrackLite closed the sync reads the machines within 5 minutes (see
+  above); `run_check.bat` shows each machine and what it holds. A machine it cannot reach is named on the Biometric tab.
 
 ## Other files
 
 | File | What it does |
 |---|---|
 | `YerpBiometric.cs` | The program, as readable source. `build.bat` turns it into `YerpBiometric.exe`. |
-| `run_check.bat` | Looks at the database and the key, shows what it found, sends nothing. |
+| `run_check.bat` | Looks at the database, the key and each machine, shows what it found, sends nothing. |
 | `run_now.bat` | Sends once. |
 | `install_task.bat` / `remove_task.bat` | Starts / stops the every-minute task (as administrator). |
 | `make_reader_login.sql` | The read-only access, to give by hand in Management Studio if the set-up could not. |
+| `machines.json` | The machines and people's numbers, kept by the program for reading the machines when the database is shut. |
 | `config.ini` | The settings. Holds a key (and a password if a SQL login is used): keep the folder where only administrators can open it. |
 | `test\SelfTest.cs` | Tests, run by the Y ERP test suite on Windows; not part of the package. |

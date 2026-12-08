@@ -28,6 +28,17 @@ export interface OfficeReport {
   found?: string
   /** From version 8: what the sync signs in to the attendance database as, and whether a password like sa's is still kept. */
   login?: string
+  /** From version 10: the machines read directly (when eTimeTrackLite is closed or behind), " | " between machines -
+   *  "Office (82) 192.168.0.201: read 1520, newest 08 Dec 17:01, 3 not yet in eTimeTrackLite", or "...: could not read - why". */
+  machines?: string
+  /** How many machines answered when last read directly, and how many punches this run took from them that the database lacked. */
+  machines_reached?: number
+  direct?: number
+}
+
+/** The machines the sync could not read directly, from its report. */
+export function unreadMachines(r: OfficeReport | null | undefined): string[] {
+  return (r?.machines ?? '').split(' | ').filter((m) => /: (could not read|did not answer)/.test(m))
 }
 
 /** One thing wrong at the office; `stalled` when it means punches are not reaching Y ERP. */
@@ -35,6 +46,8 @@ export interface OfficeProblem { tone: 'danger' | 'warning'; text: string; stall
 
 /** From this hour on a working day, no punch yet today is something wrong, not people still on their way. */
 export const WORKDAY_CHECK_HOUR = 11
+/** In working hours, this long with no punch from any machine while eTimeTrackLite is closed is something wrong. */
+export const QUIET_MINUTES = 60
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 /** What is wrong at the office, from the program's own report, in words for whoever looks after it.
@@ -43,6 +56,10 @@ const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSt
 export function officeProblems(r: OfficeReport | null | undefined, today = new Date(), lastArrived = ''): OfficeProblem[] {
   if (!r) return []
   const out: OfficeProblem[] = []
+  // Version 10 reads the machines itself when eTimeTrackLite is closed: with every networked machine answering, a closed
+  // eTimeTrackLite no longer stops punches, so it is not raised.
+  const unread = unreadMachines(r)
+  const selfRead = (r.machines_reached ?? 0) > 0 && unread.length === 0
   if (r.error) out.push({ tone: 'danger', text: `It could not read the attendance database: ${r.error}` })
   const newest = [r.newest_in_db ?? '', lastArrived].sort().pop() ?? ''
   if (newest) {
@@ -57,7 +74,16 @@ export function officeProblems(r: OfficeReport | null | undefined, today = new D
         r.software === 'none running'
           ? 'Nothing of the attendance software (eTimeTrackLite) is open on the computer the sync runs on, and none of its services runs there. Open eTimeTrackLite where the office uses it, check the machines show as connected and download the logs; punches arrive here within a minute.'
           : `Unless the office is closed today, the attendance software (eTimeTrackLite) on the office server has stopped collecting from the machines. Open it there, check the machines show as connected and download the logs; punches then arrive here within a minute.${r.software ? ` On the server now: ${r.software}.` : ''}`}` })
+    // Punches came today, then stopped for an hour of the working day while eTimeTrackLite is closed on the server: the
+    // machines keep the punches and nothing collects them (8 Dec 2026: none after 15:45, the office still punching at 17:00).
+    else if (r.software === 'none running' && !selfRead && lastArrived && today.getDay() !== 0 && today.getHours() >= 9 && today.getHours() < 20) {
+      const quiet = Math.floor((today.getTime() - new Date(lastArrived.replace(' ', 'T')).getTime()) / 60_000)
+      if (quiet >= QUIET_MINUTES)
+        out.push({ tone: 'warning', stalled: true, text: `No punch has come in since ${lastArrived.slice(11, 16)} (${quiet >= 120 ? `${Math.floor(quiet / 60)} hours` : `${quiet} minutes`}), and eTimeTrackLite is closed on the office server - the machines keep their punches until it collects them. On the server, open eTimeTrackLite, download the logs, and leave it running with its automatic download on. When leaving Remote Desktop, close its window (disconnect) instead of signing out: signing out closes eTimeTrackLite too.` })
+    }
   }
+  if (unread.length > 0)
+    out.push({ tone: 'warning', text: `The sync could not read ${unread.length === 1 ? 'this machine' : 'these machines'} directly: ${unread.join('; ')}. Check ${unread.length === 1 ? 'it is' : 'they are'} switched on and reachable from the office server, and that the address and comm key eTimeTrackLite has for ${unread.length === 1 ? 'it' : 'them'} are right. Until then ${unread.length === 1 ? 'its' : 'their'} punches arrive only when eTimeTrackLite downloads them.` })
   const off = r.clock_off_minutes
   if (off !== null && off !== undefined && Math.abs(off) > 10)
     out.push({ tone: 'warning', text: `The office computer's clock is ${Math.abs(off) >= 120 ? `${Math.round(Math.abs(off) / 60)} hours` : `${Math.abs(off)} minutes`} ${off > 0 ? 'ahead' : 'behind'}. Set its date and time right (and the machines' clocks with it).` })

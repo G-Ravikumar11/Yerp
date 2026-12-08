@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Check, Cpu, Download, Fingerprint, KeyRound, MapPin, RefreshCw, Search, Users, X } from 'lucide-react'
+import { Check, Cpu, Download, Fingerprint, History, KeyRound, MapPin, RadioTower, RefreshCw, Search, Users, X } from 'lucide-react'
 import { Badge, Button, Card, ConfirmDialog, Input, Modal, Select, Stat, StatGrid, Tabs } from '@/components/ui'
 import { apiUrl, get, post, put } from '@/lib/api'
 import { toast } from '@/stores/toast'
@@ -10,7 +10,25 @@ import { useSession } from '@/lib/session'
 import { PunchHistory } from './PunchHistory'
 import { filtering, machineShown, namesDiffer, NO_FILTERS, numberShown, officeProblems, personShown, spoken, type BioFilters, type OfficeReport } from './biometricReport'
 
-interface Device { id: number; device_code: string; name: string; job_id: number | null; site: string; last_punch_at: string }
+interface Device {
+  id: number; device_code: string; name: string; job_id: number | null; site: string; last_punch_at: string
+  /** The machine's serial number: how it is known when it sends to Y ERP itself. */
+  serial?: string
+  direction?: string
+  /** When it last called Y ERP itself, and when it last called the office's eTimeTrackLite (as that says). */
+  last_push_at?: string
+  office_ping?: string
+}
+/** Machines sending to Y ERP themselves (ADMS / cloud server), and where Y ERP passes their messages on. */
+interface Push {
+  forward: string
+  last_push: string
+  waiting: number
+  oldest_waiting: string
+  forward_answering: boolean | null
+  forward_error: string
+  server: string
+}
 interface Person {
   id: number; name: string; employee_code: string; biometric_id: string
   /** Their newest punch this week, with the name the attendance system gave it. */
@@ -30,6 +48,9 @@ interface Status {
   unmatched: { biometric_id: string; punches: number; last: string; name: string; suggestion: { id: number; name: string } | null; devices?: string[]; last_device?: string }[]
   unmatched_total?: number
   employees: Person[]
+  /** A "send again from" day the Master asked for, until the office program picks it up on its next call. */
+  resend_from?: string
+  push?: Push
 }
 
 const KEY = ['attendance', 'biometric']
@@ -82,6 +103,11 @@ export function BiometricTab() {
       setConfirmPackage(false)
     }
   }
+  // Send again from a day (greytHR calls it a back sweep): the office program reads from that day and sends every punch,
+  // so punches a machine gave eTimeTrackLite late, or that went missing, arrive. Y ERP keeps none twice.
+  const [resendDay, setResendDay] = useState<string | null>(null)
+  const resend = useAction((day: string) => post<{ message: string }>('/api/biometric/resend', { from: day }), { invalidate: [KEY], onSuccess: () => setResendDay(null) })
+  const [earliest] = useState(() => { const d = new Date(); d.setDate(d.getDate() - 62); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
   const match = useAction((v: { id: number; number: string }) => put<{ message: string }>(`/api/biometric/employees/${v.id}`, { biometric_id: v.number }), { invalidate: INVALIDATE })
   const rematch = useAction(() => post<{ message: string }>('/api/biometric/rematch'), { invalidate: INVALIDATE })
   const s = q.data
@@ -129,11 +155,15 @@ export function BiometricTab() {
               </p>
               {/* "Working" only says the program checks in; this says when a punch last actually came. */}
               {newestPunch && <p className="truncate text-xs text-muted-foreground">Newest punch received {spoken(newestPunch, today)}</p>}
+              {/* Version 10 reads the machines itself while eTimeTrackLite is closed or behind. */}
+              {!!s?.report?.machines_reached && <p className="truncate text-xs text-muted-foreground" title={s.report.machines}>Reads the machines itself when eTimeTrackLite is closed - {s.report.machines_reached} answered last time</p>}
+              {s?.resend_from && <p className="text-xs text-info">Asked the office computer to send every punch again from {spoken(`${s.resend_from} 00:00:00`, today).replace(/ 00:00$/, '').replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase())} - it does on its next call, within a minute or two.</p>}
             </div>
           </div>
           {master && (
             <div className="flex flex-wrap gap-2">
               <Button size="sm" loading={downloading} onClick={() => (s?.connected ? setConfirmPackage(true) : void downloadPackage())}><Download /> Set-up package</Button>
+              {s?.connected && <Button size="sm" variant="outline" onClick={() => setResendDay(today)}><History /> Send again</Button>}
               <Button size="sm" variant="ghost" onClick={() => setAsking(true)}><KeyRound /> Key only</Button>
             </div>
           )}
@@ -225,7 +255,10 @@ export function BiometricTab() {
 
         {part === 'machines' && (
           shownMachines.length === 0 ? <Empty icon={<Cpu />} text={machines.length ? 'No machine matches the filters.' : 'No machine has sent a punch yet. Each appears here the first time it does.'} /> : (
-            <div className="grid gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3">{shownMachines.map((d) => <MachineCard key={d.id} d={d} sites={sites} manage={manage} today={today} />)}</div>
+            <>
+              {s?.push && <PushPanel push={s.push} master={master} today={today} />}
+              <div className="grid gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3">{shownMachines.map((d) => <MachineCard key={d.id} d={d} sites={sites} manage={manage} today={today} />)}</div>
+            </>
           )
         )}
       </Card>
@@ -236,6 +269,16 @@ export function BiometricTab() {
       <ConfirmDialog open={asking} onOpenChange={setAsking} title={s?.connected ? 'Make a new key?' : 'Make the key'} confirmLabel="Make the key"
         description={s?.connected ? 'The key in use stops working at once: the office program sends nothing until the new key is put in its settings.' : 'It is shown once. Put it in the sync program\'s settings file on the office computer.'}
         loading={make.isPending} onConfirm={() => make.mutate()} />
+      <Modal open={resendDay !== null} onOpenChange={(o) => !o && setResendDay(null)} title="Send the punches again" size="sm"
+        description="The office computer reads the attendance database again from this day and sends every punch it finds. Punches Y ERP already has are not counted twice; any it missed are added and the day's hours worked out again."
+        footer={<>
+          <Button variant="ghost" onClick={() => setResendDay(null)}>Cancel</Button>
+          <Button loading={resend.isPending} disabled={!resendDay} onClick={() => resendDay && resend.mutate(resendDay)}>Send again</Button>
+        </>}>
+        <label className="block text-[13px] font-medium" htmlFor="resend-from">From</label>
+        <Input id="resend-from" type="date" className="mt-1" min={earliest} max={today} value={resendDay ?? ''} onChange={(e) => setResendDay(e.target.value)} />
+        <p className="mt-2 text-xs text-muted-foreground">Up to 62 days back. It only finds what eTimeTrackLite has downloaded from the machines.</p>
+      </Modal>
       <Modal open={!!key} onOpenChange={(o) => !o && setKey('')} title="The key for the sync program" size="md"
         description="Copy it now into the program's settings (config.ini, api_key). It is not shown again; anybody holding it can send attendance, so do not share it."
         footer={<Button onClick={() => { void navigator.clipboard?.writeText(key) }}>Copy</Button>}>
@@ -254,11 +297,44 @@ function Empty({ icon, text }: { icon: React.ReactNode; text: string }) {
   )
 }
 
+/**
+ * A machine can be given one "cloud server". Given Y ERP's, it sends each punch here the moment it is made - with no
+ * office computer in between - and Y ERP passes everything on to the server it sent to before, so eTimeTrackLite keeps
+ * getting it too. While that server is off, what it missed waits here and goes when it is back.
+ */
+function PushPanel({ push, master, today }: { push: Push; master: boolean; today: string }) {
+  const [url, setUrl] = useState(push.forward)
+  const save = useAction(() => put<{ message: string }>('/api/biometric/forward', { url }), { invalidate: [KEY] })
+  return (
+    <div className="border-b border-border p-4 text-[13px]">
+      <p className="flex items-center gap-2 font-medium"><RadioTower className="size-4 text-primary" aria-hidden /> Machines sending straight to Y ERP
+        {push.last_push && <span className="font-normal text-muted-foreground">· last call {spoken(push.last_push, today)}</span>}</p>
+      <p className="mt-1 text-muted-foreground">
+        On each machine: Menu → Comm. → Cloud Server Setting. Server address <strong className="font-mono text-foreground">{push.server}</strong>, port <strong className="font-mono text-foreground">443</strong>, HTTPS on.
+        The machine's serial number (Menu → System Info) must be on its card below - the office program fills it in from eTimeTrackLite.
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <label htmlFor="bio-forward" className="font-medium">Also pass every message on to</label>
+        <Input id="bio-forward" disabled={!master} className="h-9 w-72 font-mono text-xs" placeholder="http://office public address:port" value={url} onChange={(e) => setUrl(e.target.value)} />
+        {master && url !== push.forward && <Button size="sm" loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">The address the machines send to today (it is on the same machine screen). eTimeTrackLite then keeps getting every punch as before.{master ? '' : ' Only the Master changes it.'}</p>
+      {push.forward && push.forward_answering === false && (
+        <p className="mt-2 rounded-lg bg-warning-soft px-3 py-2">{push.forward} is not answering{push.forward_error ? ` (${push.forward_error})` : ''}. {push.waiting > 0 ? `${push.waiting} message${push.waiting === 1 ? '' : 's'} wait for it, from ${spoken(push.oldest_waiting, today)}; they go when it is back.` : 'What the machines send waits here until it is back.'}</p>
+      )}
+      {push.forward && push.forward_answering !== false && push.waiting > 0 && (
+        <p className="mt-2 text-xs text-muted-foreground">{push.waiting} message{push.waiting === 1 ? '' : 's'} still to pass on, from {spoken(push.oldest_waiting, today)}.</p>
+      )}
+    </div>
+  )
+}
+
 function MachineCard({ d, sites, manage, today }: { d: Device; sites: { value: number; label: string }[]; manage: boolean; today: string }) {
   const [name, setName] = useState(d.name)
   const [job, setJob] = useState<number | null>(d.job_id)
-  const save = useAction(() => put<{ message: string }>(`/api/biometric/devices/${d.id}`, { name, job_id: job }), { invalidate: [KEY] })
-  const dirty = name !== d.name || job !== d.job_id
+  const [serial, setSerial] = useState(d.serial ?? '')
+  const save = useAction(() => put<{ message: string }>(`/api/biometric/devices/${d.id}`, { name, job_id: job, serial }), { invalidate: [KEY] })
+  const dirty = name !== d.name || job !== d.job_id || serial !== (d.serial ?? '')
   const active = (d.last_punch_at ?? '').startsWith(today)
   return (
     <section aria-label={`Machine ${d.device_code}`} className="rounded-xl border border-border bg-card p-3">
@@ -272,7 +348,13 @@ function MachineCard({ d, sites, manage, today }: { d: Device; sites: { value: n
       <div className="grid gap-2">
         <Input aria-label={`Name of machine ${d.device_code}`} disabled={!manage} className="h-9" placeholder="Name it - gate, store, block A..." value={name} onChange={(e) => setName(e.target.value)} />
         <Select aria-label={`Site of machine ${d.device_code}`} disabled={!manage} className="h-9" value={job ?? ''} onChange={(e) => setJob(Number(e.target.value) || null)} placeholder="Head office" options={sites} />
+        <Input aria-label={`Serial number of machine ${d.device_code}`} disabled={!manage} className="h-9 font-mono text-xs" placeholder="Serial number (System Info)" value={serial} onChange={(e) => setSerial(e.target.value)} />
       </div>
+      {(d.last_push_at || d.office_ping) && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {d.last_push_at ? <>Sends to Y ERP itself · last call {spoken(d.last_push_at, today)}</> : <>Calls eTimeTrackLite over the internet · last {spoken(d.office_ping ?? '', today)}</>}
+        </p>
+      )}
       <div className="mt-2.5 flex min-h-8 items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="flex items-center gap-1"><MapPin className="size-3.5" aria-hidden />{d.site || 'Head office'} · last punch {spoken(d.last_punch_at, today) || 'none'}</span>
         {manage && dirty && <Button size="sm" loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}

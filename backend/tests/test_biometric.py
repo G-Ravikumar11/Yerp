@@ -217,6 +217,12 @@ def test_the_office_program_s_report_is_kept_and_shown(tenant):
     r = tenant.get("/api/biometric/status").json()["report"]
     assert r["today"] == 0 and r["software"] == "none running" and r["version"] == "7" and "etimetracklite newest 2026-12-08" in r["found"]
     assert r["login"].startswith("yerp_reader (read-only)")
+    # Version 10 reads the machines itself when eTimeTrackLite is closed, and says what each gave.
+    tenant.post("/api/biometric/punches", headers={"X-Biometric-Key": key}, json={"punches": [], "agent": "OFFICE-PC (DeviceLogs)",
+        "report": {"source": "DeviceLogs", "version": 10, "machines_reached": 1, "direct": 3,
+                   "machines": "Office (82) 192.168.0.201: read 1520, newest 08 Dec 17:01, 3 not yet in eTimeTrackLite"}})
+    r = tenant.get("/api/biometric/status").json()["report"]
+    assert r["machines"].startswith("Office (82) 192.168.0.201: read 1520") and r["machines_reached"] == 1 and r["direct"] == 3
 
 
 def test_the_set_up_package_reads_two_days_back_and_has_room_for_a_proxy(tenant):
@@ -350,3 +356,20 @@ def test_an_earlier_machine_punch_on_a_phone_day_counts_the_hours_again(tenant):
     send(tenant, key, [{"employee_code": "E-93", "time": at("09:01"), "device": "82"}])
     d = day_of(tenant, emp["id"])
     assert d["clock_in"] == "09:01:00" and d["clock_out"] == "11:44:00" and d["total_hours"] == 2.72
+
+
+def test_the_master_asks_the_office_program_to_send_again_from_a_day(tenant):
+    """greytHR's "back sweep": the Master picks a day, the office program is handed it with its next answer (once) and
+    sends everything from that day again; repeats are ignored here."""
+    key = key_for(tenant)
+    two_days_ago = (date.today() - timedelta(days=2)).isoformat()
+    res = tenant.post("/api/biometric/resend", json={"from": two_days_ago})
+    assert res.status_code == 200, res.text
+    assert tenant.get("/api/biometric/status").json()["resend_from"] == two_days_ago
+    assert send(tenant, key, []).json()["resend_from"] == two_days_ago             # handed over with the next answer
+    assert "resend_from" not in send(tenant, key, []).json()                         # and only once
+    assert tenant.get("/api/biometric/status").json()["resend_from"] == ""
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    assert tenant.post("/api/biometric/resend", json={"from": tomorrow}).status_code == 400
+    assert tenant.post("/api/biometric/resend", json={"from": "2020-01-01"}).status_code == 400
+    assert tenant.post("/api/biometric/resend", json={"from": "x"}).status_code == 400

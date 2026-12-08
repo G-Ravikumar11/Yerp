@@ -84,3 +84,15 @@ def test_the_md_sets_a_project_budget_and_it_stands_confirmed(tenant, portal):
 def test_the_md_does_not_decide_bills(tenant, portal):
     md = staff_session(tenant, portal, "md")
     assert md.post("/api/ra-bills/1/certify", json={"comments": "ok"}).status_code == 403
+
+
+def test_the_md_reads_the_people_portal_and_changes_nothing_in_it(tenant, portal):
+    md = staff_session(tenant, portal, "md")
+    someone = make_employee(tenant, permission_role="staff")
+    for path in ("/api/employees", "/api/employees/%d" % someone["id"], "/api/departments", "/api/attendance",
+                 "/api/payslips", "/api/salary-structure", "/api/recruitment/jobs"):
+        assert md.get(path).status_code == 200, path
+    assert md.post("/api/departments", json={"name": "Nope"}).status_code == 403
+    assert md.put("/api/employees/%d" % someone["id"], json={"first_name": "Changed"}).status_code == 403
+    assert md.post("/api/payroll/run", json={"period_start": "2026-11-01", "period_end": "2026-11-30", "pay_date": "2026-12-01"}).status_code == 403
+    assert md.post("/api/recruitment/jobs", json={"title": "Nope"}).status_code == 403
