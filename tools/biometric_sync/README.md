@@ -12,10 +12,14 @@ minute or two. It runs on the office computer that holds the attendance database
 That is all. `SETUP.bat`:
 - makes the program (`YerpBiometric.exe`) on the spot with the C# compiler that comes with Windows' .NET Framework -
   **nothing is downloaded and nothing is installed**;
-- finds the SQL Server and the attendance database by itself, signing in with this Windows account, or asking for
-  the SQL login you use in Management Studio if that does not work;
-- gives the sync **read-only** access: a read-only SQL login, or - when SQL Server allows Windows sign-in only, as SQL
-  Express does out of the box - read access for the computer's own SYSTEM account, so no password is kept at all;
+- looks at **every** SQL Server on the computer and takes the attendance database with the newest punch (an old copy,
+  such as `etimetracklite1` with punches up to 2020, often sits beside the live `etimetracklite`);
+- when eTimeTrackLite's live database will not open for this Windows account, asks for the SQL login eTimeTrackLite
+  itself uses there (its Database Settings, often `sa`). That login is used **once**, in the set-up window, and never saved;
+- gives the sync **read-only** access for the computer's own SYSTEM account, which the every-minute task runs as, so
+  **no password is kept at all**. Only if that cannot be given does it make a read-only SQL login (`yerp_reader`).
+  If `config.ini` ever holds another login's password, the program swaps it for its own access on its next run and
+  takes the password out;
 - sends the last 7 days' punches, starts an every-minute Windows task that keeps going with nobody signed in, and runs
   it once to prove it works.
 

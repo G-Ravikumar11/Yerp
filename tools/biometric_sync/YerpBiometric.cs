@@ -635,6 +635,9 @@ namespace YerpBiometric
     {
         public const string Task = "YERP Biometric Sync";
         public const string Reader = "yerp_reader";
+        /// <summary>Set by the set-up: its runs read with a sign-in that is not saved, so they must not change config.ini
+        /// (move databases, or replace the login) - only the every-minute task does that.</summary>
+        public static bool InSetup;
         const int Batch = 500;
         public static readonly string Here = AppDomain.CurrentDomain.BaseDirectory;
         public static string ConfigPath { get { return Path.Combine(Here, "config.ini"); } }
@@ -858,13 +861,13 @@ namespace YerpBiometric
             // How many of the punches read are from today: none by late morning means the attendance software has stopped.
             var todayStamp = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             report["today"] = got.Value.Count(p => p.Time.StartsWith(todayStamp, StringComparison.Ordinal));
-            if (db == null)
+            if (db == null && !InSetup)
             {
                 try { report["login"] = OwnLogin(cfg); }
                 catch (Exception exc) { report["login"] = "could not check: " + Short(exc); }
             }
             // Nothing from the last two days in this database: look over the others here, and move to the live one.
-            if (db == null && Setup.Stale(got.Value.Count > 0 ? got.Value.Max(p => p.Time) : ""))
+            if (db == null && !InSetup && Setup.Stale(got.Value.Count > 0 ? got.Value.Max(p => p.Time) : ""))
             {
                 try { report["found"] = LookElsewhere(cfg); }
                 catch (Exception exc) { report["found"] = "could not look: " + Short(exc); }
@@ -1558,6 +1561,7 @@ namespace YerpBiometric
             Console.WriteLine(new string('=', 66));
             Console.WriteLine(" Y ERP biometric attendance - set-up");
             Console.WriteLine(new string('=', 66));
+            Program.InSetup = true;
             var cfg = Settings.Read(Program.ConfigPath);
             Console.WriteLine();
             Console.WriteLine(string.Format("1. This computer: {0}, {1}-bit Windows {2}, .NET {3}", Environment.MachineName,
@@ -1718,7 +1722,7 @@ namespace YerpBiometric
                 return 1;
             }
 
-            string database;
+            string database, signInUser = "", signInPassword = "";
             bool asSystem = false;
             using (db)
             {
@@ -1746,22 +1750,21 @@ namespace YerpBiometric
 
                 Console.WriteLine();
                 Console.WriteLine("4. Giving the every-minute sync read-only access ...");
+                // How this window signed in (this Windows account, or the login typed above): used for the checks and the
+                // first send below, never saved - this Windows account may not open the database at all.
+                signInUser = user; signInPassword = password;
                 string made;
-                if (WindowsSignInOnly(db))
-                {
-                    Console.WriteLine("   this SQL Server allows Windows sign-in only");
-                    asSystem = GrantSystem(db, database);
-                    if (asSystem) { user = ""; password = ""; Console.WriteLine("   the computer's SYSTEM account may now read " + database + " (no password is kept)"); }
-                }
-                else if (MakeReader(db, database, out made))
-                {
-                    user = Program.Reader; password = made;
-                    Console.WriteLine(string.Format("   made the login '{0}' (it can only read {1})", user, database));
-                }
-                else if (GrantSystem(db, database))
+                // The every-minute task runs as the computer's SYSTEM account: read access for it keeps no password anywhere,
+                // so it comes first. A read-only SQL login (its password in config.ini) only where that cannot be given.
+                if (GrantSystem(db, database))
                 {
                     asSystem = true; user = ""; password = "";
                     Console.WriteLine("   the computer's SYSTEM account may now read " + database + " (no password is kept)");
+                }
+                else if (!WindowsSignInOnly(db) && MakeReader(db, database, out made))
+                {
+                    user = Program.Reader; password = made;
+                    Console.WriteLine(string.Format("   made the login '{0}' (it can only read {1})", user, database));
                 }
                 if (!asSystem && user.Length == 0)
                 {
@@ -1790,9 +1793,10 @@ namespace YerpBiometric
 
             Console.WriteLine();
             Console.WriteLine("5. Reading the attendance system ...");
-            // The SYSTEM account cannot be tried from this window; this Windows account reads it for the check and the first send.
+            // The SYSTEM account cannot be tried from this window: it reads with however this window signed in (this Windows
+            // account, or the login typed at step 3) for the check and the first send. That login is not saved.
             var here = Settings.Read(Program.ConfigPath);
-            if (asSystem) { here.Set("database", "user", ""); here.Set("database", "password", ""); }
+            if (asSystem) { here.Set("database", "user", signInUser); here.Set("database", "password", signInPassword); }
             try { if (!Program.Check(here)) return 1; }
             catch (Exception exc) { Console.WriteLine("   Could not read it: " + Program.Short(exc)); return 1; }
 
