@@ -17,7 +17,7 @@ export function ProjectFormModal({ project, open, onClose }: { project: BoardPro
 function Form({ project: p, onClose }: { project: BoardProject | null; onClose: () => void }) {
   const states = useGstStates()
   const loc = useSiteLocation(p?.id ?? null)
-  const [f, setF] = useState({ number: p?.number ?? '', name: p?.name ?? '', customer_name: p?.customer_name ?? '', status: p?.status ?? 'quoting', site_address: p?.site_address ?? '', state_code: p?.state_code ?? '', start_date: p?.start_date ?? today(), target_end_date: p?.target_end_date ?? '', description: p?.description ?? '' })
+  const [f, setF] = useState({ number: p?.number ?? '', name: p?.name ?? '', customer_name: p?.customer_name ?? '', status: p?.status ?? 'quoting', site_address: p?.site_address ?? '', state_code: p?.state_code ?? '', start_date: p?.start_date ?? today(), target_end_date: p?.target_end_date ?? '', timing_from: p?.timing_from ?? '', timing_to: p?.timing_to ?? '', description: p?.description ?? '' })
   const [n, setN] = useState({ quoted_value: p?.quoted_value ?? 0, budget: p?.budget ?? 0 })
   // Left empty, the project states no retention and its bills take the usual 5%; 0 typed in means none at all.
   const [ret, setRet] = useState(p && (p.retention_stated || p.retention_percent) ? String(p.retention_percent ?? 0) : '')
@@ -65,12 +65,21 @@ function Form({ project: p, onClose }: { project: BoardProject | null; onClose: 
         <span />
         <Field label="Start" htmlFor="pj-start"><Input id="pj-start" type="date" value={f.start_date} onChange={set('start_date')} /></Field>
         <Field label="Target finish" htmlFor="pj-end"><Input id="pj-end" type="date" value={f.target_end_date} onChange={set('target_end_date')} /></Field>
+        <div className="sm:col-span-2">
+          <p className="mb-1.5 text-sm font-medium">Timing</p>
+          <div className="flex items-center gap-2">
+            <Input id="pj-timing-from" aria-label="Timing from" type="time" value={f.timing_from} onChange={set('timing_from')} />
+            <span className="text-sm text-muted-foreground">to</span>
+            <Input id="pj-timing-to" aria-label="Timing to" type="time" value={f.timing_to} onChange={set('timing_to')} />
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">The working hours on this project, from when to when.</p>
+        </div>
         <Field label="Notes" htmlFor="pj-notes" className="sm:col-span-2"><Textarea id="pj-notes" rows={2} value={f.description} onChange={set('description')} /></Field>
       </div>
       <div className="mt-5 flex items-center justify-end gap-2 border-t border-border pt-4">
         {save.error && <p role="alert" className="mr-auto text-[13px] text-danger">{save.error.message}</p>}
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button loading={save.isPending} disabled={!f.name.trim() || !f.number.trim()} onClick={() => save.mutate()}>Save project</Button>
+        <Button loading={save.isPending} disabled={!f.name.trim() || !f.number.trim() || !f.timing_from !== !f.timing_to} onClick={() => save.mutate()}>Save project</Button>
       </div>
     </div>
   )

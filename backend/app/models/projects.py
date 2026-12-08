@@ -50,6 +50,9 @@ class DBJob(Base):
     lock_reason = Column(String, default="")
     start_date = Column(String, default="")
     target_end_date = Column(String, default="")
+    # The site's working hours, HH:MM to HH:MM (24 h). Empty when not set.
+    timing_from = Column(String, default="")
+    timing_to = Column(String, default="")
     completed_at = Column(String, default="")
 
     # What it was sold for, and what it was expected to cost. Margin is the gap.

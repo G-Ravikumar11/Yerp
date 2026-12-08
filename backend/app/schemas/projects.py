@@ -15,6 +15,9 @@ class JobIn(BaseModel):
     status: Optional[str] = "quoting"
     start_date: Optional[str] = ""
     target_end_date: Optional[str] = ""
+    # The project's working hours, HH:MM to HH:MM. None leaves them as they were.
+    timing_from: Optional[str] = None
+    timing_to: Optional[str] = None
     quoted_value: Optional[float] = 0.0
     budget: Optional[float] = 0.0
     # Left out (or null), the project states no retention and its bills take the usual 5%; 0 means none at all.

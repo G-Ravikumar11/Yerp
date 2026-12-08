@@ -255,6 +255,25 @@ def get_job(job_id: int, request: Request, db: Session = Depends(get_db)):
     return row
 
 
+_HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def project_timing(start, end):
+    """The project's working hours as (from, to), both HH:MM or both empty; None when neither was sent."""
+    if start is None and end is None:
+        return None
+    start, end = (start or "").strip()[:5], (end or "").strip()[:5]
+    if not start and not end:
+        return ("", "")
+    if not start or not end:
+        raise HTTPException(status_code=400, detail="Give the timing both a from and a to time")
+    if not _HHMM.match(start) or not _HHMM.match(end):
+        raise HTTPException(status_code=400, detail="Timing must be a time like 09:00")
+    if start == end:
+        raise HTTPException(status_code=400, detail="Timing from and to cannot be the same time")
+    return (start, end)
+
+
 @router.post("/api/jobs")
 def create_job(body: JobIn, request: Request, db: Session = Depends(get_db)):
     refuse_ho_coordinator(request, db, "Projects")
@@ -267,6 +286,7 @@ def create_job(body: JobIn, request: Request, db: Session = Depends(get_db)):
 
     start_on, end_on = checks.day(body.start_date, "start date"), checks.day(body.target_end_date, "target end date")
     checks.span(start_on, end_on, "target end date")
+    timing = project_timing(body.timing_from, body.timing_to)
     retention = clamp_percent(body.retention_percent)
 
     customer_name = (body.customer_name or "").strip()
@@ -298,6 +318,8 @@ def create_job(body: JobIn, request: Request, db: Session = Depends(get_db)):
         status=validate_job_status(body.status),
         start_date=start_on,
         target_end_date=end_on,
+        timing_from=(timing or ("", ""))[0],
+        timing_to=(timing or ("", ""))[1],
         quoted_value=validate_job_money("Quoted value", body.quoted_value),
         budget=validate_job_money("Budget", body.budget),
         retention_percent=retention,
@@ -325,6 +347,7 @@ def update_job(job_id: int, body: JobIn, request: Request, db: Session = Depends
         raise HTTPException(status_code=400, detail="Give the job a name")
     start_on, end_on = checks.day(body.start_date, "start date"), checks.day(body.target_end_date, "target end date")
     checks.span(start_on, end_on, "target end date")
+    timing = project_timing(body.timing_from, body.timing_to)
     retention = clamp_percent(body.retention_percent)
 
     was_open = job.status not in JOB_CLOSED_STATUSES
@@ -354,6 +377,8 @@ def update_job(job_id: int, body: JobIn, request: Request, db: Session = Depends
         job.state_code = (body.state_code or "").strip()
     job.start_date = start_on
     job.target_end_date = end_on
+    if timing is not None:
+        job.timing_from, job.timing_to = timing
     job.quoted_value = validate_job_money("Quoted value", body.quoted_value)
     job.budget = validate_job_money("Budget", body.budget)
     if body.retention_percent is not None:      # left out, the project keeps what it states (or does not)

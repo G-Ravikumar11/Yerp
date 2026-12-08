@@ -37,6 +37,18 @@ def test_a_project_needs_real_dates_in_order_and_a_retention_that_is_a_percentag
     assert tenant.post("/api/jobs", json={**base, "name": "No dates"}).status_code == 200            # dates may be left blank
 
 
+def test_a_project_keeps_its_timing_from_and_to(tenant, site):
+    base = {"name": "Checks Towers"}
+    refused(tenant.put("/api/jobs/%d" % site, json={**base, "timing_from": "09:00"}), "both")
+    refused(tenant.put("/api/jobs/%d" % site, json={**base, "timing_from": "25:00", "timing_to": "18:00"}), "time like")
+    ok = tenant.put("/api/jobs/%d" % site, json={**base, "timing_from": "09:00", "timing_to": "18:00"})
+    assert ok.status_code == 200 and (ok.json()["timing_from"], ok.json()["timing_to"]) == ("09:00", "18:00")
+    kept = tenant.put("/api/jobs/%d" % site, json=base).json()                                        # left out, kept
+    assert (kept["timing_from"], kept["timing_to"]) == ("09:00", "18:00")
+    made = tenant.post("/api/jobs", json={"name": "Night shift", "timing_from": "20:00", "timing_to": "06:00"}).json()
+    assert (made["timing_from"], made["timing_to"]) == ("20:00", "06:00")
+
+
 def test_editing_a_project_is_checked_the_same_way(tenant, site):
     refused(tenant.put("/api/jobs/%d" % site, json={"name": "Checks Towers", "start_date": "2026-12-01", "target_end_date": "2026-01-01"}), "before the start")
 

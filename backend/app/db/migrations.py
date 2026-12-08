@@ -307,6 +307,8 @@ ACCOUNTS_COLUMNS = (
 
 # (table, column, type) - a project shown on the company website, and what its public card says.
 WEBSITE_COLUMNS = (
+    # The project's working hours, from and to (HH:MM).
+    ("jobs", "timing_from", "VARCHAR DEFAULT ''"), ("jobs", "timing_to", "VARCHAR DEFAULT ''"),
     ("jobs", "show_on_website", "BOOLEAN DEFAULT FALSE"), ("jobs", "website_sector", "VARCHAR DEFAULT ''"),
     ("jobs", "website_location", "VARCHAR DEFAULT ''"), ("jobs", "website_scope", "TEXT DEFAULT ''"),
     # The experience an opening on the careers page asks for.
