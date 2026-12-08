@@ -45,6 +45,8 @@ describe("What the office biometric program reports, in words", () => {
     // Version 7 lists the databases it sees, and says when it moved to the live one.
     const seen = officeProblems({ ...office, found: 'YPPL_WEB01 as yerp_reader: etimetracklite1 newest 2020-01-31 00:00' }, tuesday('10:00'), '2026-12-07 17:49:23')
     expect(seen.map((p) => p.text).join(' ')).toMatch(/databases the sync can see on the office server.*etimetracklite1 newest 2020-01-31/)
+    const locked = officeProblems({ ...office, found: 'YPPL_WEB01 as Windows: no attendance database it can read; other databases (no attendance tables, or no access): etimetracklite' }, tuesday('10:00'), '2026-12-07 17:49:23')
+    expect(locked.map((p) => p.text).join(' ')).toMatch(/not allowed to read.*Run as administrator/)
     const moved = officeProblems({ ...office, found: 'SWITCHED to etimetracklite on . (newest punch 2026-12-08 09:12:00, was etimetracklite1) - ...' }, tuesday('10:00'), '2026-12-08 09:12:00')
     expect(moved[0].text).toMatch(/moved to it by itself: etimetracklite on \./)
     // Version 6 says what of the attendance software is running on the server.

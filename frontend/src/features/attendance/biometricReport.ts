@@ -63,7 +63,10 @@ export function officeProblems(r: OfficeReport | null | undefined, today = new D
   if (r.found)
     out.push({ tone: 'warning', stalled: !r.found.startsWith('SWITCHED'), text: r.found.startsWith('SWITCHED')
       ? `The sync found the database eTimeTrackLite writes to now and moved to it by itself: ${r.found.slice(12)}`
-      : `Attendance databases the sync can see on the office server, with each one's newest punch: ${r.found}` })
+      : `Attendance databases the sync can see on the office server, with each one's newest punch: ${r.found}${
+        /no access\): [^|]*etime/i.test(r.found)
+          ? ' - an eTimeTrackLite database is there that the sync is not allowed to read. On the server, right-click SETUP.bat and Run as administrator: it finds the database with the newest punches and gives the sync access to it.'
+          : ''}` })
   if (r.detail) out.push({ tone: 'warning', stalled: true, text: `It read no punches from the last two days${r.account ? ` (running as ${r.account})` : ''}. What it sees: ${r.detail}` })
   if (r.refused > 0) out.push({ tone: 'warning', text: `${r.refused} punch${r.refused === 1 ? ' was' : 'es were'} refused: no number on it, or dated more than 10 minutes ahead or 120 days back.` })
   return out

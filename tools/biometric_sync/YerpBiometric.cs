@@ -760,6 +760,8 @@ namespace YerpBiometric
                 try { cfg.Write(ConfigPath); found = "SWITCHED to " + name + " on " + server + " (newest punch " + newest + ", was " + current + ") - " + found; }
                 catch (Exception exc) { found = "should switch to " + name + " on " + server + " but could not save config.ini: " + Short(exc) + " - " + found; }
                 Log.Info(found);
+                // What the old database looked like no longer applies.
+                try { foreach (var f in Directory.GetFiles(Here, "diagnosis-*.txt")) File.Delete(f); } catch (Exception) { }
             }
             if (found.Length > 900) found = found.Substring(0, 900);
             try { File.WriteAllText(path, found, new UTF8Encoding(false)); } catch (Exception) { }
@@ -1532,16 +1534,9 @@ namespace YerpBiometric
             Console.WriteLine("3. Finding the attendance database ...");
             SqlDb db = null;
             string server = "", user = "", password = "";
-            if (cfg.Get("database", "server").Length > 0 && cfg.Get("database", "user").Length > 0)
-            {
-                try
-                {
-                    db = new SqlDb(cfg.Get("database", "server"), "master", cfg.Get("database", "user"), cfg.Get("database", "password"));
-                    server = cfg.Get("database", "server"); user = cfg.Get("database", "user"); password = cfg.Get("database", "password");
-                }
-                catch (SqlException) { db = null; }
-            }
-            if (db == null)
+            // Every SQL Server here is searched first, even when config.ini already names one: an earlier set-up could only
+            // see an old copy (etimetracklite1 on .\SQLEXPRESS, last punch 2020) while eTimeTrackLite writes to another
+            // server's database - and reusing the login it made there kept the sync on the old copy (8 Dec 2026).
             {
                 // Every SQL Server on this computer is looked at, and the one holding the attendance tables is taken: an
                 // office computer often has more than one (another program's, and eTimeTrackLite's own).
@@ -1582,6 +1577,22 @@ namespace YerpBiometric
                     if (first != null) first.Dispose();
                     first = null;
                     Console.WriteLine("   using " + server + " (signed in with this Windows account)");
+                }
+                // Nothing this Windows account can read: the SQL login an earlier set-up made, if it still signs in.
+                if (db == null && cfg.Get("database", "server").Length > 0 && cfg.Get("database", "user").Length > 0)
+                {
+                    try
+                    {
+                        var c = new SqlDb(cfg.Get("database", "server"), "master", cfg.Get("database", "user"), cfg.Get("database", "password"));
+                        if (AttendanceDatabases(c).Count > 0)
+                        {
+                            db = c; server = cfg.Get("database", "server"); user = cfg.Get("database", "user"); password = cfg.Get("database", "password");
+                            Console.WriteLine("   using " + server + " (signed in as " + user + ", from the last set-up)");
+                            if (first != null) { first.Dispose(); first = null; }
+                        }
+                        else c.Dispose();
+                    }
+                    catch (SqlException) { }
                 }
                 if (db == null && first != null)
                 {
