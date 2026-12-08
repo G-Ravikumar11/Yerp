@@ -741,6 +741,47 @@ namespace YerpBiometric
             return parts.Count == 0 ? "no SQL Server on this computer answered" : string.Join(" | ", parts);
         }
 
+        /// <summary>The sync signs in with access of its own: as Windows (the SYSTEM account the task runs as - no password
+        /// kept anywhere) or as the read-only yerp_reader. When config.ini holds another login - eTimeTrackLite's own, sa,
+        /// typed into the set-up - it is used once to give the sync its own access, and its password is taken out of
+        /// config.ini. Says which, for Y ERP's Biometric tab.</summary>
+        static string OwnLogin(Settings cfg)
+        {
+            var user = cfg.Get("database", "user");
+            if (user.Length == 0) return "Windows (" + Environment.UserName + "), no password kept";
+            if (user.Equals(Reader, StringComparison.OrdinalIgnoreCase)) return Reader + " (read-only)";
+            string server = cfg.Get("database", "server"), name = cfg.Get("database", "name");
+            try
+            {
+                using (var db = new SqlDb(server, "master", user, cfg.Get("database", "password"), 10))
+                {
+                    if (Environment.UserName.Equals("SYSTEM", StringComparison.OrdinalIgnoreCase) && Setup.GrantSystem(db, name))
+                    {
+                        try
+                        {
+                            using (new SqlDb(server, name, "", "", 10)) { }          // SYSTEM may now read it
+                            cfg.Set("database", "user", ""); cfg.Set("database", "password", "");
+                            cfg.Write(ConfigPath);
+                            Log.Info("the sync now reads " + name + " as SYSTEM; the " + user + " password was taken out of config.ini");
+                            return "Windows (SYSTEM), no password kept - the " + user + " password was taken out of config.ini";
+                        }
+                        catch (Exception) { }
+                    }
+                    string made;
+                    if (Setup.MakeReader(db, name, out made))
+                    {
+                        using (new SqlDb(server, name, Reader, made, 10)) { }
+                        cfg.Set("database", "user", Reader); cfg.Set("database", "password", made);
+                        cfg.Write(ConfigPath);
+                        Log.Info("the sync now reads " + name + " as " + Reader + "; the " + user + " password was taken out of config.ini");
+                        return Reader + " (read-only) - the " + user + " password was taken out of config.ini";
+                    }
+                }
+            }
+            catch (Exception exc) { return user + " - its password is still kept in config.ini (could not give the sync its own access: " + Short(exc) + ")"; }
+            return user + " - its password is still kept in config.ini (could not give the sync its own access)";
+        }
+
         /// <summary>When a run reads nothing: look over every attendance database here (at most every 30 minutes), and if
         /// another one holds punches from the last two days while this one does not, read that one from now on. Returns
         /// what was found, for Y ERP's Biometric tab.</summary>
@@ -817,6 +858,11 @@ namespace YerpBiometric
             // How many of the punches read are from today: none by late morning means the attendance software has stopped.
             var todayStamp = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             report["today"] = got.Value.Count(p => p.Time.StartsWith(todayStamp, StringComparison.Ordinal));
+            if (db == null)
+            {
+                try { report["login"] = OwnLogin(cfg); }
+                catch (Exception exc) { report["login"] = "could not check: " + Short(exc); }
+            }
             // Nothing from the last two days in this database: look over the others here, and move to the live one.
             if (db == null && Setup.Stale(got.Value.Count > 0 ? got.Value.Max(p => p.Time) : ""))
             {
@@ -867,7 +913,7 @@ namespace YerpBiometric
             d["program"] = Updater.OwnVersion();
             d["computer_time"] = DateTime.Now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
             d["software"] = Software();
-            d["version"] = 7;
+            d["version"] = 8;
             return d;
         }
 
@@ -1407,7 +1453,7 @@ namespace YerpBiometric
         }
 
         /// <summary>A SQL login that can only read the attendance database, with a password made here.</summary>
-        static bool MakeReader(SqlDb db, string database, out string password)
+        public static bool MakeReader(SqlDb db, string database, out string password)
         {
             password = NewPassword();
             var quoted = "[" + database.Replace("]", "]]") + "]";
@@ -1429,7 +1475,7 @@ namespace YerpBiometric
 
         /// <summary>Read-only access for the computer's own SYSTEM account, which the every-minute task runs as: what a SQL
         /// Server that only allows Windows sign-in needs, and no password is kept anywhere.</summary>
-        static bool GrantSystem(SqlDb db, string database)
+        public static bool GrantSystem(SqlDb db, string database)
         {
             const string who = "NT AUTHORITY\\SYSTEM";
             var quoted = "[" + database.Replace("]", "]]") + "]";

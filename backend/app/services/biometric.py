@@ -133,6 +133,9 @@ def keep_report(db, client_id, report, refused, now):
             # From version 7, when a run reads nothing recent: every attendance database the office SQL Servers show, with
             # its newest punch, and "SWITCHED to ..." when the program moved to the live one by itself.
             "found": text("found", 900),
+            # From version 8: what the sync signs in to the attendance database as - its own access (Windows/SYSTEM or the
+            # read-only yerp_reader), or a kept login such as sa whose password is still in config.ini.
+            "login": text("login", 300),
             # Who the program ran as and what it saw in the database, for working out why it reads nothing.
             "account": text("account", 120), "detail": text("detail", 600)}
     put_setting(db, client_id, LAST_REPORT, json.dumps(kept))

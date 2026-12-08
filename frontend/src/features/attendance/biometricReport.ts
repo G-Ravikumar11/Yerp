@@ -26,6 +26,8 @@ export interface OfficeReport {
   /** From version 7, when it reads nothing recent: every attendance database the office SQL Servers show, with its newest
    *  punch - and "SWITCHED to ..." when the program moved to the live one by itself. */
   found?: string
+  /** From version 8: what the sync signs in to the attendance database as, and whether a password like sa's is still kept. */
+  login?: string
 }
 
 /** One thing wrong at the office; `stalled` when it means punches are not reaching Y ERP. */
@@ -60,6 +62,8 @@ export function officeProblems(r: OfficeReport | null | undefined, today = new D
   if (off !== null && off !== undefined && Math.abs(off) > 10)
     out.push({ tone: 'warning', text: `The office computer's clock is ${Math.abs(off) >= 120 ? `${Math.round(Math.abs(off) / 60)} hours` : `${Math.abs(off)} minutes`} ${off > 0 ? 'ahead' : 'behind'}. Set its date and time right (and the machines' clocks with it).` })
   if (r.ahead > 0) out.push({ tone: 'warning', text: `${r.ahead} punch${r.ahead === 1 ? ' is' : 'es are'} dated after the office computer's clock - a machine's clock is fast. Set it right on the machine.` })
+  if (r.login && /still kept/.test(r.login))
+    out.push({ tone: 'warning', text: `The sync still signs in with ${r.login.split(' - ')[0]}, and that password is kept on the office server in config.ini: ${r.login.split(' - ').slice(1).join(' - ')}. Run SETUP.bat as administrator there to give the sync read-only access of its own.` })
   if (r.found)
     out.push({ tone: 'warning', stalled: !r.found.startsWith('SWITCHED'), text: r.found.startsWith('SWITCHED')
       ? `The sync found the database eTimeTrackLite writes to now and moved to it by itself: ${r.found.slice(12)}`

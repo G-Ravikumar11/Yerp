@@ -220,7 +220,7 @@ namespace YerpBiometric
             Check("an AttendanceLogs office is not reported as stale", (string)dailyReport["source"] == "AttendanceLogs"
                   && (string)dailyReport["newest_in_db"] == today.Date.AddHours(9).AddMinutes(2).ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture), (string)dailyReport["newest_in_db"]);
             Check("the report counts today's punches and says whether the attendance software is running",
-                  Convert.ToInt32(dailyReport["today"]) == 1 && ((string)dailyReport["software"]).Length > 0 && (int)dailyReport["version"] == 7,
+                  Convert.ToInt32(dailyReport["today"]) == 1 && ((string)dailyReport["software"]).Length > 0 && (int)dailyReport["version"] == 8,
                   dailyReport["today"] + " / " + dailyReport["software"]);
             File.Delete(Program.StatePath);
 

@@ -49,6 +49,9 @@ describe("What the office biometric program reports, in words", () => {
     expect(locked.map((p) => p.text).join(' ')).toMatch(/not allowed to read.*Run as administrator/)
     const moved = officeProblems({ ...office, found: 'SWITCHED to etimetracklite on . (newest punch 2026-12-08 09:12:00, was etimetracklite1) - ...' }, tuesday('10:00'), '2026-12-08 09:12:00')
     expect(moved[0].text).toMatch(/moved to it by itself: etimetracklite on \./)
+    // Version 8 says when a password like sa's is still kept on the server, and nothing when the sync has its own access.
+    expect(officeProblems({ ...report(), login: 'sa - its password is still kept in config.ini (could not give the sync its own access)' }, NOW)[0].text).toMatch(/signs in with sa, and that password is kept/)
+    expect(officeProblems({ ...report(), login: 'yerp_reader (read-only) - the sa password was taken out of config.ini' }, NOW)).toEqual([])
     // Version 6 says what of the attendance software is running on the server.
     expect(officeProblems({ ...office, software: 'none running' }, tuesday('14:51'), '2026-12-07 17:49:23')[0].text).toMatch(/Nothing of the attendance software \(eTimeTrackLite\) is open/)
     expect(officeProblems({ ...office, software: 'open: eTimeTrackLite; iClock service STOPPED' }, tuesday('14:51'), '2026-12-07 17:49:23')[0].text).toMatch(/On the server now: open: eTimeTrackLite; iClock service STOPPED\./)
