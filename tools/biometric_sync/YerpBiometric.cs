@@ -931,44 +931,60 @@ namespace YerpBiometric
             var parts = new List<string>();
             int added = 0;
             var now = DateTime.Now;
-            foreach (var m in machines)
+            // Which machines to read now: on the network, and not left 30 minutes after not answering.
+            var reasons = new string[machines.Count];
+            var todo = new List<int>();
+            for (int k = 0; k < machines.Count; k++)
             {
-                if (!Networked(m)) { parts.Add(m.Label + ": not on the network (" + (m.Kind.Length > 0 ? m.Kind : "no address") + ")"); continue; }
+                var m = machines[k];
+                if (!Networked(m)) { reasons[k] = m.Label + ": not on the network (" + (m.Kind.Length > 0 ? m.Kind : "no address") + ")"; continue; }
                 string away;
                 DateTime failedAt;
                 if (state.Away.TryGetValue(m.Id, out away) && DateTime.TryParseExact(away, Attendance.TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out failedAt)
                     && failedAt > now.AddMinutes(-30))
                 {
-                    parts.Add(m.Label + ": did not answer at " + failedAt.ToString("HH:mm", CultureInfo.InvariantCulture) + ", tried again after 30 minutes");
+                    reasons[k] = m.Label + ": did not answer at " + failedAt.ToString("HH:mm", CultureInfo.InvariantCulture) + ", tried again after 30 minutes";
                     continue;
                 }
-                try
+                todo.Add(k);
+            }
+            // All at once (16 at a time): one that does not answer costs seconds, and 32 of them one after another cost minutes.
+            var logsOf = new List<MachineLog>[machines.Count];
+            var errorOf = new Exception[machines.Count];
+            System.Threading.Tasks.Parallel.ForEach(todo, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 16 }, k =>
+            {
+                try { logsOf[k] = Reader(machines[k]); }
+                catch (Exception exc) { errorOf[k] = exc; }
+            });
+            for (int k = 0; k < machines.Count; k++)
+            {
+                var m = machines[k];
+                if (reasons[k] != null) { parts.Add(reasons[k]); continue; }
+                if (errorOf[k] != null)
                 {
-                    var logs = Reader(m);
-                    state.Away.Remove(m.Id);
-                    reached++;
-                    int mine = 0;
-                    foreach (var l in logs)
-                    {
-                        if (l.Time <= since) continue;
-                        Attendance.Person who;
-                        byNumber.TryGetValue(l.User, out who);
-                        var hr = who != null && !Attendance.NoCode(who.Code) ? who.Code : l.User;
-                        var p = new Punch { Code = use == "code" ? hr : l.User, Number = l.User, Name = who != null ? who.Name : "",
-                                            Time = l.Time.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture), Device = m.Id, Direction = m.Direction };
-                        if (!have.Add(p.Key)) continue;
-                        punches.Add(p);
-                        mine++;
-                    }
-                    added += mine;
-                    var newest = logs.Count > 0 ? logs.Max(l => l.Time).ToString("dd MMM HH:mm", CultureInfo.InvariantCulture) : "none";
-                    parts.Add(string.Format("{0}: read {1}, newest {2}{3}", m.Label, logs.Count, newest, mine > 0 ? string.Format(", {0} not yet in eTimeTrackLite", mine) : ""));
+                    if (errorOf[k] is MachineAway) state.Away[m.Id] = now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
+                    parts.Add(m.Label + ": could not read - " + Program.Short(errorOf[k]));
+                    continue;
                 }
-                catch (Exception exc)
+                var logs = logsOf[k] ?? new List<MachineLog>();
+                state.Away.Remove(m.Id);
+                reached++;
+                int mine = 0;
+                foreach (var l in logs)
                 {
-                    if (exc is MachineAway) state.Away[m.Id] = now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
-                    parts.Add(m.Label + ": could not read - " + Program.Short(exc));
+                    if (l.Time <= since) continue;
+                    Attendance.Person who;
+                    byNumber.TryGetValue(l.User, out who);
+                    var hr = who != null && !Attendance.NoCode(who.Code) ? who.Code : l.User;
+                    var p = new Punch { Code = use == "code" ? hr : l.User, Number = l.User, Name = who != null ? who.Name : "",
+                                        Time = l.Time.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture), Device = m.Id, Direction = m.Direction };
+                    if (!have.Add(p.Key)) continue;
+                    punches.Add(p);
+                    mine++;
                 }
+                added += mine;
+                var newest = logs.Count > 0 ? logs.Max(l => l.Time).ToString("dd MMM HH:mm", CultureInfo.InvariantCulture) : "none";
+                parts.Add(string.Format("{0}: read {1}, newest {2}{3}", m.Label, logs.Count, newest, mine > 0 ? string.Format(", {0} not yet in eTimeTrackLite", mine) : ""));
             }
             said = string.Join(" | ", parts);
             if (said.Length > 880) said = said.Substring(0, 880);
