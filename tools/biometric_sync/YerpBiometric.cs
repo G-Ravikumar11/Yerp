@@ -2248,6 +2248,8 @@ namespace YerpBiometric
             tail = "";
             var logPath = Path.Combine(Program.Here, "sync.log");
             long before = File.Exists(logPath) ? new FileInfo(logPath).Length : 0;
+            // A run still going (one stuck since hours ago) would stop this one starting: Windows starts none while one runs.
+            RunTool("schtasks", string.Format("/End /TN \"{0}\"", Program.Task));
             var problem = RunTool("schtasks", string.Format("/Run /TN \"{0}\"", Program.Task));
             if (problem != null) return "Windows would not start the task: " + problem;
             for (int i = 0; i < 90; i++)
