@@ -1,0 +1,70 @@
+"""The MD's access: everything to read, and the budgets to sign in the Master's place."""
+from conftest import make_employee
+from test_contracts_flow import build_order, staff_session
+
+from app.core.permissions import PERMISSION_ROLES, ROLE_PERMISSIONS, EMPLOYEE_ROLES
+
+
+def test_the_md_reads_everything_and_signs_only_budgets():
+    held = ROLE_PERMISSIONS["md"]
+    assert "budgets.approve" in held
+    for portal in ("projects.view", "clients.view", "subcontractors.view", "store.view", "money.view"):
+        assert portal in held
+    for write in ("workorders.manage", "billing.manage", "purchase.manage", "bills.approve", "bills.pay",
+                  "subcontracts.approve", "workorders.approve", "site.record", "people.manage", "store.inward.create"):
+        assert write not in held, write
+    assert next(r for r in EMPLOYEE_ROLES if r["code"] == "md")["access"] == "md"
+    assert next(r for r in PERMISSION_ROLES if r["code"] == "md")["label"] == "MD"
+
+
+def test_an_ordinary_work_order_still_goes_to_the_master(tenant, portal):
+    md = staff_session(tenant, portal, "md")
+    wo = build_order(tenant, place=False)
+    assert md.post("/api/erp/inquiry/%d/md-approval" % wo["id"], json={"approve": True}).status_code == 403
+    assert tenant.post("/api/erp/inquiry/%d/md-approval" % wo["id"], json={"approve": True}).status_code == 200
+    assert not [i for i in md.get("/api/approvals/inbox").json()["items"] if i.get("doc_id") == wo["id"]]
+
+
+def test_a_budget_allocated_again_goes_back_to_the_md(tenant, portal):
+    md = staff_session(tenant, portal, "md")
+    wo = build_order(tenant, place=False)
+    assert tenant.post("/api/erp/inquiry/%d/md-approval" % wo["id"], json={"approve": True}).status_code == 200
+    bom = tenant.get("/api/erp/inquiry").json()["rows"]
+    assert next(r for r in bom if r["id"] == wo["id"])["approval_status"] == "approved"
+    items = tenant.get("/api/erp/items?kind=RM").json()
+    rm = (items.get("items") or items.get("rows") or items)[0]["item_code"]
+    fg_code = tenant.get("/api/erp/items?kind=FG").json()
+    fg_code = (fg_code.get("items") or fg_code.get("rows") or fg_code)[0]["item_code"]
+    res = tenant.post("/api/erp/bom/build", json={"work_order_id": wo["id"], "lines": [
+        {"fg_code": fg_code, "rm_code": rm, "qty": 200, "rate": 40}]})
+    assert res.status_code == 200, res.text
+    assert "more than was approved" in res.json()["message"]
+    assert res.json()["work_order"]["approval_status"] == "pending"
+    inbox = md.get("/api/approvals/inbox").json()["items"]
+    assert any(i["kind"] == "step" and i.get("doc_id") == wo["id"] for i in inbox)
+
+
+def test_the_md_cannot_change_things(tenant, portal):
+    md = staff_session(tenant, portal, "md")
+    assert md.post("/api/customers", json={"name": "Nope Ltd"}).status_code == 403
+    assert md.get("/api/customers").status_code == 200
+
+
+def test_without_an_md_the_master_still_signs(tenant):
+    make_employee(tenant, permission_role="staff")
+    wo = build_order(tenant, place=False)
+    assert tenant.post("/api/erp/inquiry/%d/md-approval" % wo["id"], json={"approve": True}).status_code == 200
+
+
+def test_a_budget_brought_down_needs_nobody(tenant, portal):
+    staff_session(tenant, portal, "md")
+    wo = build_order(tenant, place=False)
+    assert tenant.post("/api/erp/inquiry/%d/md-approval" % wo["id"], json={"approve": True}).status_code == 200
+    rm = tenant.get("/api/erp/items?kind=RM").json()
+    rm = (rm.get("items") or rm.get("rows") or rm)[0]["item_code"]
+    fg = tenant.get("/api/erp/items?kind=FG").json()
+    fg = (fg.get("items") or fg.get("rows") or fg)[0]["item_code"]
+    res = tenant.post("/api/erp/bom/build", json={"work_order_id": wo["id"], "lines": [
+        {"fg_code": fg, "rm_code": rm, "qty": 50, "rate": 40}]})
+    assert res.status_code == 200, res.text
+    assert res.json()["work_order"]["approval_status"] == "approved"

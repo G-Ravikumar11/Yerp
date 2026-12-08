@@ -1243,7 +1243,7 @@ def wo_approve(order_id: int, body: WoActionIn, request: Request,
     """The project head's decision. A separate right from raising the order,
     because the whole point of the provisional state is that the person who
     priced it is not the person who commits the business to it."""
-    client, actor_id, actor_name = wo_actor(request, db, "subcontracts.approve")
+    client, actor_id, actor_name = wo_actor(request, db, ("subcontracts.approve", "budgets.approve"))
     refuse_colleague(request)
     order = wo_or_404(db, client.id, order_id)
     nxt = wo_decide_step(db, client, order, actor_id, actor_name, True, body.comments,
@@ -1263,7 +1263,7 @@ def wo_approve(order_id: int, body: WoActionIn, request: Request,
 @router.post("/api/wo/orders/{order_id}/reject")
 def wo_reject(order_id: int, body: WoActionIn, request: Request,
               db: Session = Depends(get_db)):
-    client, actor_id, actor_name = wo_actor(request, db, "subcontracts.approve")
+    client, actor_id, actor_name = wo_actor(request, db, ("subcontracts.approve", "budgets.approve"))
     refuse_colleague(request)
     order = wo_or_404(db, client.id, order_id)
     wo_decide_step(db, client, order, actor_id, actor_name, False, body.comments)
