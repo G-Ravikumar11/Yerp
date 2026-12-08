@@ -1683,6 +1683,7 @@ namespace YerpBiometric
             {
                 if (list.Contains("--setup")) return Setup.Run();
                 if (list.Contains("--works")) { Console.WriteLine("ok " + Updater.OwnVersion()); return 0; }   // a new build proving it starts
+                if (list.Contains("--probe")) { Setup.Probe(Path.Combine(Here, "probe.txt")); return 0; }      // the set-up, as SYSTEM
                 var from = list.IndexOf("--update-from");                    // the same update by hand, from a .cs file here
                 if (from >= 0 && from + 1 < args.Length)
                 {
@@ -2156,6 +2157,68 @@ namespace YerpBiometric
             return string.Format("/Create /F /TN \"{0}\" /SC MINUTE /MO 1 /RU {2} /RL HIGHEST /TR \"\\\"{1}\\\" --once --quiet\"", Program.Task, exe, runAs);
         }
 
+        /// <summary>Every attendance database the account this runs as can read on this computer's SQL Servers, with its newest
+        /// punch, one "server TAB database TAB newest" a line into `file`. The set-up runs this as SYSTEM, the account the
+        /// every-minute task uses.</summary>
+        public static void Probe(string file)
+        {
+            var lines = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var s in ServerCandidates(""))
+            {
+                try
+                {
+                    using (var c = new SqlDb(s, "master", "", "", 6))
+                    {
+                        string instance = "";
+                        try { instance = Attendance.Str(c.Query("SELECT @@SERVERNAME")[0][0]); } catch (SqlException) { }
+                        if (instance.Length > 0 && !seen.Add(instance)) continue;
+                        var dbs = AttendanceDatabases(c);
+                        var dates = NewestIn(c, dbs);
+                        foreach (var n in dbs) lines.Add(s + "\t" + n + "\t" + dates[n]);
+                    }
+                }
+                catch (Exception) { }
+            }
+            var tmp = file + ".tmp";
+            File.WriteAllLines(tmp, lines, new UTF8Encoding(false));
+            if (File.Exists(file)) File.Delete(file);
+            File.Move(tmp, file);
+        }
+
+        /// <summary>What the every-minute task's account (SYSTEM) can read, found by running this program once as SYSTEM
+        /// through a one-off Windows task: the freshest attendance database it sees. An earlier set-up gave SYSTEM access to a
+        /// database this window's account may not open; then no SQL login is needed at all.</summary>
+        static bool ProbeAsSystem(out string server, out string database, out string newest)
+        {
+            server = database = newest = "";
+            var file = Path.Combine(Program.Here, "probe.txt");
+            const string name = "YERP Biometric probe";
+            try { if (File.Exists(file)) File.Delete(file); } catch (Exception) { }
+            var exe = Path.Combine(Program.Here, "YerpBiometric.exe");
+            var made = RunTool("schtasks", string.Format("/Create /F /TN \"{0}\" /SC ONCE /ST 00:00 /RU SYSTEM /RL HIGHEST /TR \"\\\"{1}\\\" --probe\"", name, exe));
+            if (made != null && !made.ToLowerInvariant().Contains("success")) return false;
+            try
+            {
+                if (RunTool("schtasks", string.Format("/Run /TN \"{0}\"", name)) != null) return false;
+                for (int i = 0; i < 60 && !File.Exists(file); i++) Thread.Sleep(1000);
+                if (!File.Exists(file)) return false;
+                foreach (var line in File.ReadAllLines(file, Encoding.UTF8))
+                {
+                    var parts = line.Split('\t');
+                    if (parts.Length < 3) continue;
+                    if (database.Length == 0 || string.CompareOrdinal(parts[2], newest) > 0) { server = parts[0]; database = parts[1]; newest = parts[2]; }
+                }
+                return database.Length > 0;
+            }
+            catch (Exception) { return false; }
+            finally
+            {
+                RunTool("schtasks", string.Format("/Delete /F /TN \"{0}\"", name));
+                try { if (File.Exists(file)) File.Delete(file); } catch (Exception) { }
+            }
+        }
+
         static bool InstallTask()
         {
             var problem = RunTool("schtasks", TaskCommand("SYSTEM"));
@@ -2239,6 +2302,8 @@ namespace YerpBiometric
             Console.WriteLine("3. Finding the attendance database ...");
             SqlDb db = null;
             string server = "", user = "", password = "";
+            bool systemOnly = false;            // the sync's SYSTEM account already reads the live database; this window cannot
+            string systemDatabase = "";
             // Every SQL Server here is searched first, even when config.ini already names one: an earlier set-up could only
             // see an old copy (etimetracklite1 on .\SQLEXPRESS, last punch 2020) while eTimeTrackLite writes to another
             // server's database - and reusing the login it made there kept the sync on the old copy (8 Dec 2026).
@@ -2290,6 +2355,19 @@ namespace YerpBiometric
                 // live etimetracklite on the main server took only its own login, and the set-up took the 2020 copy).
                 if (locked.Count > 0 && (db == null || Stale(bestNewest)))
                 {
+                    Console.WriteLine("   checking what the every-minute sync (the computer's SYSTEM account) can read ...");
+                    string sysServer, sysDatabase, sysNewest;
+                    if (ProbeAsSystem(out sysServer, out sysDatabase, out sysNewest) && !Stale(sysNewest)
+                        && (bestNewest == null || string.CompareOrdinal(sysNewest, bestNewest) > 0))
+                    {
+                        systemOnly = true; server = sysServer; systemDatabase = sysDatabase;
+                        Console.WriteLine(string.Format("   the sync already reads {0} on {1} (newest punch {2}) - no login is needed", sysDatabase, sysServer, Age(sysNewest)));
+                        if (db != null) { db.Dispose(); db = null; }
+                        if (first != null) { first.Dispose(); first = null; }
+                    }
+                }
+                if (!systemOnly && locked.Count > 0 && (db == null || Stale(bestNewest)))
+                {
                     var target = locked[0];
                     Console.WriteLine();
                     Console.WriteLine("   !! " + target.Value + " on " + target.Key + " looks like eTimeTrackLite's database, but this Windows account");
@@ -2319,7 +2397,7 @@ namespace YerpBiometric
                     }
                 }
                 // Nothing this Windows account can read: the SQL login an earlier set-up made, if it still signs in.
-                if (db == null && cfg.Get("database", "server").Length > 0 && cfg.Get("database", "user").Length > 0)
+                if (db == null && !systemOnly && cfg.Get("database", "server").Length > 0 && cfg.Get("database", "user").Length > 0)
                 {
                     try
                     {
@@ -2334,7 +2412,7 @@ namespace YerpBiometric
                     }
                     catch (SqlException) { }
                 }
-                if (db == null && first != null)
+                if (db == null && !systemOnly && first != null)
                 {
                     db = first; server = firstServer;
                     Console.WriteLine("   No SQL Server on this computer holds eTimeTrackLite's tables. They may be on another");
@@ -2342,7 +2420,7 @@ namespace YerpBiometric
                     Console.WriteLine("   name if you know it is on " + firstServer + "; otherwise close this window.");
                 }
             }
-            for (int tries = 1; db == null && tries <= 3; tries++)
+            for (int tries = 1; db == null && !systemOnly && tries <= 3; tries++)
             {
                 Console.WriteLine("   Could not sign in automatically. Use the SQL Server login you use in Management Studio.");
                 var candidates = ServerCandidates("");
@@ -2352,7 +2430,7 @@ namespace YerpBiometric
                 try { db = new SqlDb(server, "master", user, password); }
                 catch (SqlException exc) { Console.WriteLine("   Could not connect: " + Program.Short(exc)); }
             }
-            if (db == null)
+            if (db == null && !systemOnly)
             {
                 Console.WriteLine("   Giving up on the database. Ask for help with the message above.");
                 return 1;
@@ -2360,7 +2438,14 @@ namespace YerpBiometric
 
             string database, signInUser = "", signInPassword = "";
             bool asSystem = false;
-            using (db)
+            if (systemOnly)
+            {
+                database = systemDatabase; asSystem = true; user = ""; password = "";
+                Console.WriteLine();
+                Console.WriteLine("4. Read-only access for the every-minute sync ...");
+                Console.WriteLine("   the computer's SYSTEM account already reads " + database + " (no password is kept)");
+            }
+            else using (db)
             {
                 var dbs = AttendanceDatabases(db);
                 var dates = NewestIn(db, dbs);
@@ -2428,18 +2513,32 @@ namespace YerpBiometric
             Console.WriteLine("   saved config.ini");
 
             Console.WriteLine();
-            Console.WriteLine("5. Reading the attendance system ...");
             // The SYSTEM account cannot be tried from this window: it reads with however this window signed in (this Windows
             // account, or the login typed at step 3) for the check and the first send. That login is not saved.
             var here = Settings.Read(Program.ConfigPath);
             if (asSystem) { here.Set("database", "user", signInUser); here.Set("database", "password", signInPassword); }
-            try { if (!Program.Check(here)) return 1; }
-            catch (Exception exc) { Console.WriteLine("   Could not read it: " + Program.Short(exc)); return 1; }
+            if (systemOnly)
+            {
+                // This window may not open the database at all, so the check and the first send are the every-minute task's
+                // own run (step 7), asked to send the last 7 days again.
+                Console.WriteLine("5. Reading the attendance system: done by the every-minute sync itself, in step 7.");
+                var st = State.Load(Program.StatePath);
+                st.From = DateTime.Today.AddDays(-7).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                st.Save(Program.StatePath);
+                Console.WriteLine();
+                Console.WriteLine("6. The last 7 days' punches: sent by that run.");
+            }
+            else
+            {
+                Console.WriteLine("5. Reading the attendance system ...");
+                try { if (!Program.Check(here)) return 1; }
+                catch (Exception exc) { Console.WriteLine("   Could not read it: " + Program.Short(exc)); return 1; }
 
-            Console.WriteLine();
-            Console.WriteLine("6. Sending the last 7 days' punches ...");
-            try { Program.RunOnce(here, 7); }
-            catch (Exception exc) { Console.WriteLine("   Failed: " + Program.Short(exc)); return 1; }
+                Console.WriteLine();
+                Console.WriteLine("6. Sending the last 7 days' punches ...");
+                try { Program.RunOnce(here, 7); }
+                catch (Exception exc) { Console.WriteLine("   Failed: " + Program.Short(exc)); return 1; }
+            }
 
             Console.WriteLine();
             Console.WriteLine("7. Starting the every-minute sync ...");
