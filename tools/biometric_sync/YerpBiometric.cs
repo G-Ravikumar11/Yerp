@@ -1697,6 +1697,16 @@ namespace YerpBiometric
                 if (list.Contains("--once") || backfill > 0)
                 {
                     Log.Quiet = list.Contains("--quiet");
+                    // A run that hangs (a database, a machine or the network that never answers) must not stop every run
+                    // after it: Windows starts no new run while one is going (8 Dec 2026: one stuck from 17:20). After 15
+                    // minutes it ends itself, and the next minute's run starts afresh.
+                    if (backfill == 0)
+                        new Thread(() =>
+                        {
+                            Thread.Sleep(TimeSpan.FromMinutes(15));
+                            try { Log.Warn("this run took over 15 minutes - ended, so the next one can start"); } catch (Exception) { }
+                            Environment.Exit(3);
+                        }) { IsBackground = true }.Start();
                     try { RunOnce(cfg, backfill); }
                     finally { Updater.Maybe(cfg); }      // even a run that could not read the database takes a newer program
                     return 0;
