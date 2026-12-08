@@ -43,6 +43,8 @@ const numericDate = (d?: string | null) => { const m = /^(\d{4})-(\d{2})-(\d{2})
 
 export default function PayrollPage() {
   const q = usePayslips()
+  // Read only (the MD): the payslips and the exports, nothing to run or write.
+  const canManage = useSession().can('payroll.manage')
   const [open, setOpen] = useState<number | null>(null)
   const [creating, setCreating] = useState(false)
   const [running, setRunning] = useState(false)
@@ -70,7 +72,7 @@ export default function PayrollPage() {
   ]
   return (
     <>
-      <PageHeader eyebrow="People" title="Payroll" description="Payslips and payment. Run everyone's at once, or write one for a single person." actions={<><Button variant="outline" onClick={() => setExcel(true)} title="Every stored month, or a period of your choice"><Download /> Excel</Button><Button variant="outline" onClick={() => setStructure(true)}><ListChecks /> Salary structure</Button><Button variant="outline" onClick={() => setRunning(true)}><Play /> Run payroll</Button><Button onClick={() => setCreating(true)}><Plus /> New payslip</Button></>} />
+      <PageHeader eyebrow="People" title="Payroll" description="Payslips and payment. Run everyone's at once, or write one for a single person." actions={<><Button variant="outline" onClick={() => setExcel(true)} title="Every stored month, or a period of your choice"><Download /> Excel</Button><Button variant="outline" onClick={() => setStructure(true)}><ListChecks /> Salary structure</Button>{canManage && <><Button variant="outline" onClick={() => setRunning(true)}><Play /> Run payroll</Button><Button onClick={() => setCreating(true)}><Plus /> New payslip</Button></>}</>} />
       <AutoPayroll />
       <MonthPanel />
       <FilterBar filters={filters} placeholder="Search by number, employee or status..." />

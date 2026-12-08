@@ -50,6 +50,7 @@ function LeaveAccrual() {
 
 export default function LeavePage() {
   const q = useLeaveRequests()
+  const canDecide = useSession().can('leave.approve')
   const [filter, setFilter] = useState<Filter>('all')
   const [deciding, setDeciding] = useState<{ row: LeaveRow; action: 'approve' | 'reject' } | null>(null)
   const decide = useAction((v: { row: LeaveRow; action: 'approve' | 'reject' }) => decideLeave(v.row.id, v.action), { invalidate: [leaveKeys.all, ['approvals']], success: (r) => r.message || 'Done', onSuccess: () => setDeciding(null) })
@@ -70,7 +71,7 @@ export default function LeavePage() {
       id: 'act',
       header: '',
       align: 'right',
-      cell: (l) => l.status === 'pending' ? (
+      cell: (l) => l.status === 'pending' && canDecide ? (
         <div className="flex justify-end gap-1.5"><Button size="sm" onClick={() => setDeciding({ row: l, action: 'approve' })}>Approve</Button><Button size="sm" variant="outline" className="text-danger" onClick={() => setDeciding({ row: l, action: 'reject' })}>Reject</Button></div>
       ) : <span className="text-xs text-muted-foreground">{l.approved_by}</span>,
     },

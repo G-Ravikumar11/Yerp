@@ -83,8 +83,8 @@ def test_a_right_belongs_to_one_card_only():
 def test_the_people_card_can_be_set_like_any_other():
     people = next(p for p in CARDS if p["code"] == "people")
     assert "locked" not in people
-    assert people["read"] == ["people.manage"]
-    assert people["write"] == ["payroll.manage", "recruitment.manage", "attendance.view_team", "leave.approve"]
+    assert people["read"] == ["people.view"]
+    assert people["write"] == ["people.manage", "payroll.manage", "recruitment.manage", "attendance.view_team", "leave.approve"]
 
 
 def test_the_master_is_on_read_and_write_everywhere():
@@ -99,6 +99,8 @@ def test_each_roles_preset_lands_on_the_cards_it_should():
     # HR writes in the People portal and only reads in every other.
     assert levels("hr") == {"projects": "read", "clients": "read", "subcontractors": "read", "store": "read",
                             "money": "read", "people": "write"}
+    # The MD reads every portal, the People portal included, and writes in none.
+    assert set(levels("md").values()) == {"read"}
     # Whoever signs off the work does not also pay for it.
     assert levels("project_manager")["money"] == "read"
 

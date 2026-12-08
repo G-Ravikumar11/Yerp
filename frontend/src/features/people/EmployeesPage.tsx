@@ -10,12 +10,15 @@ import { prefetchEmployee, useEmployees, useHrStats, type Employee } from '@/api
 import { formatDate } from '@/lib/format'
 import { prefetchAddEmployee } from '@/lib/prefetch'
 import { EmployeeFormModal } from './EmployeeFormModal'
+import { useSession } from '@/lib/session'
 
 type Tab = '' | 'active' | 'onboarding' | 'offboarding' | 'terminated'
 export const EMPLOYEE_TONE: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> = { active: 'success', onboarding: 'warning', offboarding: 'warning', terminated: 'neutral' }
 
 export default function EmployeesPage() {
   const nav = useNavigate()
+  // Somebody who only reads the People portal (the MD) sees everybody and adds nobody.
+  const canManage = useSession().can('people.manage')
   const [tab, setTab] = useState<Tab>('')
   const qc = useQueryClient()
   // Everybody in one read; the tabs filter it here, so switching tab is instant rather than another trip.
@@ -47,7 +50,7 @@ export default function EmployeesPage() {
 
   return (
     <>
-      <PageHeader eyebrow="People" title="Employees" description="Everyone who works for the business, the department each belongs to, and what each may do. What you set here is what they see when they sign in." actions={<Button onClick={() => setCreating(true)} onMouseEnter={() => prefetchAddEmployee(qc)} onFocus={() => prefetchAddEmployee(qc)}><Plus /> Add an employee</Button>} />
+      <PageHeader eyebrow="People" title="Employees" description="Everyone who works for the business, the department each belongs to, and what each may do. What you set here is what they see when they sign in." actions={canManage && <Button onClick={() => setCreating(true)} onMouseEnter={() => prefetchAddEmployee(qc)} onFocus={() => prefetchAddEmployee(qc)}><Plus /> Add an employee</Button>} />
       <StatGrid>
         <Stat label="Employees" value={s?.total_employees ?? 0} loading={stats.isPending} />
         <Stat label="Active" value={s?.active ?? 0} loading={stats.isPending} />

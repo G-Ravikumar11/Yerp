@@ -15,7 +15,7 @@ from app.db import SessionLocal
 from app.core import app_limits
 from app.core.person import set_colleague, set_employee, set_master
 from app.core.config import ADMIN_PANEL_MIN_LENGTH, logger
-from app.core.permissions import (is_no_access, HO_FOLLOW_UP_ONLY_ROLES, HO_QS_ONLY, HO_QS_ONLY_REFUSAL, HR_ONLY, PORTAL_PERMISSIONS,
+from app.core.permissions import (is_no_access, HO_FOLLOW_UP_ONLY_ROLES, HO_QS_ONLY, HO_QS_ONLY_REFUSAL, HR_ONLY, PORTAL_PERMISSIONS, reads_people,
                                   employee_can, permissions_for)
 from app.core.security import admin_panel_password, hash_password, verify_password
 
@@ -162,7 +162,7 @@ def require_items_access(request, db, permission="items.manage"):
     # One right, or several of which any will do: the plant register is kept
     # by the store and by the project office alike.
     wanted = (permission,) if isinstance(permission, str) else tuple(permission or ())
-    if wanted and not any(employee_can(emp, p) for p in wanted):
+    if wanted and not any(employee_can(emp, p) for p in wanted) and not reads_people(emp, wanted, request.method):
         if set(wanted) <= HO_QS_ONLY:
             # Not something HR hands out: say who does it rather than whom to ask.
             raise HTTPException(
@@ -341,7 +341,7 @@ def require_employee_permission(request: Request, db: Session, permission: str):
     """Employee session + a specific right. The message names the action rather
     than saying "forbidden", so the person knows to ask HR for it."""
     emp = get_employee_user(request, db)
-    if not employee_can(emp, permission):
+    if not employee_can(emp, permission) and not reads_people(emp, (permission,), request.method):
         label = next((p["label"] for p in PORTAL_PERMISSIONS if p["key"] == permission),
                      permission)
         raise HTTPException(
