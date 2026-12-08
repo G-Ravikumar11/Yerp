@@ -58,25 +58,47 @@ namespace YerpBiometric
     {
         readonly TcpListener listener;
         readonly int key;
-        readonly byte[] log;
-        readonly int records;
+        readonly byte[] log, userList;
+        readonly int records, users;
+        byte[] current;
+        /// <summary>A command at which the machine hangs up, as one switched off part way would; 0 for none.</summary>
+        public int HangUpAt;
         public readonly int Port;
         public readonly List<int> Commands = new List<int>();
         public bool KeyRight, ChecksumsRight = true;
 
-        public FakeMachine(int key, List<KeyValuePair<string, DateTime>> punches)
+        /// <summary>`oldForm`: punches kept as 8 bytes with the machine's internal number (uid), and a user list of 72 bytes a
+        /// person to turn it into the number they punch with - as the oldest machines do.</summary>
+        public FakeMachine(int key, List<KeyValuePair<string, DateTime>> punches, bool oldForm = false)
         {
             this.key = key;
             records = punches.Count;
-            log = new byte[4 + 40 * records];
-            ZkClient.Put32(log, 0, 40 * records);
+            var people = punches.Select(x => x.Key).Distinct().ToList();
+            users = people.Count;
+            var size = oldForm ? 8 : 40;
+            log = new byte[4 + size * records];
+            ZkClient.Put32(log, 0, size * records);
             for (int i = 0; i < records; i++)
             {
-                var at = 4 + 40 * i;
+                var at = 4 + size * i;
+                if (oldForm)
+                {
+                    ZkClient.Put16(log, at, 100 + people.IndexOf(punches[i].Key));       // uid, not the number punched with
+                    ZkClient.Put32(log, at + 3, (int)ZkClient.Encode(punches[i].Value));
+                    continue;
+                }
                 ZkClient.Put16(log, at, i + 1);
                 var user = System.Text.Encoding.ASCII.GetBytes(punches[i].Key);
                 Buffer.BlockCopy(user, 0, log, at + 2, user.Length);
                 ZkClient.Put32(log, at + 27, (int)ZkClient.Encode(punches[i].Value));
+            }
+            userList = new byte[4 + 72 * users];
+            ZkClient.Put32(userList, 0, 72 * users);
+            for (int u = 0; u < users; u++)
+            {
+                ZkClient.Put16(userList, 4 + 72 * u, 100 + u);
+                var id = System.Text.Encoding.ASCII.GetBytes(people[u]);
+                Buffer.BlockCopy(id, 0, userList, 4 + 72 * u + 48, id.Length);
             }
             listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
@@ -133,6 +155,7 @@ namespace YerpBiometric
                         var p = Exact(s, ZkClient.Get32(head, 4));
                         int cmd = ZkClient.Get16(p, 0), reply = ZkClient.Get16(p, 6);
                         Commands.Add(cmd);
+                        if (cmd == HangUpAt) return;
                         if (!SumRight(p)) ChecksumsRight = false;
                         var data = p.Skip(8).ToArray();
                         if (cmd == ZkClient.CONNECT) Answer(s, ZkClient.ACK_UNAUTH, session, reply, new byte[0]);
@@ -144,13 +167,15 @@ namespace YerpBiometric
                         else if (cmd == ZkClient.GET_FREE_SIZES)
                         {
                             var sizes = new byte[92];
+                            ZkClient.Put32(sizes, 16, users);
                             ZkClient.Put32(sizes, 32, records);
                             Answer(s, ZkClient.ACK_OK, session, reply, sizes);
                         }
                         else if (cmd == ZkClient.PREPARE_BUFFER)
                         {
+                            current = ZkClient.Get16(data, 1) == ZkClient.USERTEMP_RRQ && ZkClient.Get32(data, 3) == ZkClient.FCT_USER ? userList : log;
                             var ok = new byte[9];
-                            ZkClient.Put32(ok, 1, log.Length);
+                            ZkClient.Put32(ok, 1, current.Length);
                             Answer(s, ZkClient.ACK_OK, session, reply, ok);
                         }
                         else if (cmd == ZkClient.READ_BUFFER)
@@ -161,8 +186,8 @@ namespace YerpBiometric
                             ZkClient.Put32(ready, 0, size);
                             Answer(s, ZkClient.PREPARE_DATA, session, reply, ready);
                             var half = size / 2;
-                            Answer(s, ZkClient.DATA, session, reply, log.Skip(start).Take(half).ToArray());
-                            Answer(s, ZkClient.DATA, session, reply, log.Skip(start + half).Take(size - half).ToArray());
+                            Answer(s, ZkClient.DATA, session, reply, current.Skip(start).Take(half).ToArray());
+                            Answer(s, ZkClient.DATA, session, reply, current.Skip(start + half).Take(size - half).ToArray());
                             Answer(s, ZkClient.ACK_OK, session, reply, new byte[0]);
                         }
                         else if (cmd == ZkClient.EXIT) { Answer(s, ZkClient.ACK_OK, session, reply, new byte[0]); return; }
@@ -237,6 +262,67 @@ namespace YerpBiometric
             catch (Exception exc) { refused = exc.Message; }
             Check("a wrong comm key is said as such", refused.Contains("comm key"), refused);
 
+            // Every form of punch record, read as the machines' own software reads it.
+            var t1 = new DateTime(2026, 12, 8, 16, 5, 0);
+            var sixteen = new byte[32];
+            ZkClient.Put32(sixteen, 0, 800030); ZkClient.Put32(sixteen, 4, (int)ZkClient.Encode(t1));
+            ZkClient.Put32(sixteen, 16, 42); ZkClient.Put32(sixteen, 20, (int)ZkClient.Encode(t1.AddMinutes(1)));
+            var got16 = ZkClient.Parse(sixteen, 16);
+            Check("16-byte records: the number as a number", got16.Count == 2 && got16[0].User == "800030" && got16[0].Time == t1 && got16[1].User == "42");
+            // 49 bytes a record, and the 9 filler bytes some firmware puts in front.
+            var filler = new byte[] { 0xFF, (byte)'2', (byte)'5', (byte)'5', 0, 0, 0, 0, 0 };
+            var long49 = new byte[9 + 49 * 3];
+            Buffer.BlockCopy(filler, 0, long49, 0, 9);
+            for (int i = 0; i < 3; i++)
+            {
+                var at = 9 + 49 * i;
+                var id = System.Text.Encoding.ASCII.GetBytes("10048" + i);
+                Buffer.BlockCopy(id, 0, long49, at + 2, id.Length);
+                ZkClient.Put32(long49, at + 27, (int)ZkClient.Encode(t1.AddMinutes(i)));
+            }
+            var got49 = ZkClient.Parse(long49, 49);
+            Check("records longer than 40 bytes, with the filler in front", got49.Count == 3 && got49[2].User == "100482" && got49[2].Time == t1.AddMinutes(2),
+                  string.Join(",", got49.Select(x => x.User + "@" + x.Time.ToString("HH:mm"))));
+            var junk = "";
+            try { ZkClient.Parse(new byte[10], 0); } catch (ApplicationException exc) { junk = exc.Message; }
+            Check("a log that makes no sense is said so, not looped over", junk.Contains("could not be made sense of"), junk);
+            // The oldest machines: 8 bytes a punch with the machine's internal number, turned into the person's by its user list.
+            var old = new FakeMachine(0, new List<KeyValuePair<string, DateTime>> { new KeyValuePair<string, DateTime>("800030", t1), new KeyValuePair<string, DateTime>("5", t1.AddMinutes(2)) }, true);
+            List<MachineLog> oldLogs;
+            using (var z = ZkClient.Open("127.0.0.1", old.Port, 0, 4000)) oldLogs = z.ReadLogs();
+            Check("8-byte records are read with the machine's user list", oldLogs.Count == 2 && oldLogs[0].User == "800030" && oldLogs[1].User == "5" && oldLogs[0].Time == t1,
+                  string.Join(",", oldLogs.Select(x => x.User + "@" + x.Time)));
+
+            // A machine that takes the connection and then says nothing: given up on within seconds, as away.
+            var silent = new TcpListener(IPAddress.Loopback, 0); silent.Start();
+            var silentPort = ((IPEndPoint)silent.LocalEndpoint).Port;
+            new Thread(() => { try { var c = silent.AcceptTcpClient(); Thread.Sleep(30000); c.Close(); } catch (Exception) { } }) { IsBackground = true }.Start();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Exception quiet = null;
+            try { Machines.Reader(new Machine { Id = "70", Address = "127.0.0.1", Port = silentPort }); } catch (Exception exc) { quiet = exc; }
+            Check("a machine that never answers is given up on within 20 seconds, as away", quiet is Machines.MachineAway && clock.Elapsed.TotalSeconds < 20,
+                  (quiet == null ? "no error" : quiet.GetType().Name + ": " + quiet.Message) + " after " + clock.Elapsed.TotalSeconds.ToString("0.0") + " s");
+            silent.Stop();
+            // Something else on the port (a web page): not taken for a machine.
+            var web = new TcpListener(IPAddress.Loopback, 0); web.Start();
+            var webPort = ((IPEndPoint)web.LocalEndpoint).Port;
+            new Thread(() => { try { using (var c = web.AcceptTcpClient()) { var b = System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 400 Bad Request\r\n\r\n"); c.GetStream().Write(b, 0, b.Length); Thread.Sleep(500); } } catch (Exception) { } }) { IsBackground = true }.Start();
+            Exception notZk = null;
+            try { Machines.Reader(new Machine { Id = "71", Address = "127.0.0.1", Port = webPort }); } catch (Exception exc) { notZk = exc; }
+            Check("something that is not a machine is said so", notZk is Machines.MachineAway && notZk.Message.Contains("not a ZKTeco"), notZk == null ? "no error" : notZk.Message);
+            web.Stop();
+            // A machine that hangs up part way through its log: an error for this turn, tried again at the next, not left 30 minutes.
+            var cut = new FakeMachine(0, punches) { HangUpAt = ZkClient.READ_BUFFER };
+            var cutState = new State();
+            var cutTables = new Dictionary<string, KeyValuePair<string[], List<object[]>>> {
+                { "Employees", Employees() },
+                { "Devices", T(new[] { "DeviceId", "DeviceFName", "IpAddress", "CommKey", "PortNo", "ConnectionType", "DeviceDirection" },
+                               new object[] { 82, "Office", "127.0.0.1", "0", cut.Port.ToString(), "Tcp/IP", "" }) },
+            };
+            string cutSaid; int cutReached;
+            Machines.Add(Cfg(), new FakeDb(cutTables), now.Date, new List<Punch>(), cutState, out cutSaid, out cutReached);
+            Check("a machine that hangs up part way is tried again next turn, not left 30 minutes", cutSaid.Contains("Office (82) 127.0.0.1: could not read") && !cutState.Away.ContainsKey("82") && cutReached == 0, cutSaid);
+
             // A run with eTimeTrackLite closed: the machine is read, and only the punch the database lacks is added.
             var month = string.Format("DeviceLogs_{0}_{1}", now.Month, now.Year);
             machine = new FakeMachine(1234, punches);
@@ -282,6 +368,26 @@ namespace YerpBiometric
             Program.RunOnce(off, 0, new FakeDb(tables), send);
             Check("read = off leaves the machines alone", (string)((Dictionary<string, object>)bodies[0]["report"])["machines"] == "");
             File.Delete(Program.StatePath);
+            Check("the machines and everybody's number are kept beside the program", File.Exists(Machines.CachePath));
+
+            // The database will not open: the machines are still read, from the list kept, and their punches sent with the error.
+            var spare = new FakeMachine(1234, punches);
+            Machines.Keep(new List<Machine> { new Machine { Id = "82", Name = "Office", Address = "127.0.0.1", Port = spare.Port, Key = 1234, Direction = "in" } },
+                          new Dictionary<string, Attendance.Person> { { "800030", new Attendance.Person { Number = "800030", Code = "E-30", Name = "Uma" } } });
+            if (File.Exists(Program.StatePath)) File.Delete(Program.StatePath);
+            bodies.Clear();
+            try { Program.RunOnce(Cfg(), 0, new BrokenDb(), send); } catch (Exception) { }
+            var rescued = bodies.Count > 0 ? ((System.Collections.IEnumerable)bodies[0]["punches"]).Cast<Dictionary<string, object>>().ToList() : new List<Dictionary<string, object>>();
+            var errorSaid = bodies.Count > 0 ? (Dictionary<string, object>)bodies[0]["report"] : new Dictionary<string, object>();
+            Check("with the database shut, today's punches still come from the machine, under the HR code",
+                  rescued.Any(x => (string)x["employee_code"] == "E-30" && (string)x["device"] == "82") && ((string)errorSaid["error"]).Contains("Login failed")
+                  && Convert.ToInt32(errorSaid["direct"]) == rescued.Count && rescued.Count == 2,
+                  string.Join(",", rescued.Select(x => x["employee_code"] + "@" + x["time"])));
+            bodies.Clear();
+            try { Program.RunOnce(Cfg(), 0, new BrokenDb(), send); } catch (Exception) { }
+            Check("and are not sent again the next minute", bodies.Count == 1 && ((System.Collections.ICollection)bodies[0]["punches"]).Count == 0);
+            File.Delete(Program.StatePath);
+            File.Delete(Machines.CachePath);
         }
 
         static Settings Cfg(string send = "code")

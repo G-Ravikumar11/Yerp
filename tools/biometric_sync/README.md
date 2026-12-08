@@ -44,6 +44,8 @@ when it is opened. A punch sent this way is the same punch eTimeTrackLite later 
 nothing arrives twice. A machine that does not answer is tried again after 30 minutes; Y ERP's Biometric tab names it.
 Machines on a USB lead, or that send over the internet themselves, cannot be read this way. In `config.ini`, `[machines]`
 `read = off` turns it off, `always` reads them every few minutes whatever eTimeTrackLite does.
+The list of machines and everybody's number on them is kept in `machines.json` beside the program, so the machines are
+still read when the attendance database itself cannot be opened.
 
 ## It updates itself
 
@@ -101,5 +103,6 @@ The Biometric tab says **Working** when punches are arriving.
 | `run_now.bat` | Sends once. |
 | `install_task.bat` / `remove_task.bat` | Starts / stops the every-minute task (as administrator). |
 | `make_reader_login.sql` | The read-only access, to give by hand in Management Studio if the set-up could not. |
+| `machines.json` | The machines and people's numbers, kept by the program for reading the machines when the database is shut. |
 | `config.ini` | The settings. Holds a key (and a password if a SQL login is used): keep the folder where only administrators can open it. |
 | `test\SelfTest.cs` | Tests, run by the Y ERP test suite on Windows; not part of the package. |

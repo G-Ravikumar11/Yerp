@@ -503,10 +503,13 @@ namespace YerpBiometric
     public class ZkClient : IDisposable
     {
         public const int CONNECT = 1000, EXIT = 1001, AUTH = 1102, ACK_OK = 2000, ACK_UNAUTH = 2005, PREPARE_DATA = 1500, DATA = 1501,
-                         FREE_DATA = 1502, PREPARE_BUFFER = 1503, READ_BUFFER = 1504, GET_FREE_SIZES = 50, ATTLOG_RRQ = 13;
+                         FREE_DATA = 1502, PREPARE_BUFFER = 1503, READ_BUFFER = 1504, GET_FREE_SIZES = 50, ATTLOG_RRQ = 13,
+                         USERTEMP_RRQ = 9, FCT_USER = 5;
         const int USHRT_MAX = 65535;
         TcpClient tcp; NetworkStream stream; UdpClient udp;
         int session, reply = USHRT_MAX - 1;
+        /// <summary>However slowly a machine answers, one reading of it ends by then (Environment.TickCount).</summary>
+        int deadline = Environment.TickCount + 180000;
         public bool ByTcp { get { return tcp != null; } }
 
         public class Reply { public int Code, Session, ReplyId; public byte[] Data; }
@@ -554,27 +557,61 @@ namespace YerpBiometric
         /// <summary>Every punch the machine holds, oldest first.</summary>
         public List<MachineLog> ReadLogs()
         {
-            int records = -1;
+            deadline = Environment.TickCount + 180000;
+            int records = -1, users = -1;
             var sizes = Command(GET_FREE_SIZES, new byte[0]);
-            if (sizes.Code == ACK_OK && sizes.Data.Length >= 36) records = Get32(sizes.Data, 32);
+            if (sizes.Code == ACK_OK && sizes.Data.Length >= 36) { users = Get32(sizes.Data, 16); records = Get32(sizes.Data, 32); }
             if (records == 0) return new List<MachineLog>();
-            var all = ReadBuffer(ATTLOG_RRQ);
-            if (all.Length < 4) return new List<MachineLog>();
-            var total = Math.Min(Get32(all, 0), all.Length - 4);
-            var body = new byte[Math.Max(0, total)];
-            Buffer.BlockCopy(all, 4, body, 0, body.Length);
+            var body = Body(ReadBuffer(ATTLOG_RRQ, 0));
+            if (body.Length == 0) return new List<MachineLog>();
+            // Bytes a punch: the whole log over the count of punches, as the machine's own software works it out.
             int size = records > 0 ? body.Length / records : 0;
-            if (size != 8 && size != 16 && size != 40) size = body.Length % 40 == 0 ? 40 : body.Length % 16 == 0 ? 16 : size;
-            return Parse(body, size);
+            if (size == 0) size = body.Length % 40 == 0 ? 40 : body.Length % 16 == 0 ? 16 : body.Length % 8 == 0 ? 8 : 0;
+            // The oldest machines keep their internal number on a punch; their user list turns it into the person's number.
+            var numbers = size == 8 ? Users(users) : null;
+            return Parse(body, size, numbers);
         }
 
+        /// <summary>A buffer as the machine hands it over: its length in the first four bytes, then that many bytes.</summary>
+        static byte[] Body(byte[] all)
+        {
+            if (all.Length < 4) return new byte[0];
+            var total = Math.Max(0, Math.Min(Get32(all, 0), all.Length - 4));
+            var body = new byte[total];
+            Buffer.BlockCopy(all, 4, body, 0, total);
+            return body;
+        }
+
+        /// <summary>The machine's internal number for each person (uid) to the number they punch with (user id), from its
+        /// user list: 28 bytes a person on older machines, 72 on most, 120 on some.</summary>
+        public Dictionary<int, string> Users(int count)
+        {
+            var output = new Dictionary<int, string>();
+            if (count <= 0) return output;
+            var body = Body(ReadBuffer(USERTEMP_RRQ, FCT_USER));
+            if (body.Length == 0) return output;
+            int size = body.Length % count == 0 ? body.Length / count : 72;
+            if (size != 28 && size != 120) size = 72;
+            for (int i = 0; i + size <= body.Length; i += size)
+            {
+                var uid = Get16(body, i);
+                string user = size == 28 ? ((uint)Get32(body, i + 24)).ToString(CultureInfo.InvariantCulture)
+                            : Text(body, i + (size == 120 ? 96 : 48), 24);
+                if (user.Length > 0) output[uid] = user;
+            }
+            return output;
+        }
+
+        static string Text(byte[] b, int at, int n) { return Encoding.ASCII.GetString(b, at, n).Split('\0')[0].Trim(); }
+
         /// <summary>The punch log as the machine hands it over: in one answer, or in chunks it is asked for one by one.</summary>
-        byte[] ReadBuffer(int what)
+        byte[] ReadBuffer(int what, int fct)
         {
             var ask = new byte[11];
-            ask[0] = 1; Put16(ask, 1, what);
+            ask[0] = 1; Put16(ask, 1, what); Put32(ask, 3, fct);
             var r = Command(PREPARE_BUFFER, ask);
             if (r.Code == DATA) return r.Data;
+            if (r.Code == ACK_OK && r.Data.Length >= 5 && Get32(r.Data, 1) == 0) return new byte[0];
             if (r.Code != ACK_OK || r.Data.Length < 5) throw new ApplicationException("it would not hand over its punch log (answer " + r.Code + ")");
             var size = Get32(r.Data, 1);
             var max = ByTcp ? 0xFFC0 : 16 * 1024;
@@ -606,19 +643,41 @@ namespace YerpBiometric
             return output.ToArray();
         }
 
-        /// <summary>The punch records: 40 bytes each on today's machines (number as text), 16 on some (number as a number).
-        /// The 8-byte form of very old machines needs their user list and is not read.</summary>
-        public static List<MachineLog> Parse(byte[] body, int size)
+        /// <summary>The punch records, read as the machine's own software reads them: 40 bytes or more each on today's
+        /// machines (the number as text; a record longer than 40 is stepped over whole, and the 9 bytes "\xff255\0\0\0\0\0"
+        /// some firmware puts first are skipped), 16 on some (the number as a number), 8 on the oldest (their internal
+        /// number, turned into the person's by `numbers`).</summary>
+        public static List<MachineLog> Parse(byte[] body, int size, Dictionary<int, string> numbers = null)
         {
             var output = new List<MachineLog>();
-            if (size != 16 && size != 40)
-                throw new ApplicationException(size == 8 ? "it keeps punches in the 8-byte form of very old machines, which this program does not read"
-                                                         : "its punch log is in a form this program does not know (" + size + " bytes a punch)");
-            for (int i = 0; i + size <= body.Length; i += size)
+            if (size <= 0) throw new ApplicationException("its punch log could not be made sense of (" + body.Length + " bytes)");
+            var filler = new byte[] { 0xFF, (byte)'2', (byte)'5', (byte)'5', 0, 0, 0, 0, 0 };        // 9 bytes
+            int i = 0;
+            while (true)
             {
                 string user; uint stamp;
-                if (size == 16) { user = ((uint)Get32(body, i)).ToString(CultureInfo.InvariantCulture); stamp = (uint)Get32(body, i + 4); }
-                else { user = Encoding.ASCII.GetString(body, i + 2, 24).Split('\0')[0].Trim(); stamp = (uint)Get32(body, i + 27); }
+                if (size == 8)
+                {
+                    if (i + 8 > body.Length) break;
+                    var uid = Get16(body, i);
+                    if (numbers == null || !numbers.TryGetValue(uid, out user)) user = uid.ToString(CultureInfo.InvariantCulture);
+                    stamp = (uint)Get32(body, i + 3);
+                    i += 8;
+                }
+                else if (size == 16)
+                {
+                    if (i + 16 > body.Length) break;
+                    user = ((uint)Get32(body, i)).ToString(CultureInfo.InvariantCulture); stamp = (uint)Get32(body, i + 4);
+                    i += 16;
+                }
+                else
+                {
+                    if (i + 40 > body.Length) break;
+                    if (i + filler.Length <= body.Length && body.Skip(i).Take(filler.Length).SequenceEqual(filler)) i += filler.Length;
+                    if (i + 40 > body.Length) break;
+                    user = Text(body, i + 2, 24); stamp = (uint)Get32(body, i + 27);
+                    i += Math.Max(size, 40);
+                }
                 DateTime when;
                 if (user.Length == 0 || !Decode(stamp, out when)) continue;
                 output.Add(new MachineLog { User = user, Time = when });
@@ -714,6 +773,7 @@ namespace YerpBiometric
             }
             else
             {
+                if (Environment.TickCount - deadline > 0) throw new TimeoutException("the machine answered too slowly; left for the next run");
                 IPEndPoint from = null;
                 p = udp.Receive(ref from);
                 if (p.Length < 8) throw new IOException("the answer is not a ZKTeco machine's");
@@ -728,6 +788,7 @@ namespace YerpBiometric
             var buf = new byte[n];
             for (int got = 0; got < n; )
             {
+                if (Environment.TickCount - deadline > 0) throw new TimeoutException("the machine answered too slowly; left for the next run");
                 var k = stream.Read(buf, got, n - got);
                 if (k <= 0) throw new IOException("the machine closed the connection");
                 got += k;
@@ -794,8 +855,15 @@ namespace YerpBiometric
         /// <summary>How a machine is read; the tests put a fake machine here.</summary>
         public static Func<Machine, List<MachineLog>> Reader = m =>
         {
-            using (var z = ZkClient.Open(m.Address, m.Port, m.Key, 4000)) return z.ReadLogs();
+            ZkClient z;
+            try { z = ZkClient.Open(m.Address, m.Port, m.Key, 4000); }
+            catch (Exception exc) { throw new MachineAway(Program.Short(exc), exc); }
+            using (z) return z.ReadLogs();
         };
+
+        /// <summary>The machine could not be reached or would not let the program in: tried again after 30 minutes. A reading
+        /// that fails part way is tried again at the next turn.</summary>
+        public class MachineAway : Exception { public MachineAway(string message, Exception inner) : base(message, inner) { } }
 
         /// <summary>Reads every networked machine and adds to `punches` those since `since` that are not there already.
         /// A machine that did not answer is tried again after 30 minutes, not every run. Says per machine what happened.</summary>
@@ -806,6 +874,58 @@ namespace YerpBiometric
             if (machines.Count == 0) return 0;
             Dictionary<string, Attendance.Person> byId, byNumber;
             Attendance.People(db, out byId, out byNumber);
+            Keep(machines, byNumber);
+            return Add(cfg, machines, byNumber, since, punches, state, out said, out reached);
+        }
+
+        public static string CachePath { get { return Path.Combine(Program.Here, "machines.json"); } }
+
+        /// <summary>The machines and everybody's number on them, kept beside the program each time they are read from the
+        /// database: when the database cannot be opened, the machines are still read from this.</summary>
+        public static void Keep(List<Machine> machines, Dictionary<string, Attendance.Person> byNumber)
+        {
+            try
+            {
+                var d = new Dictionary<string, object>();
+                d["machines"] = machines.Select(m => new Dictionary<string, object> { { "id", m.Id }, { "name", m.Name }, { "address", m.Address }, { "kind", m.Kind },
+                                                                                         { "direction", m.Direction }, { "port", m.Port }, { "key", m.Key } }).ToList();
+                d["people"] = byNumber.ToDictionary(kv => kv.Key, kv => (object)new List<object> { kv.Value.Code, kv.Value.Name });
+                var tmp = CachePath + ".tmp";
+                File.WriteAllText(tmp, Erp.Encode(d), new UTF8Encoding(false));
+                if (File.Exists(CachePath)) File.Replace(tmp, CachePath, null); else File.Move(tmp, CachePath);
+            }
+            catch (Exception) { }
+        }
+
+        public static bool Kept(out List<Machine> machines, out Dictionary<string, Attendance.Person> byNumber)
+        {
+            machines = new List<Machine>(); byNumber = new Dictionary<string, Attendance.Person>();
+            if (!File.Exists(CachePath)) return false;
+            var d = Erp.Decode(File.ReadAllText(CachePath, Encoding.UTF8));
+            object v;
+            if (d.TryGetValue("machines", out v) && v is System.Collections.IEnumerable)
+                foreach (var o in (System.Collections.IEnumerable)v)
+                {
+                    var m = o as Dictionary<string, object>;
+                    if (m == null) continue;
+                    Func<string, string> t = k => m.ContainsKey(k) ? Attendance.Str(m[k]) : "";
+                    int port, key;
+                    machines.Add(new Machine { Id = t("id"), Name = t("name"), Address = t("address"), Kind = t("kind"), Direction = t("direction"),
+                                               Port = int.TryParse(t("port"), out port) ? port : 4370, Key = int.TryParse(t("key"), out key) ? key : 0 });
+                }
+            if (d.TryGetValue("people", out v) && v is Dictionary<string, object>)
+                foreach (var kv in (Dictionary<string, object>)v)
+                {
+                    var pair = (kv.Value as System.Collections.IEnumerable ?? new object[0]).Cast<object>().Select(x => Attendance.Str(x)).ToList();
+                    byNumber[kv.Key] = new Attendance.Person { Number = kv.Key, Code = pair.Count > 0 ? pair[0] : "", Name = pair.Count > 1 ? pair[1] : "" };
+                }
+            return machines.Count > 0;
+        }
+
+        public static int Add(Settings cfg, List<Machine> machines, Dictionary<string, Attendance.Person> byNumber, DateTime since, List<Punch> punches,
+                              State state, out string said, out int reached)
+        {
+            said = ""; reached = 0;
             var use = cfg.Get("database", "send", "code").ToLowerInvariant();
             var have = new HashSet<string>(punches.Select(p => p.Key));
             var parts = new List<string>();
@@ -846,7 +966,7 @@ namespace YerpBiometric
                 }
                 catch (Exception exc)
                 {
-                    state.Away[m.Id] = now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
+                    if (exc is MachineAway) state.Away[m.Id] = now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
                     parts.Add(m.Label + ": could not read - " + Program.Short(exc));
                 }
             }
@@ -1090,10 +1210,8 @@ namespace YerpBiometric
             var mode = cfg.Get("machines", "read", "auto").ToLowerInvariant();
             if (mode == "off") { state.MachinesSaid = ""; state.MachinesReached = 0; return 0; }
             var now = DateTime.Now;
-            DateTime at, newest;
-            var every = Math.Max(1, cfg.GetInt("machines", "every_minutes", 5));
-            if (DateTime.TryParseExact(state.MachinesAt, Attendance.TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out at)
-                && at > now.AddMinutes(-every) && at <= now) return 0;
+            DateTime newest;
+            if (!Due(cfg, state)) return 0;
             if (mode != "always")
             {
                 var latest = punches.Count > 0 ? punches.Max(p => p.Time) : "";
@@ -1109,6 +1227,16 @@ namespace YerpBiometric
             state.MachinesSaid = said; state.MachinesReached = reached;
             if (said.Length > 0) Log.Info("machines read directly: " + said);
             return added;
+        }
+
+        /// <summary>`every_minutes` have passed since the machines were last read directly (or the clock went back).</summary>
+        static bool Due(Settings cfg, State state)
+        {
+            DateTime at;
+            var now = DateTime.Now;
+            var every = Math.Max(1, cfg.GetInt("machines", "every_minutes", 5));
+            return !(DateTime.TryParseExact(state.MachinesAt, Attendance.TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out at)
+                     && at > now.AddMinutes(-every) && at <= now);
         }
 
         /// <summary>Is eTimeTrackLite's program open on this computer (in anybody's session).</summary>
@@ -1298,9 +1426,40 @@ namespace YerpBiometric
             }
             catch (Exception exc)
             {
-                // Y ERP is told what went wrong, so its Biometric tab shows it without anybody opening sync.log here.
-                try { Updater.Heard(send("/api/biometric/punches", Body(new List<Punch>(), "not read", Report("", "", 0, 0, Explain(exc))))); }
+                // Y ERP is told what went wrong, so its Biometric tab shows it without anybody opening sync.log here - and the
+                // machines are still read, from the list kept the last time the database opened.
+                var errorReport = Report("", "", 0, 0, Explain(exc));
+                var fromMachines = new List<Punch>();
+                if (cfg.Get("machines", "read", "auto").ToLowerInvariant() != "off" && Due(cfg, state))
+                {
+                    try
+                    {
+                        List<Machine> kept; Dictionary<string, Attendance.Person> numbers;
+                        if (Machines.Kept(out kept, out numbers))
+                        {
+                            state.MachinesAt = DateTime.Now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
+                            string keptSaid; int keptReached;
+                            Machines.Add(cfg, kept, numbers, since, fromMachines, state, out keptSaid, out keptReached);
+                            state.MachinesSaid = keptSaid; state.MachinesReached = keptReached;
+                            Log.Info("database not read; machines read directly: " + keptSaid);
+                        }
+                    }
+                    catch (Exception) { }
+                }
+                var cutoff = DateTime.Now.AddMinutes(10).ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
+                var already = new HashSet<string>(state.Recent);
+                fromMachines = fromMachines.Where(x => string.CompareOrdinal(x.Time, cutoff) <= 0 && !already.Contains(x.Key)).ToList();
+                errorReport["machines"] = state.MachinesSaid; errorReport["machines_reached"] = state.MachinesReached; errorReport["direct"] = fromMachines.Count;
+                try
+                {
+                    Updater.Heard(send("/api/biometric/punches", Body(fromMachines.Take(Batch).ToList(), "not read", errorReport)));
+                    for (int i = Batch; i < fromMachines.Count; i += Batch)
+                        Updater.Heard(send("/api/biometric/punches", Body(fromMachines.Skip(i).Take(Batch).ToList(), "not read", errorReport)));
+                    state.Recent.AddRange(fromMachines.Select(x => x.Key));
+                    state.Recent = state.Recent.Skip(Math.Max(0, state.Recent.Count - 20000)).ToList();
+                }
                 catch (Exception) { }
+                try { state.Save(StatePath); } catch (Exception) { }
                 throw;
             }
             var source = got.Key;
