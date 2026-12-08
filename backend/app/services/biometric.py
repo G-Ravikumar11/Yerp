@@ -130,6 +130,9 @@ def keep_report(db, client_id, report, refused, now):
             # From version 6: how many of the punches it read are today's, and whether the attendance software
             # (eTimeTrackLite, its services) is running on that computer - "none running" when not.
             "today": number("today") if "today" in report else None, "software": text("software", 300),
+            # From version 7, when a run reads nothing recent: every attendance database the office SQL Servers show, with
+            # its newest punch, and "SWITCHED to ..." when the program moved to the live one by itself.
+            "found": text("found", 900),
             # Who the program ran as and what it saw in the database, for working out why it reads nothing.
             "account": text("account", 120), "detail": text("detail", 600)}
     put_setting(db, client_id, LAST_REPORT, json.dumps(kept))

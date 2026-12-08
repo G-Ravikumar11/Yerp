@@ -23,6 +23,9 @@ export interface OfficeReport {
   today?: number | null
   /** From version 6: the attendance software's programs and services on that computer, or "none running". */
   software?: string
+  /** From version 7, when it reads nothing recent: every attendance database the office SQL Servers show, with its newest
+   *  punch - and "SWITCHED to ..." when the program moved to the live one by itself. */
+  found?: string
 }
 
 /** One thing wrong at the office; `stalled` when it means punches are not reaching Y ERP. */
@@ -50,13 +53,17 @@ export function officeProblems(r: OfficeReport | null | undefined, today = new D
     else if (today.getDay() !== 0 && today.getHours() >= WORKDAY_CHECK_HOUR && newest.slice(0, 10) < isoDay(today))
       out.push({ tone: 'warning', stalled: true, text: `No punch has come in today - the newest is from ${formatDate(newest)} ${newest.slice(11, 16)}. ${
         r.software === 'none running'
-          ? 'The attendance software (eTimeTrackLite) is not running on the office server - nothing of it is open and none of its services is running. Start it there (and its device service), then download the logs; punches arrive here within a minute.'
+          ? 'Nothing of the attendance software (eTimeTrackLite) is open on the computer the sync runs on, and none of its services runs there. Open eTimeTrackLite where the office uses it, check the machines show as connected and download the logs; punches arrive here within a minute.'
           : `Unless the office is closed today, the attendance software (eTimeTrackLite) on the office server has stopped collecting from the machines. Open it there, check the machines show as connected and download the logs; punches then arrive here within a minute.${r.software ? ` On the server now: ${r.software}.` : ''}`}` })
   }
   const off = r.clock_off_minutes
   if (off !== null && off !== undefined && Math.abs(off) > 10)
     out.push({ tone: 'warning', text: `The office computer's clock is ${Math.abs(off) >= 120 ? `${Math.round(Math.abs(off) / 60)} hours` : `${Math.abs(off)} minutes`} ${off > 0 ? 'ahead' : 'behind'}. Set its date and time right (and the machines' clocks with it).` })
   if (r.ahead > 0) out.push({ tone: 'warning', text: `${r.ahead} punch${r.ahead === 1 ? ' is' : 'es are'} dated after the office computer's clock - a machine's clock is fast. Set it right on the machine.` })
+  if (r.found)
+    out.push({ tone: 'warning', stalled: !r.found.startsWith('SWITCHED'), text: r.found.startsWith('SWITCHED')
+      ? `The sync found the database eTimeTrackLite writes to now and moved to it by itself: ${r.found.slice(12)}`
+      : `Attendance databases the sync can see on the office server, with each one's newest punch: ${r.found}` })
   if (r.detail) out.push({ tone: 'warning', stalled: true, text: `It read no punches from the last two days${r.account ? ` (running as ${r.account})` : ''}. What it sees: ${r.detail}` })
   if (r.refused > 0) out.push({ tone: 'warning', text: `${r.refused} punch${r.refused === 1 ? ' was' : 'es were'} refused: no number on it, or dated more than 10 minutes ahead or 120 days back.` })
   return out

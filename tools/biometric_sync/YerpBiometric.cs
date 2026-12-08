@@ -685,6 +685,87 @@ namespace YerpBiometric
 
         static string AgentName(string source) { return Environment.MachineName + " (" + source + ")"; }
 
+        /// <summary>Every attendance database the SQL Servers on this computer show - signed in with the configured login and
+        /// as this Windows account - with its newest punch, and which of them holds the newest. An office can keep an old
+        /// copy (etimetracklite1, last punch 2020) beside the one eTimeTrackLite writes to now, and a set-up that could not
+        /// open the live one picks the old copy; this finds the live one.</summary>
+        public static string Inventory(Settings cfg, out string bestServer, out string bestName, out bool bestWindows, out string bestNewest)
+        {
+            bestServer = ""; bestName = ""; bestNewest = ""; bestWindows = false;
+            var parts = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string user = cfg.Get("database", "user"), password = cfg.Get("database", "password");
+            var logins = new List<KeyValuePair<string, string>>();
+            if (user.Length > 0) logins.Add(new KeyValuePair<string, string>(user, password));
+            logins.Add(new KeyValuePair<string, string>("", ""));                                  // this Windows account
+            var started = DateTime.Now;
+            foreach (var server in Setup.ServerCandidates(cfg.Get("database", "server")))
+            {
+                foreach (var login in logins)
+                {
+                    if ((DateTime.Now - started).TotalSeconds > 50) break;            // never hold up the every-minute run long
+                    SqlDb db;
+                    try { db = new SqlDb(server, "master", login.Key, login.Value, 3); }
+                    catch (Exception) { continue; }
+                    using (db)
+                    {
+                        string real;
+                        try { real = Attendance.Str(db.Query("SELECT @@SERVERNAME")[0][0]); } catch (Exception) { real = server; }
+                        var who = login.Key.Length > 0 ? login.Key : "Windows";
+                        if (!seen.Add(real + "|" + who)) continue;
+                        List<string> dbs;
+                        try { dbs = Setup.AttendanceDatabases(db); }
+                        catch (Exception exc) { parts.Add(real + " as " + who + ": " + Short(exc)); continue; }
+                        var dates = Setup.NewestIn(db, dbs);
+                        var others = new List<string>();
+                        try
+                        {
+                            foreach (var r in db.Query("SELECT name FROM sys.databases WHERE database_id > 4 ORDER BY name"))
+                            {
+                                var n = Attendance.Str(r[0]);
+                                if (!dbs.Contains(n)) others.Add(n);
+                            }
+                        }
+                        catch (Exception) { }
+                        parts.Add(real + " as " + who + ": " +
+                                  (dbs.Count == 0 ? "no attendance database it can read" : string.Join(", ", dbs.Select(n => n + " newest " + (dates[n].Length >= 16 ? dates[n].Substring(0, 16) : "none")))) +
+                                  (others.Count > 0 ? "; other databases (no attendance tables, or no access): " + string.Join(", ", others.Take(12)) : ""));
+                        foreach (var n in dbs)
+                            if (string.CompareOrdinal(dates[n], bestNewest) > 0)
+                            {
+                                bestNewest = dates[n]; bestServer = server; bestName = n; bestWindows = login.Key.Length == 0;
+                            }
+                    }
+                }
+            }
+            return parts.Count == 0 ? "no SQL Server on this computer answered" : string.Join(" | ", parts);
+        }
+
+        /// <summary>When a run reads nothing: look over every attendance database here (at most every 30 minutes), and if
+        /// another one holds punches from the last two days while this one does not, read that one from now on. Returns
+        /// what was found, for Y ERP's Biometric tab.</summary>
+        static string LookElsewhere(Settings cfg)
+        {
+            var path = Path.Combine(Here, "inventory.txt");
+            try { if (File.Exists(path) && File.GetLastWriteTime(path) > DateTime.Now.AddMinutes(-30)) return File.ReadAllText(path, Encoding.UTF8); }
+            catch (Exception) { }
+            string server, name, newest; bool windows;
+            var found = Inventory(cfg, out server, out name, out windows, out newest);
+            var current = cfg.Get("database", "name");
+            var elsewhere = !name.Equals(current, StringComparison.OrdinalIgnoreCase) || !server.Equals(cfg.Get("database", "server"), StringComparison.OrdinalIgnoreCase);
+            if (name.Length > 0 && !Setup.Stale(newest) && elsewhere)
+            {
+                cfg.Set("database", "server", server); cfg.Set("database", "name", name);
+                if (windows) { cfg.Set("database", "user", ""); cfg.Set("database", "password", ""); }
+                try { cfg.Write(ConfigPath); found = "SWITCHED to " + name + " on " + server + " (newest punch " + newest + ", was " + current + ") - " + found; }
+                catch (Exception exc) { found = "should switch to " + name + " on " + server + " but could not save config.ini: " + Short(exc) + " - " + found; }
+                Log.Info(found);
+            }
+            if (found.Length > 900) found = found.Substring(0, 900);
+            try { File.WriteAllText(path, found, new UTF8Encoding(false)); } catch (Exception) { }
+            return found;
+        }
+
         /// <summary>Sends what is new. `db` is given by the tests; otherwise the attendance database is opened here.</summary>
         public static int RunOnce(Settings cfg, int backfillDays, IDb db = null, Func<string, object, Dictionary<string, object>> send = null)
         {
@@ -734,6 +815,12 @@ namespace YerpBiometric
             // How many of the punches read are from today: none by late morning means the attendance software has stopped.
             var todayStamp = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             report["today"] = got.Value.Count(p => p.Time.StartsWith(todayStamp, StringComparison.Ordinal));
+            // Nothing from the last two days in this database: look over the others here, and move to the live one.
+            if (db == null && Setup.Stale(got.Value.Count > 0 ? got.Value.Max(p => p.Time) : ""))
+            {
+                try { report["found"] = LookElsewhere(cfg); }
+                catch (Exception exc) { report["found"] = "could not look: " + Short(exc); }
+            }
             var sentAlready = new HashSet<string>(state.Recent);
             var fresh = punches.Where(p => !sentAlready.Contains(p.Key)).ToList();
             if (fresh.Count == 0)
@@ -778,7 +865,7 @@ namespace YerpBiometric
             d["program"] = Updater.OwnVersion();
             d["computer_time"] = DateTime.Now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
             d["software"] = Software();
-            d["version"] = 6;
+            d["version"] = 7;
             return d;
         }
 

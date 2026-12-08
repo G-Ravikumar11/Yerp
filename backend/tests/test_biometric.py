@@ -211,9 +211,10 @@ def test_the_office_program_s_report_is_kept_and_shown(tenant):
     assert r["today"] is None and r["software"] == ""                   # an older program says neither
     # Version 6 says how many of today's punches it read and whether eTimeTrackLite is running there.
     tenant.post("/api/biometric/punches", headers={"X-Biometric-Key": key}, json={"punches": [], "agent": "OFFICE-PC (AttendanceLogs)",
-        "report": {"source": "AttendanceLogs", "today": 0, "software": "none running", "version": 6}})
+        "report": {"source": "AttendanceLogs", "today": 0, "software": "none running", "version": 7,
+                   "found": "YPPL_WEB01 as Windows: etimetracklite1 newest 2020-01-31 00:00, etimetracklite newest 2026-12-08 09:12"}})
     r = tenant.get("/api/biometric/status").json()["report"]
-    assert r["today"] == 0 and r["software"] == "none running" and r["version"] == "6"
+    assert r["today"] == 0 and r["software"] == "none running" and r["version"] == "7" and "etimetracklite newest 2026-12-08" in r["found"]
 
 
 def test_the_set_up_package_reads_two_days_back_and_has_room_for_a_proxy(tenant):
