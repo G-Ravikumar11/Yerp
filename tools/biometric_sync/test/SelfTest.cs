@@ -199,6 +199,30 @@ namespace YerpBiometric
             late[month].Value.Add(new object[] { "6", now.AddHours(-5), 4, "In" });
             Program.RunOnce(Cfg(), 0, new FakeDb(late), send);
             Check("a punch uploaded late, hours older than the last sent, is still sent", ((System.Collections.ICollection)bodies[1]["punches"]).Count == 1);
+
+            // The Master's "send again from" a day: Y ERP hands it over in an answer, the next run reads from that day and
+            // sends everything, already sent or not, and then goes back to sending only what is new.
+            var old = now.AddDays(-3).Date.AddHours(9);
+            var oldTable = string.Format("DeviceLogs_{0}_{1}", old.Month, old.Year);
+            if (!late.ContainsKey(oldTable)) late[oldTable] = T(new[] { "UserId", "LogDate", "DeviceId", "Direction" });
+            late[oldTable].Value.Add(new object[] { "5", old, 3, "In" });
+            Func<string, object, Dictionary<string, object>> askAgain = (route, body) => {
+                var answer = send(route, body); answer["resend_from"] = old.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); return answer;
+            };
+            bodies.Clear();
+            Program.RunOnce(Cfg(), 0, new FakeDb(late), askAgain);
+            state = State.Load(Program.StatePath);
+            Check("a 'send again from' in Y ERP's answer is kept for the next run", state.From == old.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), state.From);
+            bodies.Clear();
+            Program.RunOnce(Cfg(), 0, new FakeDb(late), send);
+            var swept = ((System.Collections.IEnumerable)bodies[0]["punches"]).Cast<Dictionary<string, object>>().Select(x => (string)x["time"]).ToList();
+            Check("the next run sends everything from that day, the punches sent before too",
+                  swept.Count == 3 && swept.Contains(old.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture)), string.Join(",", swept));
+            state = State.Load(Program.StatePath);
+            Check("and the request is done with", state.From == "", state.From);
+            bodies.Clear();
+            Program.RunOnce(Cfg(), 0, new FakeDb(late), send);
+            Check("the run after that sends nothing again", ((System.Collections.ICollection)bodies[0]["punches"]).Count == 0);
             File.Delete(Program.StatePath);
 
             // DeviceLogs tables left from years ago do not hide today's attendance in AttendanceLogs.
@@ -220,7 +244,7 @@ namespace YerpBiometric
             Check("an AttendanceLogs office is not reported as stale", (string)dailyReport["source"] == "AttendanceLogs"
                   && (string)dailyReport["newest_in_db"] == today.Date.AddHours(9).AddMinutes(2).ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture), (string)dailyReport["newest_in_db"]);
             Check("the report counts today's punches and says whether the attendance software is running",
-                  Convert.ToInt32(dailyReport["today"]) == 1 && ((string)dailyReport["software"]).Length > 0 && (int)dailyReport["version"] == 8,
+                  Convert.ToInt32(dailyReport["today"]) == 1 && ((string)dailyReport["software"]).Length > 0 && (int)dailyReport["version"] == 9,
                   dailyReport["today"] + " / " + dailyReport["software"]);
             File.Delete(Program.StatePath);
 

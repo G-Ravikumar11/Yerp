@@ -572,6 +572,8 @@ namespace YerpBiometric
     {
         public string Last = "";
         public List<string> Recent = new List<string>();
+        /// <summary>A day Y ERP asked to have everything sent again from (yyyy-MM-dd); "" when none.</summary>
+        public string From = "";
 
         public static State Load(string path)
         {
@@ -581,6 +583,8 @@ namespace YerpBiometric
                 var d = Erp.Decode(File.ReadAllText(path, Encoding.UTF8));
                 object last, recent;
                 if (d.TryGetValue("last", out last) && last != null) s.Last = last.ToString();
+                object from;
+                if (d.TryGetValue("from", out from) && from != null) s.From = from.ToString();
                 if (d.TryGetValue("recent", out recent) && recent is System.Collections.IEnumerable)
                     foreach (var k in (System.Collections.IEnumerable)recent) s.Recent.Add(Convert.ToString(k));
             }
@@ -591,7 +595,7 @@ namespace YerpBiometric
         public void Save(string path)
         {
             var d = new Dictionary<string, object>();
-            d["last"] = Last; d["recent"] = Recent;
+            d["last"] = Last; d["recent"] = Recent; d["from"] = From;
             var tmp = path + ".tmp";
             File.WriteAllText(tmp, Erp.Encode(d), new UTF8Encoding(false));
             if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
@@ -684,6 +688,13 @@ namespace YerpBiometric
             var found = Attendance.Diagnose(db, since);
             try { File.WriteAllText(path, found, new UTF8Encoding(false)); } catch (Exception) { }
             return found;
+        }
+
+        /// <summary>A sweep that was just done is cleared; a "send again from" Y ERP handed over in this run is kept for the next.</summary>
+        static void TakeResend(State state, bool swept)
+        {
+            if (swept) state.From = "";
+            if (Updater.ResendFrom.Length > 0) { state.From = Updater.ResendFrom; Updater.ResendFrom = ""; }
         }
 
         static string AgentName(string source) { return Environment.MachineName + " (" + source + ")"; }
@@ -825,6 +836,11 @@ namespace YerpBiometric
             else if (DateTime.TryParseExact(state.Last, Attendance.TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out last)) since = last - overlap;
             else since = DateTime.Today;                                                             // first run: today
             if (since > DateTime.Now) since = DateTime.Today;           // a "last sent" in the future (a clock put right since) must not stop it
+            // Y ERP asked for everything again from a day: read from it, and send all of it (Y ERP ignores what it has).
+            DateTime from;
+            var sweep = state.From.Length > 0 && DateTime.TryParseExact(state.From, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out from)
+                        && from <= DateTime.Today && from >= DateTime.Today.AddDays(-120);
+            if (sweep) { since = DateTime.ParseExact(state.From, "yyyy-MM-dd", CultureInfo.InvariantCulture); Log.Info("sending everything again from " + state.From + ", as Y ERP asked"); }
             KeyValuePair<string, List<Punch>> got;
             string newestInDb, detail = "";
             try
@@ -872,13 +888,14 @@ namespace YerpBiometric
                 try { report["found"] = LookElsewhere(cfg); }
                 catch (Exception exc) { report["found"] = "could not look: " + Short(exc); }
             }
-            var sentAlready = new HashSet<string>(state.Recent);
+            var sentAlready = sweep ? new HashSet<string>() : new HashSet<string>(state.Recent);
             var fresh = punches.Where(p => !sentAlready.Contains(p.Key)).ToList();
             if (fresh.Count == 0)
             {
                 Log.Info(string.Format("nothing new since {0} ({1}, read {3}{2})", since.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), source,
                     newestInDb.Length > 0 ? ", newest punch in the database " + newestInDb : "", got.Value.Count));
                 Updater.Heard(send("/api/biometric/punches", Body(new List<Punch>(), source, report)));   // still says "I am alive"
+                if (sweep || Updater.ResendFrom.Length > 0) { TakeResend(state, sweep); state.Save(StatePath); }
                 return 0;
             }
             int added = 0, unmatched = 0, refused = 0;
@@ -898,6 +915,7 @@ namespace YerpBiometric
             }
             var keys = punches.Select(p => p.Key).ToList();
             state.Recent = keys.Skip(Math.Max(0, keys.Count - 20000)).ToList();
+            TakeResend(state, sweep);
             state.Save(StatePath);
             Log.Info(string.Format("sent {0} punches from {1} (read {5}): {2} new{3}{4}", fresh.Count, source, added,
                 unmatched > 0 ? string.Format(", {0} employee number{1} Y ERP does not know - see People > Attendance > Biometric", unmatched, unmatched == 1 ? "" : "s") : "",
@@ -916,13 +934,13 @@ namespace YerpBiometric
             d["program"] = Updater.OwnVersion();
             d["computer_time"] = DateTime.Now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
             d["software"] = Software();
-            d["version"] = 8;
+            d["version"] = 9;
             return d;
         }
 
         /// <summary>Words in the name of the attendance software's programs and services (eTimeTrackLite, eSSL, its iClock /
         /// ADMS service that the machines send to).</summary>
-        static readonly string[] SoftwareWords = { "etime", "essl", "iclock", "adms", "biotime", "zkteco" };
+        static readonly string[] SoftwareWords = { "etime", "essl", "iclock", "adms", "biotime", "zkteco", "greytip" };
         static bool IsSoftware(string name)
         {
             var n = (name ?? "").ToLowerInvariant();
@@ -1136,7 +1154,12 @@ namespace YerpBiometric
         {
             object v;
             if (answer != null && answer.TryGetValue("program", out v) && v != null) offered = Convert.ToString(v, CultureInfo.InvariantCulture).Trim();
+            // The Master's "send again from" a day: kept in state.json, read on the next run (greytHR calls it a back sweep).
+            if (answer != null && answer.TryGetValue("resend_from", out v) && v != null) ResendFrom = Convert.ToString(v, CultureInfo.InvariantCulture).Trim();
         }
+
+        /// <summary>A "send again from" day Y ERP handed over in this run's answers; saved into state.json at its end.</summary>
+        public static string ResendFrom = "";
 
         /// <summary>Takes the version Y ERP has when it is not this one; true when it did. Never throws: a failed update
         /// leaves this program running.</summary>

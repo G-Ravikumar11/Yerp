@@ -35,6 +35,8 @@ export interface OfficeProblem { tone: 'danger' | 'warning'; text: string; stall
 
 /** From this hour on a working day, no punch yet today is something wrong, not people still on their way. */
 export const WORKDAY_CHECK_HOUR = 11
+/** In working hours, this long with no punch from any machine while eTimeTrackLite is closed is something wrong. */
+export const QUIET_MINUTES = 60
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 /** What is wrong at the office, from the program's own report, in words for whoever looks after it.
@@ -57,6 +59,13 @@ export function officeProblems(r: OfficeReport | null | undefined, today = new D
         r.software === 'none running'
           ? 'Nothing of the attendance software (eTimeTrackLite) is open on the computer the sync runs on, and none of its services runs there. Open eTimeTrackLite where the office uses it, check the machines show as connected and download the logs; punches arrive here within a minute.'
           : `Unless the office is closed today, the attendance software (eTimeTrackLite) on the office server has stopped collecting from the machines. Open it there, check the machines show as connected and download the logs; punches then arrive here within a minute.${r.software ? ` On the server now: ${r.software}.` : ''}`}` })
+    // Punches came today, then stopped for an hour of the working day while eTimeTrackLite is closed on the server: the
+    // machines keep the punches and nothing collects them (8 Dec 2026: none after 15:45, the office still punching at 17:00).
+    else if (r.software === 'none running' && lastArrived && today.getDay() !== 0 && today.getHours() >= 9 && today.getHours() < 20) {
+      const quiet = Math.floor((today.getTime() - new Date(lastArrived.replace(' ', 'T')).getTime()) / 60_000)
+      if (quiet >= QUIET_MINUTES)
+        out.push({ tone: 'warning', stalled: true, text: `No punch has come in since ${lastArrived.slice(11, 16)} (${quiet >= 120 ? `${Math.floor(quiet / 60)} hours` : `${quiet} minutes`}), and eTimeTrackLite is closed on the office server - the machines keep their punches until it collects them. On the server, open eTimeTrackLite, download the logs, and leave it running with its automatic download on. When leaving Remote Desktop, close its window (disconnect) instead of signing out: signing out closes eTimeTrackLite too.` })
+    }
   }
   const off = r.clock_off_minutes
   if (off !== null && off !== undefined && Math.abs(off) > 10)

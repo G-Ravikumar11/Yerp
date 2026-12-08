@@ -28,10 +28,14 @@ def receive_punches(body: dict = Body(...), x_biometric_key: str = Header(defaul
         raise HTTPException(400, 'Send {"punches": [{"employee_code", "time", "device", "direction"}]}.')
     result = bio.take_punches(db, client, [r for r in rows if isinstance(r, dict)], agent=body.get("agent") or "",
                               report=body.get("report") if isinstance(body.get("report"), dict) else None)
+    resend = bio.hand_out_resend(db, client.id)            # the Master's "send again from", handed over once
     db.commit()
     # The version of the office program this server has: one that differs fetches it from /api/biometric/program and
     # updates itself, so a fix reaches the office without anybody reinstalling.
-    return {**result, "program": bio.program()["version"]}
+    out = {**result, "program": bio.program()["version"]}
+    if resend:
+        out["resend_from"] = resend
+    return out
 
 
 @router.get("/api/biometric/program")
@@ -79,6 +83,17 @@ def setup_package(request: Request, db: Session = Depends(get_db)):
     db.commit()
     return Response(data, media_type="application/zip", headers={
         "Content-Disposition": 'attachment; filename="YERP-biometric-setup.zip"', "Content-Length": str(len(data)), "Cache-Control": "no-store"})
+
+
+@router.post("/api/biometric/resend")
+def resend(request: Request, body: dict = Body(...), db: Session = Depends(get_db)):
+    """The Master asks the office program to send every punch again from a day (it takes it within a minute)."""
+    require_owner(request, db)
+    client = require_items_access(request, db, HR)
+    day = bio.ask_resend(db, client.id, body.get("from"))
+    log_audit(db, client.id, "biometric_resend", "settings", None, "biometric", "Office program asked to send every punch again from %s" % day, request)
+    db.commit()
+    return {"from": day, "message": "The office computer sends every punch from %s again within a minute or two." % day}
 
 
 @router.put("/api/biometric/devices/{device_id}")

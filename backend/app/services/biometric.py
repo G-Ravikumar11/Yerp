@@ -26,6 +26,33 @@ from app.models.biometric import DBBiometricDevice, DBBiometricPunch
 
 KEY_SETTING, LAST_SYNC, LAST_AGENT = "biometric_key_hash", "biometric_last_sync", "biometric_agent"
 LAST_REPORT = "biometric_report"    # how the office program's last run went, as it said (JSON)
+RESEND_FROM = "biometric_resend_from"   # a day the Master asked the office program to send everything again from
+RESEND_MAX_DAYS = 62
+
+
+def ask_resend(db, client_id, day):
+    """The Master's "send again from": the office program is handed it with its next answer, reads everything from that
+    day and sends it all again (a repeat is ignored here, so only what was missing is added) - what greytHR's "back
+    sweep" does. Returns the day, checked."""
+    try:
+        d = datetime.strptime(str(day or "")[:10], "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(400, "Give the day as YYYY-MM-DD.")
+    today = datetime.now()
+    if d.date() > today.date():
+        raise HTTPException(400, "That day has not come yet.")
+    if (today - d).days > RESEND_MAX_DAYS:
+        raise HTTPException(400, "Ask for at most %d days back." % RESEND_MAX_DAYS)
+    put_setting(db, client_id, RESEND_FROM, d.strftime("%Y-%m-%d"))
+    return d.strftime("%Y-%m-%d")
+
+
+def hand_out_resend(db, client_id):
+    """The pending "send again from" day, cleared as it is handed to the office program ("" when none)."""
+    day = tenant_setting(db, client_id, RESEND_FROM, "") or ""
+    if day:
+        put_setting(db, client_id, RESEND_FROM, "")
+    return day
 MAX_BATCH = 2000
 SAME_PUNCH_SECONDS = 60             # a finger pressed twice: one punch
 
@@ -445,6 +472,7 @@ def status(db, client_id):
             last_punch[emp_id] = {"at": at, "name": who or "", "device": dev or ""}
     return {
         "connected": bool(tenant_setting(db, client_id, KEY_SETTING, "")), "last_sync": last, "minutes_since_sync": stale,
+        "resend_from": tenant_setting(db, client_id, RESEND_FROM, "") or "",
         "agent": tenant_setting(db, client_id, LAST_AGENT, ""),
         "report": read_report(db, client_id),
         "punches_today": db.query(DBBiometricPunch).filter(DBBiometricPunch.client_id == client_id,

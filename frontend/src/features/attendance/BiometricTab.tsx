@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Check, Cpu, Download, Fingerprint, KeyRound, MapPin, RefreshCw, Search, Users, X } from 'lucide-react'
+import { Check, Cpu, Download, Fingerprint, History, KeyRound, MapPin, RefreshCw, Search, Users, X } from 'lucide-react'
 import { Badge, Button, Card, ConfirmDialog, Input, Modal, Select, Stat, StatGrid, Tabs } from '@/components/ui'
 import { apiUrl, get, post, put } from '@/lib/api'
 import { toast } from '@/stores/toast'
@@ -30,6 +30,8 @@ interface Status {
   unmatched: { biometric_id: string; punches: number; last: string; name: string; suggestion: { id: number; name: string } | null; devices?: string[]; last_device?: string }[]
   unmatched_total?: number
   employees: Person[]
+  /** A "send again from" day the Master asked for, until the office program picks it up on its next call. */
+  resend_from?: string
 }
 
 const KEY = ['attendance', 'biometric']
@@ -82,6 +84,11 @@ export function BiometricTab() {
       setConfirmPackage(false)
     }
   }
+  // Send again from a day (greytHR calls it a back sweep): the office program reads from that day and sends every punch,
+  // so punches a machine gave eTimeTrackLite late, or that went missing, arrive. Y ERP keeps none twice.
+  const [resendDay, setResendDay] = useState<string | null>(null)
+  const resend = useAction((day: string) => post<{ message: string }>('/api/biometric/resend', { from: day }), { invalidate: [KEY], onSuccess: () => setResendDay(null) })
+  const [earliest] = useState(() => { const d = new Date(); d.setDate(d.getDate() - 62); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
   const match = useAction((v: { id: number; number: string }) => put<{ message: string }>(`/api/biometric/employees/${v.id}`, { biometric_id: v.number }), { invalidate: INVALIDATE })
   const rematch = useAction(() => post<{ message: string }>('/api/biometric/rematch'), { invalidate: INVALIDATE })
   const s = q.data
@@ -129,11 +136,13 @@ export function BiometricTab() {
               </p>
               {/* "Working" only says the program checks in; this says when a punch last actually came. */}
               {newestPunch && <p className="truncate text-xs text-muted-foreground">Newest punch received {spoken(newestPunch, today)}</p>}
+              {s?.resend_from && <p className="text-xs text-info">Asked the office computer to send every punch again from {spoken(`${s.resend_from} 00:00:00`, today).replace(/ 00:00$/, '').replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase())} - it does on its next call, within a minute or two.</p>}
             </div>
           </div>
           {master && (
             <div className="flex flex-wrap gap-2">
               <Button size="sm" loading={downloading} onClick={() => (s?.connected ? setConfirmPackage(true) : void downloadPackage())}><Download /> Set-up package</Button>
+              {s?.connected && <Button size="sm" variant="outline" onClick={() => setResendDay(today)}><History /> Send again</Button>}
               <Button size="sm" variant="ghost" onClick={() => setAsking(true)}><KeyRound /> Key only</Button>
             </div>
           )}
@@ -236,6 +245,16 @@ export function BiometricTab() {
       <ConfirmDialog open={asking} onOpenChange={setAsking} title={s?.connected ? 'Make a new key?' : 'Make the key'} confirmLabel="Make the key"
         description={s?.connected ? 'The key in use stops working at once: the office program sends nothing until the new key is put in its settings.' : 'It is shown once. Put it in the sync program\'s settings file on the office computer.'}
         loading={make.isPending} onConfirm={() => make.mutate()} />
+      <Modal open={resendDay !== null} onOpenChange={(o) => !o && setResendDay(null)} title="Send the punches again" size="sm"
+        description="The office computer reads the attendance database again from this day and sends every punch it finds. Punches Y ERP already has are not counted twice; any it missed are added and the day's hours worked out again."
+        footer={<>
+          <Button variant="ghost" onClick={() => setResendDay(null)}>Cancel</Button>
+          <Button loading={resend.isPending} disabled={!resendDay} onClick={() => resendDay && resend.mutate(resendDay)}>Send again</Button>
+        </>}>
+        <label className="block text-[13px] font-medium" htmlFor="resend-from">From</label>
+        <Input id="resend-from" type="date" className="mt-1" min={earliest} max={today} value={resendDay ?? ''} onChange={(e) => setResendDay(e.target.value)} />
+        <p className="mt-2 text-xs text-muted-foreground">Up to 62 days back. It only finds what eTimeTrackLite has downloaded from the machines.</p>
+      </Modal>
       <Modal open={!!key} onOpenChange={(o) => !o && setKey('')} title="The key for the sync program" size="md"
         description="Copy it now into the program's settings (config.ini, api_key). It is not shown again; anybody holding it can send attendance, so do not share it."
         footer={<Button onClick={() => { void navigator.clipboard?.writeText(key) }}>Copy</Button>}>
