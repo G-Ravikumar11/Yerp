@@ -1,7 +1,8 @@
 """Attendance from the biometric machines: where the office program sends punches, and HR's page for it."""
 from typing import Optional
 
-from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
@@ -12,6 +13,7 @@ from app.core.sheets import sheet_response
 from app.db import get_db, get_read_db
 from app.models.biometric import DBBiometricDevice
 from app.services import biometric as bio
+from app.services import biometric_push as push
 
 router = APIRouter()
 HR = ("people.manage", "attendance.view_team")
@@ -26,8 +28,10 @@ def receive_punches(body: dict = Body(...), x_biometric_key: str = Header(defaul
     rows = body.get("punches")
     if not isinstance(rows, list):
         raise HTTPException(400, 'Send {"punches": [{"employee_code", "time", "device", "direction"}]}.')
-    result = bio.take_punches(db, client, [r for r in rows if isinstance(r, dict)], agent=body.get("agent") or "",
-                              report=body.get("report") if isinstance(body.get("report"), dict) else None)
+    report = body.get("report") if isinstance(body.get("report"), dict) else None
+    result = bio.take_punches(db, client, [r for r in rows if isinstance(r, dict)], agent=body.get("agent") or "", report=report)
+    if report is not None:
+        push.note_machines(db, client, report.get("machine_list"))     # from version 11: the machines' serial numbers
     resend = bio.hand_out_resend(db, client.id)            # the Master's "send again from", handed over once
     db.commit()
     # The version of the office program this server has: one that differs fetches it from /api/biometric/program and
@@ -52,12 +56,45 @@ def ping(x_biometric_key: str = Header(default=""), db: Session = Depends(get_re
     return {"ok": True, "company": client.company_name or ""}
 
 
+# --- the machines themselves (ADMS / iClock "cloud server") ------------------------------------------------------------------
+
+@router.api_route("/iclock/{rest:path}", methods=["GET", "POST"], include_in_schema=False)
+async def machine_calls(rest: str, request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    """A biometric machine given Y ERP as its cloud server. It signs in with nothing but its serial number, so only a
+    serial a company has added (on its Biometric tab, or from eTimeTrackLite by the office program) is taken in."""
+    body = await request.body()
+    params = dict(request.query_params)
+    (status, content, media), flush_for = await run_in_threadpool(
+        push.handle, db, request.method, request.url.path, request.url.query, params, body,
+        request.headers.get("content-type", ""), request.headers.get("user-agent", ""), bool(request.headers.get(push.LOOP_HEADER)))
+    if flush_for:
+        background_tasks.add_task(push.flush_later, flush_for)
+    return Response(content, status_code=status, media_type=(media or "text/plain").split(";")[0])
+
+
 # --- HR's page --------------------------------------------------------------------------------------------------------------
 
 @router.get("/api/biometric/status")
 def biometric_status(request: Request, db: Session = Depends(get_read_db)):
     client = require_items_access(request, db, HR)
-    return bio.status(db, client.id)
+    from app.core.static import _public_base
+    return {**bio.status(db, client.id), "push": push.push_status(db, client.id, _public_base(request))}
+
+
+@router.put("/api/biometric/forward")
+def set_forward(request: Request, body: dict = Body(...), db: Session = Depends(get_db)):
+    """Where Y ERP passes on what the machines send it: the server they sent to before (the office's eTimeTrackLite).
+    The Master's to set."""
+    require_owner(request, db)
+    client = require_items_access(request, db, HR)
+    url = push.clean_forward(body.get("url"), request.headers.get("host", ""))
+    bio.put_setting(db, client.id, push.FORWARD, url)
+    log_audit(db, client.id, "biometric_forward", "settings", None, "biometric",
+              "Machine messages passed on to %s" % url if url else "Machine messages no longer passed on", request)
+    db.commit()
+    sent = push.flush(db, client.id, force=True) if url else 0
+    return {"forward": url, "message": ("Y ERP passes every machine message on to %s." % url + (" %d waiting passed on." % sent if sent else ""))
+            if url else "Machine messages are no longer passed on."}
 
 
 @router.post("/api/biometric/key")
@@ -106,8 +143,9 @@ def set_device(device_id: int, request: Request, body: dict = Body(...), db: Ses
     if job and not db.query(models.DBJob.id).filter(models.DBJob.id == job, models.DBJob.client_id == client.id).first():
         raise HTTPException(404, "Project not found")
     d.name, d.job_id = (body.get("name") or d.name or "").strip()[:80], job
+    taken = push.set_serial(db, client, d, body["serial"]) if "serial" in body else 0
     db.commit()
-    return {"ok": True, "message": "%s saved." % (d.name or "Machine")}
+    return {"ok": True, "message": "%s saved." % (d.name or "Machine") + (" %d punches it sent before were taken in." % taken if taken else "")}
 
 
 @router.put("/api/biometric/employees/{employee_id}")

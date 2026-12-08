@@ -179,8 +179,9 @@ def read_report(db, client_id):
         return None
 
 
-def take_punches(db, client, rows, agent="", report=None):
-    """Keep the punches sent and bring the attendance of everybody they touch up to date.
+def take_punches(db, client, rows, agent="", report=None, office=True):
+    """Keep the punches sent and bring the attendance of everybody they touch up to date. `office` is False for punches a
+    machine sent Y ERP itself: they do not count as the office program having called in.
     Returns {"received", "new", "duplicates", "unmatched", "refused", "days"}."""
     if len(rows) > MAX_BATCH:
         raise HTTPException(413, "Send at most %d punches at a time." % MAX_BATCH)
@@ -188,13 +189,18 @@ def take_punches(db, client, rows, agent="", report=None):
     now = datetime.now()
     new = dup = refused = 0
     unmatched, touched, devices = set(), set(), {}
-    have = set()
+    # The same punch is one punch: by the code it was sent under, and - as the office program sends a person's HR code
+    # where a machine sending to Y ERP itself only knows the number on the machine - by that number on that machine.
+    have, have_number = set(), set()
     stamps = [w.strftime("%Y-%m-%d %H:%M:%S") for w in (_when(r.get("time")) for r in rows) if w]
     if stamps:
-        for b, t, d in db.query(DBBiometricPunch.biometric_id, DBBiometricPunch.punched_at, DBBiometricPunch.device_code).filter(
+        for b, t, d, n in db.query(DBBiometricPunch.biometric_id, DBBiometricPunch.punched_at, DBBiometricPunch.device_code,
+                                   DBBiometricPunch.device_number).filter(
                 DBBiometricPunch.client_id == client.id, DBBiometricPunch.punched_at >= min(stamps),
                 DBBiometricPunch.punched_at <= max(stamps)).all():
             have.add((b, t, d))
+            if usable(n or ""):
+                have_number.add((n, t, d))
     for r in rows:
         bid, number, when = norm_id(r.get("employee_code")), norm_id(r.get("device_number")), _when(r.get("time"))
         if not usable(bid) and usable(number):
@@ -204,10 +210,12 @@ def take_punches(db, client, rows, agent="", report=None):
             refused += 1
             continue
         stamp, device = when.strftime("%Y-%m-%d %H:%M:%S"), str(r.get("device") or "").strip()[:60]
-        if (bid, stamp, device) in have:
+        if (bid, stamp, device) in have or (usable(number) and (number, stamp, device) in have_number):
             dup += 1
             continue
         have.add((bid, stamp, device))
+        if usable(number):
+            have_number.add((number, stamp, device))
         emp = who_punched(people, bid, number)
         db.add(DBBiometricPunch(client_id=client.id, biometric_id=bid, punched_at=stamp, device_code=device,
                                 direction=_direction(r.get("direction")), employee_id=emp.id if emp else None,
@@ -231,7 +239,8 @@ def take_punches(db, client, rows, agent="", report=None):
     db.flush()
     for emp_id, day in sorted(touched):
         apply_day(db, client.id, emp_id, day, known)
-    put_setting(db, client.id, LAST_SYNC, now.strftime("%Y-%m-%d %H:%M:%S"))
+    if office:
+        put_setting(db, client.id, LAST_SYNC, now.strftime("%Y-%m-%d %H:%M:%S"))
     keep_report(db, client.id, report, refused, now)
     if agent:
         put_setting(db, client.id, LAST_AGENT, str(agent)[:120])
@@ -483,7 +492,9 @@ def status(db, client_id):
         "people_today": db.query(models.DBAttendance).filter(models.DBAttendance.client_id == client_id, models.DBAttendance.date == today,
                                                              models.DBAttendance.check_type == "biometric").count(),
         "devices": [{"id": d.id, "device_code": d.device_code, "name": d.name or "", "job_id": d.job_id,
-                     "site": (jobs[d.job_id].name if d.job_id in jobs else ""), "last_punch_at": d.last_punch_at or ""}
+                     "site": (jobs[d.job_id].name if d.job_id in jobs else ""), "last_punch_at": d.last_punch_at or "",
+                     "serial": d.serial or "", "direction": d.direction or "", "last_push_at": d.last_push_at or "",
+                     "office_ping": d.office_ping or ""}
                     for d in db.query(DBBiometricDevice).filter(DBBiometricDevice.client_id == client_id).order_by(DBBiometricDevice.device_code).all()],
         # Newest first, so a person who punched today is at the top, not lost behind numbers with many old punches.
         "unmatched": sorted(waiting.values(), key=lambda w: w["last"], reverse=True)[:UNMATCHED_SHOWN],

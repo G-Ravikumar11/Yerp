@@ -331,10 +331,10 @@ namespace YerpBiometric
                 { "Employees", Employees() },
                 { month, T(new[] { "UserId", "LogDate", "DeviceId", "Direction" }, new object[] { "5", at5, "82", "in" }) },
                 // Rows in the order the program selects: id, name, address, comm key, port, connection, direction.
-                { "Devices", T(new[] { "DeviceId", "DeviceFName", "IpAddress", "CommKey", "PortNo", "ConnectionType", "DeviceDirection" },
-                               new object[] { 82, "Office", "127.0.0.1", "1234", machine.Port.ToString(), "Tcp/IP", "In" },
-                               new object[] { 91, "Site gate", "127.0.0.1", "0", deadPort.ToString(), "Tcp/IP", "" },
-                               new object[] { 95, "Store", "", "0", "", "USB", "" }) },
+                { "Devices", T(new[] { "DeviceId", "DeviceFName", "IpAddress", "CommKey", "PortNo", "ConnectionType", "DeviceDirection", "SerialNumber", "LastPing" },
+                               new object[] { 82, "Office", "127.0.0.1", "1234", machine.Port.ToString(), "Tcp/IP", "In", " CEXJ123456 ", new DateTime(2026, 12, 8, 17, 18, 5) },
+                               new object[] { 91, "Site gate", "127.0.0.1", "0", deadPort.ToString(), "Tcp/IP", "", "", null },
+                               new object[] { 95, "Store", "", "0", "", "USB", "", null, null }) },
             };
             if (File.Exists(Program.StatePath)) File.Delete(Program.StatePath);
             var bodies = new List<Dictionary<string, object>>();
@@ -353,6 +353,11 @@ namespace YerpBiometric
             var said = (string)report["machines"];
             Check("the report says what each machine gave", Convert.ToInt32(report["direct"]) == 1 && Convert.ToInt32(report["machines_reached"]) == 1
                   && said.Contains("Office (82) 127.0.0.1: read 2000") && said.Contains("Site gate (91) 127.0.0.1: could not read") && said.Contains("Store (95): not on the network"), said);
+            var listed = ((System.Collections.IEnumerable)report["machine_list"]).Cast<Dictionary<string, object>>().ToList();
+            Check("the report lists eTimeTrackLite's machines with their serial numbers and last call",
+                  listed.Count == 3 && (string)listed[0]["id"] == "82" && (string)listed[0]["serial"] == "CEXJ123456" && (string)listed[0]["last_ping"] == "2026-12-08 17:18:05"
+                  && (string)listed[0]["direction"] == "in" && (string)listed[1]["serial"] == "" && (string)listed[2]["last_ping"] == "",
+                  string.Join(",", listed.Select(x => x["id"] + "=" + x["serial"] + "@" + x["last_ping"])));
             var state = State.Load(Program.StatePath);
             Check("a machine that did not answer is remembered", state.Away.ContainsKey("91") && !state.Away.ContainsKey("82"));
             bodies.Clear();
@@ -561,7 +566,7 @@ namespace YerpBiometric
             Check("an AttendanceLogs office is not reported as stale", (string)dailyReport["source"] == "AttendanceLogs"
                   && (string)dailyReport["newest_in_db"] == today.Date.AddHours(9).AddMinutes(2).ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture), (string)dailyReport["newest_in_db"]);
             Check("the report counts today's punches and says whether the attendance software is running",
-                  Convert.ToInt32(dailyReport["today"]) == 1 && ((string)dailyReport["software"]).Length > 0 && (int)dailyReport["version"] == 10,
+                  Convert.ToInt32(dailyReport["today"]) == 1 && ((string)dailyReport["software"]).Length > 0 && (int)dailyReport["version"] == 11,
                   dailyReport["today"] + " / " + dailyReport["software"]);
             File.Delete(Program.StatePath);
 

@@ -487,7 +487,7 @@ namespace YerpBiometric
     /// <summary>A machine as eTimeTrackLite lists it in its Devices table.</summary>
     public class Machine
     {
-        public string Id = "", Name = "", Address = "", Kind = "", Direction = "";
+        public string Id = "", Name = "", Address = "", Kind = "", Direction = "", Serial = "", LastPing = "";
         public int Port = 4370;
         public int Key;          // the machine's comm key (password for the connection); 0 for none
         public string Label { get { return (Name.Length > 0 ? Name : "machine") + " (" + Id + ")" + (Address.Length > 0 ? " " + Address : ""); } }
@@ -817,6 +817,17 @@ namespace YerpBiometric
     /// punches eTimeTrackLite would save (same person, time and machine number), so nothing arrives twice.</summary>
     public static class Machines
     {
+        /// <summary>eTimeTrackLite's machines as last listed (or kept in machines.json), told to Y ERP with every report: their
+        /// serial numbers let Y ERP take the punches a machine sends it over the internet as that machine's.</summary>
+        public static List<Machine> Known;
+
+        public static List<Dictionary<string, object>> Describe()
+        {
+            if (Known == null) return null;
+            return Known.Select(m => new Dictionary<string, object> { { "id", m.Id }, { "name", m.Name }, { "serial", m.Serial }, { "direction", m.Direction },
+                                                                      { "last_ping", m.LastPing } }).ToList();
+        }
+
         public static List<Machine> List(IDb db)
         {
             var output = new List<Machine>();
@@ -829,17 +840,28 @@ namespace YerpBiometric
             string port = Attendance.Pick(cols, "PortNo", "TcpPort", "IpPort", "Port");
             string kind = Attendance.Pick(cols, "ConnectionType", "CommunicationType");
             string way = Attendance.Pick(cols, "DeviceDirection", "Direction");
+            // A machine that sends its punches over the internet (ADMS / iClock "push") is known by its serial number, and
+            // eTimeTrackLite notes when it last called (LastPing): Y ERP uses both to take those punches straight from the machine.
+            string serial = Attendance.Pick(cols, "SerialNumber", "DeviceSerialNo", "SerialNo", "DeviceSNo");
+            string ping = Attendance.Pick(cols, "LastPing", "LastPingTime");
             Func<string, string> col = c => c == null ? "NULL" : "[" + c.Replace("]", "]]") + "]";
-            var sql = string.Format("SELECT {0}, {1}, {2}, {3}, {4}, {5}, {6} FROM [Devices]", col(id), col(name), col(ip), col(key), col(port), col(kind), col(way));
+            var sql = string.Format("SELECT {0}, {1}, {2}, {3}, {4}, {5}, {6}, {7}, {8} FROM [Devices]", col(id), col(name), col(ip), col(key), col(port), col(kind), col(way),
+                                    col(serial), col(ping));
             foreach (var r in db.Query(sql))
             {
                 var m = new Machine { Id = Attendance.Str(r[0]), Name = Attendance.Str(r[1]), Address = Attendance.Str(r[2]), Kind = Attendance.Str(r[5]),
-                                      Direction = Attendance.Str(r[6]).ToLowerInvariant() };
+                                      Direction = Attendance.Str(r[6]).ToLowerInvariant(), Serial = r.Length > 7 ? Attendance.Str(r[7]) : "" };
+                object pv = r.Length > 8 ? r[8] : null;
+                DateTime pinged;
+                if (pv is DateTime) m.LastPing = ((DateTime)pv).ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
+                else if (DateTime.TryParse(Attendance.Str(pv), CultureInfo.InvariantCulture, DateTimeStyles.None, out pinged))
+                    m.LastPing = pinged.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
                 int n;
                 if (int.TryParse(Attendance.Str(r[3]), out n)) m.Key = n;
                 if (int.TryParse(Attendance.Str(r[4]), out n) && n >= 1024 && n <= 65535) m.Port = n;    // a COM port number is not it
                 if (m.Id.Length > 0) output.Add(m);
             }
+            Known = output;
             return output;
         }
 
@@ -888,7 +910,7 @@ namespace YerpBiometric
             {
                 var d = new Dictionary<string, object>();
                 d["machines"] = machines.Select(m => new Dictionary<string, object> { { "id", m.Id }, { "name", m.Name }, { "address", m.Address }, { "kind", m.Kind },
-                                                                                         { "direction", m.Direction }, { "port", m.Port }, { "key", m.Key } }).ToList();
+                                                                                         { "direction", m.Direction }, { "port", m.Port }, { "key", m.Key }, { "serial", m.Serial } }).ToList();
                 d["people"] = byNumber.ToDictionary(kv => kv.Key, kv => (object)new List<object> { kv.Value.Code, kv.Value.Name });
                 var tmp = CachePath + ".tmp";
                 File.WriteAllText(tmp, Erp.Encode(d), new UTF8Encoding(false));
@@ -910,9 +932,10 @@ namespace YerpBiometric
                     if (m == null) continue;
                     Func<string, string> t = k => m.ContainsKey(k) ? Attendance.Str(m[k]) : "";
                     int port, key;
-                    machines.Add(new Machine { Id = t("id"), Name = t("name"), Address = t("address"), Kind = t("kind"), Direction = t("direction"),
+                    machines.Add(new Machine { Id = t("id"), Name = t("name"), Address = t("address"), Kind = t("kind"), Direction = t("direction"), Serial = t("serial"),
                                                Port = int.TryParse(t("port"), out port) ? port : 4370, Key = int.TryParse(t("key"), out key) ? key : 0 });
                 }
+            if (Known == null && machines.Count > 0) Known = machines;
             if (d.TryGetValue("people", out v) && v is Dictionary<string, object>)
                 foreach (var kv in (Dictionary<string, object>)v)
                 {
@@ -1431,12 +1454,14 @@ namespace YerpBiometric
                 {
                     got = Attendance.Gather(cfg, db, since); newestInDb = got.Key == "DeviceLogs" ? Attendance.NewestPunch(db) : "";
                     if (got.Value.Count == 0 && got.Key == "AttendanceLogs") detail = Diagnosis(db, since);
+                    try { Machines.List(db); } catch (Exception) { }
                     direct = ReadMachines(cfg, db, since, got.Value, newestInDb, state);
                 }
                 else using (var conn = Connect(cfg))
                 {
                     got = Attendance.Gather(cfg, conn, since); newestInDb = got.Key == "DeviceLogs" ? Attendance.NewestPunch(conn) : "";
                     if (got.Value.Count == 0 && got.Key == "AttendanceLogs") detail = Diagnosis(conn, since);
+                    try { Machines.List(conn); } catch (Exception) { }
                     direct = ReadMachines(cfg, conn, since, got.Value, newestInDb, state);
                 }
             }
@@ -1466,6 +1491,8 @@ namespace YerpBiometric
                 var already = new HashSet<string>(state.Recent);
                 fromMachines = fromMachines.Where(x => string.CompareOrdinal(x.Time, cutoff) <= 0 && !already.Contains(x.Key)).ToList();
                 errorReport["machines"] = state.MachinesSaid; errorReport["machines_reached"] = state.MachinesReached; errorReport["direct"] = fromMachines.Count;
+                var listed = Machines.Describe();
+                if (listed != null) errorReport["machine_list"] = listed;
                 try
                 {
                     Updater.Heard(send("/api/biometric/punches", Body(fromMachines.Take(Batch).ToList(), "not read", errorReport)));
@@ -1551,7 +1578,9 @@ namespace YerpBiometric
             d["program"] = Updater.OwnVersion();
             d["computer_time"] = DateTime.Now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
             d["software"] = Software();
-            d["version"] = 10;
+            d["version"] = 11;
+            var listed = Machines.Describe();
+            if (listed != null) d["machine_list"] = listed;
             return d;
         }
 

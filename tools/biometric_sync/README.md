@@ -47,6 +47,15 @@ Machines on a USB lead, or that send over the internet themselves, cannot be rea
 The list of machines and everybody's number on them is kept in `machines.json` beside the program, so the machines are
 still read when the attendance database itself cannot be opened.
 
+## Machines that send to Y ERP themselves
+
+A machine can also be given Y ERP as its cloud server (Menu > Comm. > Cloud Server Setting: yalavartiinfra.com, port 443,
+HTTPS on). It then sends each punch to Y ERP the moment it is made, with no office computer in between. Y ERP knows a
+machine by its serial number: from version 11 this program reports each machine's serial number from eTimeTrackLite's
+Devices table, so nobody types them. On the Biometric tab the Master gives the address the machines sent to before
+(the office's eTimeTrackLite); Y ERP passes every message on to it unchanged, so eTimeTrackLite keeps getting every punch,
+and keeps what it missed while that server was off until it is back. A punch that arrives both ways is kept once.
+
 ## It updates itself
 
 Every answer from Y ERP names the version of this program it has. When that is not the one here, the program fetches
