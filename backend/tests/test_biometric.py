@@ -208,6 +208,12 @@ def test_the_office_program_s_report_is_kept_and_shown(tenant):
     # An older program, with no report, leaves the last one as it was.
     send(tenant, key, [])
     assert tenant.get("/api/biometric/status").json()["report"]["refused"] == 1
+    assert r["today"] is None and r["software"] == ""                   # an older program says neither
+    # Version 6 says how many of today's punches it read and whether eTimeTrackLite is running there.
+    tenant.post("/api/biometric/punches", headers={"X-Biometric-Key": key}, json={"punches": [], "agent": "OFFICE-PC (AttendanceLogs)",
+        "report": {"source": "AttendanceLogs", "today": 0, "software": "none running", "version": 6}})
+    r = tenant.get("/api/biometric/status").json()["report"]
+    assert r["today"] == 0 and r["software"] == "none running" and r["version"] == "6"
 
 
 def test_the_set_up_package_reads_two_days_back_and_has_room_for_a_proxy(tenant):

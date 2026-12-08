@@ -127,6 +127,9 @@ def keep_report(db, client_id, report, refused, now):
             "ahead": number("ahead"), "refused": refused,
             "clock_off_minutes": int(round((office - now).total_seconds() / 60)) if office else None,
             "version": text("version", 10),
+            # From version 6: how many of the punches it read are today's, and whether the attendance software
+            # (eTimeTrackLite, its services) is running on that computer - "none running" when not.
+            "today": number("today") if "today" in report else None, "software": text("software", 300),
             # Who the program ran as and what it saw in the database, for working out why it reads nothing.
             "account": text("account", 120), "detail": text("detail", 600)}
     put_setting(db, client_id, LAST_REPORT, json.dumps(kept))

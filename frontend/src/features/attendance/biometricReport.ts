@@ -19,27 +19,45 @@ export interface OfficeReport {
   account?: string
   /** What it saw in the database when it read nothing: sign-in, language, column types, rows. */
   detail?: string
+  /** From version 6: how many of the punches it read are today's. */
+  today?: number | null
+  /** From version 6: the attendance software's programs and services on that computer, or "none running". */
+  software?: string
 }
+
+/** One thing wrong at the office; `stalled` when it means punches are not reaching Y ERP. */
+export interface OfficeProblem { tone: 'danger' | 'warning'; text: string; stalled?: boolean }
+
+/** From this hour on a working day, no punch yet today is something wrong, not people still on their way. */
+export const WORKDAY_CHECK_HOUR = 11
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 /** What is wrong at the office, from the program's own report, in words for whoever looks after it.
  *  `lastArrived` is the newest punch Y ERP itself has from the machines: the program's "newest in the database" looks at
  *  the raw DeviceLogs tables, which an office reading AttendanceLogs left years ago, so the newer of the two is taken. */
-export function officeProblems(r: OfficeReport | null | undefined, today = new Date(), lastArrived = ''): { tone: 'danger' | 'warning'; text: string }[] {
+export function officeProblems(r: OfficeReport | null | undefined, today = new Date(), lastArrived = ''): OfficeProblem[] {
   if (!r) return []
-  const out: { tone: 'danger' | 'warning'; text: string }[] = []
+  const out: OfficeProblem[] = []
   if (r.error) out.push({ tone: 'danger', text: `It could not read the attendance database: ${r.error}` })
   const newest = [r.newest_in_db ?? '', lastArrived].sort().pop() ?? ''
   if (newest) {
     // Three days, so a Sunday off does not raise it on Monday morning before the first punch.
     const days = Math.floor((today.getTime() - new Date(newest.replace(' ', 'T')).getTime()) / 86_400_000)
     if (days >= 3)
-      out.push({ tone: 'warning', text: `The attendance software (eTimeTrackLite) has saved no punch since ${formatDate(newest)} - it is not downloading from the machines. Open it on the office computer and get it downloading; punches then arrive here within a minute.` })
+      out.push({ tone: 'warning', stalled: true, text: `The attendance software (eTimeTrackLite) has saved no punch since ${formatDate(newest)} - it is not downloading from the machines. Open it on the office computer and get it downloading; punches then arrive here within a minute.` })
+    // A working day (Monday to Saturday) past 11:00 with not one punch: the office has been in for hours, so the
+    // attendance software has stopped collecting - no need to wait three days to say so.
+    else if (today.getDay() !== 0 && today.getHours() >= WORKDAY_CHECK_HOUR && newest.slice(0, 10) < isoDay(today))
+      out.push({ tone: 'warning', stalled: true, text: `No punch has come in today - the newest is from ${formatDate(newest)} ${newest.slice(11, 16)}. ${
+        r.software === 'none running'
+          ? 'The attendance software (eTimeTrackLite) is not running on the office server - nothing of it is open and none of its services is running. Start it there (and its device service), then download the logs; punches arrive here within a minute.'
+          : `Unless the office is closed today, the attendance software (eTimeTrackLite) on the office server has stopped collecting from the machines. Open it there, check the machines show as connected and download the logs; punches then arrive here within a minute.${r.software ? ` On the server now: ${r.software}.` : ''}`}` })
   }
   const off = r.clock_off_minutes
   if (off !== null && off !== undefined && Math.abs(off) > 10)
     out.push({ tone: 'warning', text: `The office computer's clock is ${Math.abs(off) >= 120 ? `${Math.round(Math.abs(off) / 60)} hours` : `${Math.abs(off)} minutes`} ${off > 0 ? 'ahead' : 'behind'}. Set its date and time right (and the machines' clocks with it).` })
   if (r.ahead > 0) out.push({ tone: 'warning', text: `${r.ahead} punch${r.ahead === 1 ? ' is' : 'es are'} dated after the office computer's clock - a machine's clock is fast. Set it right on the machine.` })
-  if (r.detail) out.push({ tone: 'warning', text: `It read no punches from the last two days${r.account ? ` (running as ${r.account})` : ''}. What it sees: ${r.detail}` })
+  if (r.detail) out.push({ tone: 'warning', stalled: true, text: `It read no punches from the last two days${r.account ? ` (running as ${r.account})` : ''}. What it sees: ${r.detail}` })
   if (r.refused > 0) out.push({ tone: 'warning', text: `${r.refused} punch${r.refused === 1 ? ' was' : 'es were'} refused: no number on it, or dated more than 10 minutes ahead or 120 days back.` })
   return out
 }

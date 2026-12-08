@@ -23,7 +23,7 @@ describe("What the office biometric program reports, in words", () => {
   })
 
   it('lets a clock a few minutes out, and the newest punch from Saturday evening, pass', () => {
-    expect(officeProblems(report({ clock_off_minutes: 6, newest_in_db: '2026-12-06 19:00:00' }), NOW)).toEqual([])
+    expect(officeProblems(report({ clock_off_minutes: 6, newest_in_db: '2026-12-06 19:00:00' }), new Date('2026-12-07T10:30:00'))).toEqual([])
     expect(officeProblems(report({ newest_in_db: '2026-12-05 18:00:00' }), new Date('2026-12-07T08:00:00'))).toEqual([])
   })
 
@@ -31,6 +31,20 @@ describe("What the office biometric program reports, in words", () => {
     const got = officeProblems(report({ source: 'AttendanceLogs', read: 0, account: 'NT AUTHORITY/SYSTEM', detail: 'rows since 2026-12-05: 0' }), NOW, '2026-12-07 17:49:23')
     expect(got).toHaveLength(1)
     expect(got[0].text).toMatch(/read no punches .*running as NT AUTHORITY\/SYSTEM.*rows since 2026-12-05: 0/)
+  })
+
+  it('says so when no punch has come by 11:00 on a working day, but not before, nor on a Sunday', () => {
+    const office = report({ source: 'AttendanceLogs', newest_in_db: '2020-12-27 08:32:02', read: 0 })
+    const tuesday = (hhmm: string) => new Date(`2026-12-08T${hhmm}:00`)
+    const got = officeProblems(office, tuesday('14:51'), '2026-12-07 17:49:23')
+    expect(got).toHaveLength(1)
+    expect(got[0].text).toMatch(/No punch has come in today - the newest is from 07 Dec 2026 17:49.*eTimeTrackLite/)
+    expect(officeProblems(office, tuesday('10:59'), '2026-12-07 17:49:23')).toEqual([])
+    expect(officeProblems(office, tuesday('11:05'), '2026-12-08 09:02:00')).toEqual([])          // punches came today
+    expect(officeProblems(office, new Date('2026-12-13T14:00:00'), '2026-12-12 18:00:00')).toEqual([])   // Sunday
+    // Version 6 says what of the attendance software is running on the server.
+    expect(officeProblems({ ...office, software: 'none running' }, tuesday('14:51'), '2026-12-07 17:49:23')[0].text).toMatch(/is not running on the office server/)
+    expect(officeProblems({ ...office, software: 'open: eTimeTrackLite; iClock service STOPPED' }, tuesday('14:51'), '2026-12-07 17:49:23')[0].text).toMatch(/On the server now: open: eTimeTrackLite; iClock service STOPPED\./)
   })
 
   it('does not call the office stale when punches arrived today from AttendanceLogs', () => {

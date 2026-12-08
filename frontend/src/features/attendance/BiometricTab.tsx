@@ -107,9 +107,9 @@ export function BiometricTab() {
     return d?.name && d.name !== `Machine ${code}` ? d.name : `Machine ${code}`
   }
   const newestPunch = machines.reduce((m, d) => (d.last_punch_at > m ? d.last_punch_at : m), '')
-  const state = !s?.connected ? 'off' : late === null ? 'waiting' : failing ? 'failing' : late <= 10 ? 'working' : 'silent'
-  const stateText = { off: 'Not set up', waiting: 'No punches yet', failing: 'Failing', working: 'Working', silent: `Silent for ${late === null ? '' : late >= 2880 ? `${Math.round(late / 1440)} days` : late >= 120 ? `${Math.round(late / 60)} hours` : `${late} minutes`}` }[state]
-  const dot = { off: 'bg-muted-foreground', waiting: 'bg-muted-foreground', failing: 'bg-danger', working: 'bg-success', silent: 'bg-warning' }[state]
+  const state = !s?.connected ? 'off' : late === null ? 'waiting' : failing ? 'failing' : late > 10 ? 'silent' : problems.some((p) => p.stalled) ? 'stalled' : 'working'
+  const stateText = { off: 'Not set up', waiting: 'No punches yet', failing: 'Failing', working: 'Working', stalled: 'Running, but no punches coming', silent: `Silent for ${late === null ? '' : late >= 2880 ? `${Math.round(late / 1440)} days` : late >= 120 ? `${Math.round(late / 60)} hours` : `${late} minutes`}` }[state]
+  const dot = { off: 'bg-muted-foreground', waiting: 'bg-muted-foreground', failing: 'bg-danger', working: 'bg-success', stalled: 'bg-warning', silent: 'bg-warning' }[state]
   const shown = { people: [shownPeople.length, people.length], numbers: [shownNumbers.length, numbers.length], machines: [shownMachines.length, machines.length] }[part]
 
   return (
@@ -122,7 +122,7 @@ export function BiometricTab() {
               {state === 'working' && <span className={`absolute size-3 animate-ping rounded-full opacity-60 ${dot}`} />}
             </span>
             <div className="min-w-0">
-              <p className="text-sm font-semibold">Office sync <span className="ml-1 font-normal text-muted-foreground">-</span> <span className={state === 'working' ? 'text-success' : state === 'failing' ? 'text-danger' : state === 'silent' ? 'text-warning' : ''}>{stateText}</span></p>
+              <p className="text-sm font-semibold">Office sync <span className="ml-1 font-normal text-muted-foreground">-</span> <span className={state === 'working' ? 'text-success' : state === 'failing' ? 'text-danger' : state === 'silent' || state === 'stalled' ? 'text-warning' : ''}>{stateText}</span></p>
               <p className="truncate text-xs text-muted-foreground">
                 {s?.last_sync ? `Last heard ${spoken(s.last_sync, today)}` : 'Make a key and start the program on the office computer'}
                 {s?.agent ? ` · ${s.agent}` : ''}

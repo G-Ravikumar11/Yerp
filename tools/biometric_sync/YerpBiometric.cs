@@ -731,6 +731,9 @@ namespace YerpBiometric
             // newest punch is the newest one read.
             if (source != "DeviceLogs") newestInDb = punches.Count > 0 ? punches.Max(p => p.Time) : "";
             var report = Report(source, newestInDb, got.Value.Count, ahead, "", detail);
+            // How many of the punches read are from today: none by late morning means the attendance software has stopped.
+            var todayStamp = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            report["today"] = got.Value.Count(p => p.Time.StartsWith(todayStamp, StringComparison.Ordinal));
             var sentAlready = new HashSet<string>(state.Recent);
             var fresh = punches.Where(p => !sentAlready.Contains(p.Key)).ToList();
             if (fresh.Count == 0)
@@ -774,8 +777,65 @@ namespace YerpBiometric
             d["account"] = Environment.UserDomainName + "\\" + Environment.UserName; d["detail"] = detail;
             d["program"] = Updater.OwnVersion();
             d["computer_time"] = DateTime.Now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
-            d["version"] = 5;
+            d["software"] = Software();
+            d["version"] = 6;
             return d;
+        }
+
+        /// <summary>Words in the name of the attendance software's programs and services (eTimeTrackLite, eSSL, its iClock /
+        /// ADMS service that the machines send to).</summary>
+        static readonly string[] SoftwareWords = { "etime", "essl", "iclock", "adms", "biotime", "zkteco" };
+        static bool IsSoftware(string name)
+        {
+            var n = (name ?? "").ToLowerInvariant();
+            return SoftwareWords.Any(w => n.Contains(w));
+        }
+
+        /// <summary>Is the attendance software running on this computer: its programs, and its Windows services with their
+        /// state - "none running" when nothing of it is. When no punch comes, Y ERP shows this, so a closed eTimeTrackLite
+        /// or a stopped service is seen there without anybody at the office looking.</summary>
+        public static string Software()
+        {
+            var programs = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (var p in Process.GetProcesses())
+                {
+                    try { if (IsSoftware(p.ProcessName)) programs.Add(p.ProcessName); }
+                    catch (Exception) { }
+                    finally { p.Dispose(); }
+                }
+            }
+            catch (Exception) { }
+            var services = new List<string>();
+            try
+            {
+                var p = new ProcessStartInfo("sc.exe", "query type= service state= all") { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
+                using (var proc = Process.Start(p))
+                {
+                    var text = proc.StandardOutput.ReadToEnd();
+                    proc.WaitForExit(10000);
+                    string name = null, shown = null;
+                    foreach (var raw in text.Split('\n'))
+                    {
+                        var line = raw.Trim();
+                        if (line.StartsWith("SERVICE_NAME:")) { name = line.Substring(13).Trim(); shown = null; }
+                        else if (line.StartsWith("DISPLAY_NAME:")) shown = line.Substring(13).Trim();
+                        else if (line.StartsWith("STATE") && name != null && (IsSoftware(name) || IsSoftware(shown)))
+                        {
+                            var state = line.Contains("RUNNING") ? "running" : line.Contains("STOPPED") ? "STOPPED" : line.Substring(line.LastIndexOf(' ') + 1).ToLowerInvariant();
+                            services.Add((shown ?? name) + " service " + state);
+                            name = null;
+                        }
+                    }
+                }
+            }
+            catch (Exception) { }
+            var parts = new List<string>();
+            if (programs.Count > 0) parts.Add("open: " + string.Join(", ", programs));
+            if (services.Count > 0) parts.Add(string.Join(", ", services));
+            var said = parts.Count == 0 ? "none running" : string.Join("; ", parts);
+            return said.Length > 280 ? said.Substring(0, 280) : said;
         }
 
         static Dictionary<string, object> Body(List<Punch> punches, string source, Dictionary<string, object> report = null)
