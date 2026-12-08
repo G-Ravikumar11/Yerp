@@ -163,6 +163,9 @@ def keep_report(db, client_id, report, refused, now):
             # From version 8: what the sync signs in to the attendance database as - its own access (Windows/SYSTEM or the
             # read-only yerp_reader), or a kept login such as sa whose password is still in config.ini.
             "login": text("login", 300),
+            # From version 10: the machines read directly when eTimeTrackLite is closed or behind - what each gave or why
+            # it could not be read, how many answered, and how many punches this run took from them that the database lacked.
+            "machines": text("machines", 900), "machines_reached": number("machines_reached"), "direct": number("direct"),
             # Who the program ran as and what it saw in the database, for working out why it reads nothing.
             "account": text("account", 120), "detail": text("detail", 600)}
     put_setting(db, client_id, LAST_REPORT, json.dumps(kept))

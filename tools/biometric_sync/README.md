@@ -34,6 +34,17 @@ Internet is needed only for reaching Y ERP itself.
 
 To bring in more history later: `YerpBiometric.exe --backfill 30` (in this folder).
 
+## eTimeTrackLite closed? The machines are read directly
+
+eTimeTrackLite saves punches only while it is open and downloading. When it is closed on the computer the sync runs on,
+or has saved nothing for 20 minutes, the sync reads the machines **itself**, every 5 minutes, the way eTimeTrackLite does
+(ZKTeco's protocol, network port 4370, with the address and comm key eTimeTrackLite has for each machine). It only
+**reads**: it never clears a machine's log, sets its clock or switches it off, so eTimeTrackLite still finds every punch
+when it is opened. A punch sent this way is the same punch eTimeTrackLite later saves (person, time, machine number), so
+nothing arrives twice. A machine that does not answer is tried again after 30 minutes; Y ERP's Biometric tab names it.
+Machines on a USB lead, or that send over the internet themselves, cannot be read this way. In `config.ini`, `[machines]`
+`read = off` turns it off, `always` reads them every few minutes whatever eTimeTrackLite does.
+
 ## It updates itself
 
 Every answer from Y ERP names the version of this program it has. When that is not the one here, the program fetches
@@ -78,15 +89,15 @@ The Biometric tab says **Working** when punches are arriving.
   Database Settings, on its sign-in screen, say which it uses.
 - **Cannot open database**: leave `name =` empty in `config.ini` and the program finds the database by itself, or run
   `SETUP.bat` as administrator.
-- **Nothing new although people punched:** eTimeTrackLite has not downloaded from the machines yet; its own download
-  interval decides how "live" attendance can be.
+- **Nothing new although people punched:** with eTimeTrackLite closed the sync reads the machines within 5 minutes (see
+  above); `run_check.bat` shows each machine and what it holds. A machine it cannot reach is named on the Biometric tab.
 
 ## Other files
 
 | File | What it does |
 |---|---|
 | `YerpBiometric.cs` | The program, as readable source. `build.bat` turns it into `YerpBiometric.exe`. |
-| `run_check.bat` | Looks at the database and the key, shows what it found, sends nothing. |
+| `run_check.bat` | Looks at the database, the key and each machine, shows what it found, sends nothing. |
 | `run_now.bat` | Sends once. |
 | `install_task.bat` / `remove_task.bat` | Starts / stops the every-minute task (as administrator). |
 | `make_reader_login.sql` | The read-only access, to give by hand in Management Studio if the set-up could not. |

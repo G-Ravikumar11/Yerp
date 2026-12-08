@@ -136,6 +136,8 @@ export function BiometricTab() {
               </p>
               {/* "Working" only says the program checks in; this says when a punch last actually came. */}
               {newestPunch && <p className="truncate text-xs text-muted-foreground">Newest punch received {spoken(newestPunch, today)}</p>}
+              {/* Version 10 reads the machines itself while eTimeTrackLite is closed or behind. */}
+              {!!s?.report?.machines_reached && <p className="truncate text-xs text-muted-foreground" title={s.report.machines}>Reads the machines itself when eTimeTrackLite is closed - {s.report.machines_reached} answered last time</p>}
               {s?.resend_from && <p className="text-xs text-info">Asked the office computer to send every punch again from {spoken(`${s.resend_from} 00:00:00`, today).replace(/ 00:00$/, '').replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase())} - it does on its next call, within a minute or two.</p>}
             </div>
           </div>

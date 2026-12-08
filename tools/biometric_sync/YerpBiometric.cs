@@ -24,6 +24,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -43,6 +44,7 @@ namespace YerpBiometric
             new[] { "yerp", "overlap_minutes", "2880" }, new[] { "yerp", "proxy", "" },
             new[] { "database", "server", "" }, new[] { "database", "name", "etimetracklite" }, new[] { "database", "user", "" },
             new[] { "database", "password", "" }, new[] { "database", "source", "auto" }, new[] { "database", "send", "code" },
+            new[] { "machines", "read", "auto" }, new[] { "machines", "every_minutes", "5" },
         };
 
         public static Settings Read(string path)
@@ -104,6 +106,11 @@ namespace YerpBiometric
             b.Append("source = " + Get("database", "source") + "\r\n");
             b.Append("; code = send each person's HR employee code.  device = send the number enrolled on the machine.\r\n");
             b.Append("send = " + Get("database", "send") + "\r\n");
+            b.Append("\r\n[machines]\r\n");
+            b.Append("; auto = read the machines directly (only reads) when eTimeTrackLite is closed or has saved nothing for 20 minutes.\r\n");
+            b.Append("; always = every few minutes whatever eTimeTrackLite does.  off = never; only eTimeTrackLite's database is read.\r\n");
+            b.Append("read = " + Get("machines", "read") + "\r\n");
+            b.Append("every_minutes = " + Get("machines", "every_minutes") + "\r\n");
             File.WriteAllText(path, b.ToString(), new UTF8Encoding(false));
         }
     }
@@ -475,6 +482,380 @@ namespace YerpBiometric
         }
     }
 
+    // --- the machines themselves ----------------------------------------------------------------------------------------
+
+    /// <summary>A machine as eTimeTrackLite lists it in its Devices table.</summary>
+    public class Machine
+    {
+        public string Id = "", Name = "", Address = "", Kind = "", Direction = "";
+        public int Port = 4370;
+        public int Key;          // the machine's comm key (password for the connection); 0 for none
+        public string Label { get { return (Name.Length > 0 ? Name : "machine") + " (" + Id + ")" + (Address.Length > 0 ? " " + Address : ""); } }
+    }
+
+    /// <summary>One punch as a machine keeps it: the person's number on that machine, and when.</summary>
+    public class MachineLog { public string User = ""; public DateTime Time; }
+
+    /// <summary>ZKTeco's machine protocol (eSSL machines are ZKTeco inside), as eTimeTrackLite itself uses it: over the network
+    /// on port 4370, by TCP, or UDP for older machines. It only READS the punch log. It never clears it, never sets the
+    /// clock, the users or anything else, and never switches the machine off while reading - so whatever happens here, the
+    /// machine is left as it was and eTimeTrackLite still finds every punch on it.</summary>
+    public class ZkClient : IDisposable
+    {
+        public const int CONNECT = 1000, EXIT = 1001, AUTH = 1102, ACK_OK = 2000, ACK_UNAUTH = 2005, PREPARE_DATA = 1500, DATA = 1501,
+                         FREE_DATA = 1502, PREPARE_BUFFER = 1503, READ_BUFFER = 1504, GET_FREE_SIZES = 50, ATTLOG_RRQ = 13;
+        const int USHRT_MAX = 65535;
+        TcpClient tcp; NetworkStream stream; UdpClient udp;
+        int session, reply = USHRT_MAX - 1;
+        public bool ByTcp { get { return tcp != null; } }
+
+        public class Reply { public int Code, Session, ReplyId; public byte[] Data; }
+
+        /// <summary>Connects (TCP, then UDP) and signs in with the comm key when the machine asks for it.</summary>
+        public static ZkClient Open(string host, int port, int key, int timeoutMs)
+        {
+            Exception first;
+            var z = new ZkClient();
+            try
+            {
+                z.tcp = new TcpClient();
+                var wait = z.tcp.BeginConnect(host, port, null, null);
+                if (!wait.AsyncWaitHandle.WaitOne(timeoutMs)) throw new TimeoutException("no answer on port " + port);
+                z.tcp.EndConnect(wait);
+                z.tcp.ReceiveTimeout = z.tcp.SendTimeout = Math.Max(timeoutMs, 8000);
+                z.stream = z.tcp.GetStream();
+                z.SignIn(key);
+                return z;
+            }
+            catch (Exception exc) { first = exc; z.Dispose(); }
+            if (first is ApplicationException) throw first;              // it answered, and said no: UDP would say the same
+            z = new ZkClient();
+            try
+            {
+                z.udp = new UdpClient();
+                z.udp.Client.ReceiveTimeout = timeoutMs;
+                z.udp.Connect(host, port);
+                z.SignIn(key);
+                return z;
+            }
+            catch (Exception) { z.Dispose(); }
+            throw first;
+        }
+
+        void SignIn(int key)
+        {
+            var r = Command(CONNECT, new byte[0]);
+            session = r.Session;
+            if (r.Code == ACK_UNAUTH) r = Command(AUTH, CommKey(key, session));
+            if (r.Code == ACK_UNAUTH) throw new ApplicationException("it refused the comm key (the one eTimeTrackLite has for it is " + (key == 0 ? "none" : "set") + ")");
+            if (r.Code != ACK_OK) throw new ApplicationException("it did not accept the connection (answer " + r.Code + ")");
+        }
+
+        /// <summary>Every punch the machine holds, oldest first.</summary>
+        public List<MachineLog> ReadLogs()
+        {
+            int records = -1;
+            var sizes = Command(GET_FREE_SIZES, new byte[0]);
+            if (sizes.Code == ACK_OK && sizes.Data.Length >= 36) records = Get32(sizes.Data, 32);
+            if (records == 0) return new List<MachineLog>();
+            var all = ReadBuffer(ATTLOG_RRQ);
+            if (all.Length < 4) return new List<MachineLog>();
+            var total = Math.Min(Get32(all, 0), all.Length - 4);
+            var body = new byte[Math.Max(0, total)];
+            Buffer.BlockCopy(all, 4, body, 0, body.Length);
+            int size = records > 0 ? body.Length / records : 0;
+            if (size != 8 && size != 16 && size != 40) size = body.Length % 40 == 0 ? 40 : body.Length % 16 == 0 ? 16 : size;
+            return Parse(body, size);
+        }
+
+        /// <summary>The punch log as the machine hands it over: in one answer, or in chunks it is asked for one by one.</summary>
+        byte[] ReadBuffer(int what)
+        {
+            var ask = new byte[11];
+            ask[0] = 1; Put16(ask, 1, what);
+            var r = Command(PREPARE_BUFFER, ask);
+            if (r.Code == DATA) return r.Data;
+            if (r.Code != ACK_OK || r.Data.Length < 5) throw new ApplicationException("it would not hand over its punch log (answer " + r.Code + ")");
+            var size = Get32(r.Data, 1);
+            var max = ByTcp ? 0xFFC0 : 16 * 1024;
+            var output = new MemoryStream();
+            for (int start = 0; start < size; start += max)
+            {
+                var part = ReadChunk(start, Math.Min(max, size - start));
+                output.Write(part, 0, part.Length);
+            }
+            try { Command(FREE_DATA, new byte[0]); } catch (Exception) { }
+            return output.ToArray();
+        }
+
+        byte[] ReadChunk(int start, int size)
+        {
+            var ask = new byte[8];
+            Put32(ask, 0, start); Put32(ask, 4, size);
+            var r = Command(READ_BUFFER, ask);
+            if (r.Code == DATA) return r.Data;
+            if (r.Code != PREPARE_DATA) throw new ApplicationException("unexpected answer " + r.Code + " while reading its punch log");
+            var output = new MemoryStream();
+            while (true)
+            {
+                var d = Receive();
+                if (d.Code == DATA) { output.Write(d.Data, 0, d.Data.Length); continue; }
+                if (d.Code == ACK_OK) break;
+                throw new ApplicationException("unexpected answer " + d.Code + " while reading its punch log");
+            }
+            return output.ToArray();
+        }
+
+        /// <summary>The punch records: 40 bytes each on today's machines (number as text), 16 on some (number as a number).
+        /// The 8-byte form of very old machines needs their user list and is not read.</summary>
+        public static List<MachineLog> Parse(byte[] body, int size)
+        {
+            var output = new List<MachineLog>();
+            if (size != 16 && size != 40)
+                throw new ApplicationException(size == 8 ? "it keeps punches in the 8-byte form of very old machines, which this program does not read"
+                                                         : "its punch log is in a form this program does not know (" + size + " bytes a punch)");
+            for (int i = 0; i + size <= body.Length; i += size)
+            {
+                string user; uint stamp;
+                if (size == 16) { user = ((uint)Get32(body, i)).ToString(CultureInfo.InvariantCulture); stamp = (uint)Get32(body, i + 4); }
+                else { user = Encoding.ASCII.GetString(body, i + 2, 24).Split('\0')[0].Trim(); stamp = (uint)Get32(body, i + 27); }
+                DateTime when;
+                if (user.Length == 0 || !Decode(stamp, out when)) continue;
+                output.Add(new MachineLog { User = user, Time = when });
+            }
+            return output;
+        }
+
+        /// <summary>A machine's time: seconds counted in months of 31 days and years of 12 such months from 2000.</summary>
+        public static bool Decode(uint t, out DateTime when)
+        {
+            int second = (int)(t % 60); t /= 60;
+            int minute = (int)(t % 60); t /= 60;
+            int hour = (int)(t % 24); t /= 24;
+            int day = (int)(t % 31) + 1; t /= 31;
+            int month = (int)(t % 12) + 1; t /= 12;
+            int year = (int)t + 2000;
+            when = DateTime.MinValue;
+            if (year > 2099 || day > DateTime.DaysInMonth(year, month)) return false;
+            when = new DateTime(year, month, day, hour, minute, second);
+            return true;
+        }
+
+        public static uint Encode(DateTime t)
+        {
+            return (uint)((((t.Year % 100) * 12 * 31 + (t.Month - 1) * 31 + t.Day - 1) * 86400) + (t.Hour * 60 + t.Minute) * 60 + t.Second);
+        }
+
+        /// <summary>A packet: command, checksum, session, reply number, data. The checksum is taken with the reply number
+        /// before it is counted on, as ZKTeco's own software does.</summary>
+        public static byte[] Packet(int command, int session, int reply, byte[] data)
+        {
+            var buf = new byte[8 + data.Length];
+            Put16(buf, 0, command); Put16(buf, 4, session); Put16(buf, 6, reply);
+            Buffer.BlockCopy(data, 0, buf, 8, data.Length);
+            Put16(buf, 2, Checksum(buf));
+            var next = reply + 1;
+            if (next >= USHRT_MAX) next -= USHRT_MAX;
+            Put16(buf, 6, next);
+            return buf;
+        }
+
+        public static int Checksum(byte[] p)
+        {
+            long sum = 0;
+            int i = 0;
+            for (; i + 1 < p.Length; i += 2) { sum += p[i] | (p[i + 1] << 8); if (sum > USHRT_MAX) sum -= USHRT_MAX; }
+            if (i < p.Length) sum += p[p.Length - 1];
+            while (sum > USHRT_MAX) sum -= USHRT_MAX;
+            sum = ~sum;
+            while (sum < 0) sum += USHRT_MAX;
+            return (int)sum;
+        }
+
+        /// <summary>The comm key as the machine wants it: its bits reversed, the session added, mixed with "ZKSO".</summary>
+        public static byte[] CommKey(int key, int session)
+        {
+            uint k = 0;
+            for (int i = 0; i < 32; i++) k = (key & (1 << i)) != 0 ? (k << 1) | 1 : k << 1;
+            k = unchecked(k + (uint)session);
+            var b = new[] { (byte)(k & 0xFF), (byte)((k >> 8) & 0xFF), (byte)((k >> 16) & 0xFF), (byte)(k >> 24) };
+            b = new[] { (byte)(b[0] ^ 'Z'), (byte)(b[1] ^ 'K'), (byte)(b[2] ^ 'S'), (byte)(b[3] ^ 'O') };
+            b = new[] { b[2], b[3], b[0], b[1] };
+            const byte ticks = 50;
+            return new[] { (byte)(b[0] ^ ticks), (byte)(b[1] ^ ticks), ticks, (byte)(b[3] ^ ticks) };
+        }
+
+        public Reply Command(int command, byte[] data)
+        {
+            var pkt = Packet(command, session, reply, data);
+            if (tcp != null)
+            {
+                var framed = new byte[8 + pkt.Length];
+                Put16(framed, 0, 0x5050); Put16(framed, 2, 0x7D82); Put32(framed, 4, pkt.Length);
+                Buffer.BlockCopy(pkt, 0, framed, 8, pkt.Length);
+                stream.Write(framed, 0, framed.Length);
+            }
+            else udp.Send(pkt, pkt.Length);
+            var r = Receive();
+            reply = r.ReplyId;
+            return r;
+        }
+
+        Reply Receive()
+        {
+            byte[] p;
+            if (tcp != null)
+            {
+                var head = ReadExact(8);
+                if (Get16(head, 0) != 0x5050 || Get16(head, 2) != 0x7D82) throw new IOException("the answer is not a ZKTeco machine's");
+                var n = Get32(head, 4);
+                if (n < 8 || n > 64 * 1024 * 1024) throw new IOException("the answer is not a ZKTeco machine's (length " + n + ")");
+                p = ReadExact(n);
+            }
+            else
+            {
+                IPEndPoint from = null;
+                p = udp.Receive(ref from);
+                if (p.Length < 8) throw new IOException("the answer is not a ZKTeco machine's");
+            }
+            var data = new byte[p.Length - 8];
+            Buffer.BlockCopy(p, 8, data, 0, data.Length);
+            return new Reply { Code = Get16(p, 0), Session = Get16(p, 4), ReplyId = Get16(p, 6), Data = data };
+        }
+
+        byte[] ReadExact(int n)
+        {
+            var buf = new byte[n];
+            for (int got = 0; got < n; )
+            {
+                var k = stream.Read(buf, got, n - got);
+                if (k <= 0) throw new IOException("the machine closed the connection");
+                got += k;
+            }
+            return buf;
+        }
+
+        public static int Get16(byte[] b, int at) { return b[at] | (b[at + 1] << 8); }
+        public static int Get32(byte[] b, int at) { return b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24); }
+        public static void Put16(byte[] b, int at, int v) { b[at] = (byte)(v & 0xFF); b[at + 1] = (byte)((v >> 8) & 0xFF); }
+        public static void Put32(byte[] b, int at, int v) { Put16(b, at, v & 0xFFFF); Put16(b, at + 2, (v >> 16) & 0xFFFF); }
+
+        public void Dispose()
+        {
+            try { if (tcp != null || udp != null) { if (tcp != null) tcp.ReceiveTimeout = 2000; else udp.Client.ReceiveTimeout = 2000; Command(EXIT, new byte[0]); } }
+            catch (Exception) { }
+            try { if (stream != null) stream.Dispose(); } catch (Exception) { }
+            try { if (tcp != null) tcp.Close(); } catch (Exception) { }
+            try { if (udp != null) udp.Close(); } catch (Exception) { }
+            stream = null; tcp = null; udp = null;
+        }
+    }
+
+    /// <summary>Reading the machines directly, so attendance keeps coming when eTimeTrackLite is closed or not downloading.
+    /// eTimeTrackLite's own list of machines (address, comm key) says where they are; their punches are sent as the same
+    /// punches eTimeTrackLite would save (same person, time and machine number), so nothing arrives twice.</summary>
+    public static class Machines
+    {
+        public static List<Machine> List(IDb db)
+        {
+            var output = new List<Machine>();
+            var cols = Attendance.Columns(db, "Devices");
+            string id = Attendance.Pick(cols, "DeviceId");
+            if (id == null) return output;
+            string name = Attendance.Pick(cols, "DeviceFName", "DeviceSName", "DeviceName");
+            string ip = Attendance.Pick(cols, "IpAddress", "IPAddress", "DeviceIP", "IP");
+            string key = Attendance.Pick(cols, "CommKey", "CommPassword");
+            string port = Attendance.Pick(cols, "PortNo", "TcpPort", "IpPort", "Port");
+            string kind = Attendance.Pick(cols, "ConnectionType", "CommunicationType");
+            string way = Attendance.Pick(cols, "DeviceDirection", "Direction");
+            Func<string, string> col = c => c == null ? "NULL" : "[" + c.Replace("]", "]]") + "]";
+            var sql = string.Format("SELECT {0}, {1}, {2}, {3}, {4}, {5}, {6} FROM [Devices]", col(id), col(name), col(ip), col(key), col(port), col(kind), col(way));
+            foreach (var r in db.Query(sql))
+            {
+                var m = new Machine { Id = Attendance.Str(r[0]), Name = Attendance.Str(r[1]), Address = Attendance.Str(r[2]), Kind = Attendance.Str(r[5]),
+                                      Direction = Attendance.Str(r[6]).ToLowerInvariant() };
+                int n;
+                if (int.TryParse(Attendance.Str(r[3]), out n)) m.Key = n;
+                if (int.TryParse(Attendance.Str(r[4]), out n) && n >= 1024 && n <= 65535) m.Port = n;    // a COM port number is not it
+                if (m.Id.Length > 0) output.Add(m);
+            }
+            return output;
+        }
+
+        /// <summary>A machine reached over the network: one with an address, not on a USB lead or a serial line.</summary>
+        public static bool Networked(Machine m)
+        {
+            var kind = m.Kind.ToLowerInvariant();
+            if (kind.Contains("usb") || kind.Contains("serial") || kind.Contains("232") || kind.Contains("485")) return false;
+            var a = m.Address.Trim();
+            return a.Length > 0 && a != "0.0.0.0" && !a.Contains(" ");
+        }
+
+        /// <summary>How a machine is read; the tests put a fake machine here.</summary>
+        public static Func<Machine, List<MachineLog>> Reader = m =>
+        {
+            using (var z = ZkClient.Open(m.Address, m.Port, m.Key, 4000)) return z.ReadLogs();
+        };
+
+        /// <summary>Reads every networked machine and adds to `punches` those since `since` that are not there already.
+        /// A machine that did not answer is tried again after 30 minutes, not every run. Says per machine what happened.</summary>
+        public static int Add(Settings cfg, IDb db, DateTime since, List<Punch> punches, State state, out string said, out int reached)
+        {
+            said = ""; reached = 0;
+            var machines = List(db);
+            if (machines.Count == 0) return 0;
+            Dictionary<string, Attendance.Person> byId, byNumber;
+            Attendance.People(db, out byId, out byNumber);
+            var use = cfg.Get("database", "send", "code").ToLowerInvariant();
+            var have = new HashSet<string>(punches.Select(p => p.Key));
+            var parts = new List<string>();
+            int added = 0;
+            var now = DateTime.Now;
+            foreach (var m in machines)
+            {
+                if (!Networked(m)) { parts.Add(m.Label + ": not on the network (" + (m.Kind.Length > 0 ? m.Kind : "no address") + ")"); continue; }
+                string away;
+                DateTime failedAt;
+                if (state.Away.TryGetValue(m.Id, out away) && DateTime.TryParseExact(away, Attendance.TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out failedAt)
+                    && failedAt > now.AddMinutes(-30))
+                {
+                    parts.Add(m.Label + ": did not answer at " + failedAt.ToString("HH:mm", CultureInfo.InvariantCulture) + ", tried again after 30 minutes");
+                    continue;
+                }
+                try
+                {
+                    var logs = Reader(m);
+                    state.Away.Remove(m.Id);
+                    reached++;
+                    int mine = 0;
+                    foreach (var l in logs)
+                    {
+                        if (l.Time <= since) continue;
+                        Attendance.Person who;
+                        byNumber.TryGetValue(l.User, out who);
+                        var hr = who != null && !Attendance.NoCode(who.Code) ? who.Code : l.User;
+                        var p = new Punch { Code = use == "code" ? hr : l.User, Number = l.User, Name = who != null ? who.Name : "",
+                                            Time = l.Time.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture), Device = m.Id, Direction = m.Direction };
+                        if (!have.Add(p.Key)) continue;
+                        punches.Add(p);
+                        mine++;
+                    }
+                    added += mine;
+                    var newest = logs.Count > 0 ? logs.Max(l => l.Time).ToString("dd MMM HH:mm", CultureInfo.InvariantCulture) : "none";
+                    parts.Add(string.Format("{0}: read {1}, newest {2}{3}", m.Label, logs.Count, newest, mine > 0 ? string.Format(", {0} not yet in eTimeTrackLite", mine) : ""));
+                }
+                catch (Exception exc)
+                {
+                    state.Away[m.Id] = now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
+                    parts.Add(m.Label + ": could not read - " + Program.Short(exc));
+                }
+            }
+            said = string.Join(" | ", parts);
+            if (said.Length > 880) said = said.Substring(0, 880);
+            return added;
+        }
+    }
+
     // --- Y ERP and what has been sent -----------------------------------------------------------------------------------
 
     public static class Erp
@@ -574,6 +955,10 @@ namespace YerpBiometric
         public List<string> Recent = new List<string>();
         /// <summary>A day Y ERP asked to have everything sent again from (yyyy-MM-dd); "" when none.</summary>
         public string From = "";
+        /// <summary>When the machines were last read directly, what that found, and machines that did not answer (id -> when).</summary>
+        public string MachinesAt = "", MachinesSaid = "";
+        public int MachinesReached;
+        public Dictionary<string, string> Away = new Dictionary<string, string>();
 
         public static State Load(string path)
         {
@@ -585,6 +970,12 @@ namespace YerpBiometric
                 if (d.TryGetValue("last", out last) && last != null) s.Last = last.ToString();
                 object from;
                 if (d.TryGetValue("from", out from) && from != null) s.From = from.ToString();
+                object v;
+                if (d.TryGetValue("machines_at", out v) && v != null) s.MachinesAt = v.ToString();
+                if (d.TryGetValue("machines_said", out v) && v != null) s.MachinesSaid = v.ToString();
+                if (d.TryGetValue("machines_reached", out v) && v != null) s.MachinesReached = Convert.ToInt32(v, CultureInfo.InvariantCulture);
+                if (d.TryGetValue("away", out v) && v is Dictionary<string, object>)
+                    foreach (var kv in (Dictionary<string, object>)v) s.Away[kv.Key] = Convert.ToString(kv.Value, CultureInfo.InvariantCulture);
                 if (d.TryGetValue("recent", out recent) && recent is System.Collections.IEnumerable)
                     foreach (var k in (System.Collections.IEnumerable)recent) s.Recent.Add(Convert.ToString(k));
             }
@@ -596,6 +987,7 @@ namespace YerpBiometric
         {
             var d = new Dictionary<string, object>();
             d["last"] = Last; d["recent"] = Recent; d["from"] = From;
+            d["machines_at"] = MachinesAt; d["machines_said"] = MachinesSaid; d["machines_reached"] = MachinesReached; d["away"] = Away;
             var tmp = path + ".tmp";
             File.WriteAllText(tmp, Erp.Encode(d), new UTF8Encoding(false));
             if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
@@ -688,6 +1080,51 @@ namespace YerpBiometric
             var found = Attendance.Diagnose(db, since);
             try { File.WriteAllText(path, found, new UTF8Encoding(false)); } catch (Exception) { }
             return found;
+        }
+
+        /// <summary>The machines read directly, when they are needed: eTimeTrackLite is not open here, or the database has
+        /// saved no punch for 20 minutes (with "auto"), and at most every `every_minutes`. Their punches not in the database
+        /// are added to `punches`; the count of them is returned.</summary>
+        static int ReadMachines(Settings cfg, IDb db, DateTime since, List<Punch> punches, string newestInDb, State state)
+        {
+            var mode = cfg.Get("machines", "read", "auto").ToLowerInvariant();
+            if (mode == "off") { state.MachinesSaid = ""; state.MachinesReached = 0; return 0; }
+            var now = DateTime.Now;
+            DateTime at, newest;
+            var every = Math.Max(1, cfg.GetInt("machines", "every_minutes", 5));
+            if (DateTime.TryParseExact(state.MachinesAt, Attendance.TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out at)
+                && at > now.AddMinutes(-every) && at <= now) return 0;
+            if (mode != "always")
+            {
+                var latest = punches.Count > 0 ? punches.Max(p => p.Time) : "";
+                if (string.CompareOrdinal(newestInDb, latest) > 0) latest = newestInDb;
+                var behind = !DateTime.TryParseExact(latest, Attendance.TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out newest) || newest < now.AddMinutes(-20);
+                if (!behind && EtimeOpen()) return 0;
+            }
+            state.MachinesAt = now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
+            string said; int reached;
+            int added;
+            try { added = Machines.Add(cfg, db, since, punches, state, out said, out reached); }
+            catch (Exception exc) { said = "could not list the machines: " + Short(exc); reached = 0; added = 0; }
+            state.MachinesSaid = said; state.MachinesReached = reached;
+            if (said.Length > 0) Log.Info("machines read directly: " + said);
+            return added;
+        }
+
+        /// <summary>Is eTimeTrackLite's program open on this computer (in anybody's session).</summary>
+        public static bool EtimeOpen()
+        {
+            try
+            {
+                foreach (var p in Process.GetProcesses())
+                {
+                    try { if (p.ProcessName.ToLowerInvariant().Contains("etimetrack")) return true; }
+                    catch (Exception) { }
+                    finally { p.Dispose(); }
+                }
+            }
+            catch (Exception) { }
+            return false;
         }
 
         /// <summary>A sweep that was just done is cleared; a "send again from" Y ERP handed over in this run is kept for the next.</summary>
@@ -843,17 +1280,20 @@ namespace YerpBiometric
             if (sweep) { since = DateTime.ParseExact(state.From, "yyyy-MM-dd", CultureInfo.InvariantCulture); Log.Info("sending everything again from " + state.From + ", as Y ERP asked"); }
             KeyValuePair<string, List<Punch>> got;
             string newestInDb, detail = "";
+            int direct = 0;
             try
             {
                 if (db != null)
                 {
                     got = Attendance.Gather(cfg, db, since); newestInDb = got.Key == "DeviceLogs" ? Attendance.NewestPunch(db) : "";
                     if (got.Value.Count == 0 && got.Key == "AttendanceLogs") detail = Diagnosis(db, since);
+                    direct = ReadMachines(cfg, db, since, got.Value, newestInDb, state);
                 }
                 else using (var conn = Connect(cfg))
                 {
                     got = Attendance.Gather(cfg, conn, since); newestInDb = got.Key == "DeviceLogs" ? Attendance.NewestPunch(conn) : "";
                     if (got.Value.Count == 0 && got.Key == "AttendanceLogs") detail = Diagnosis(conn, since);
+                    direct = ReadMachines(cfg, conn, since, got.Value, newestInDb, state);
                 }
             }
             catch (Exception exc)
@@ -877,6 +1317,8 @@ namespace YerpBiometric
             // How many of the punches read are from today: none by late morning means the attendance software has stopped.
             var todayStamp = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             report["today"] = got.Value.Count(p => p.Time.StartsWith(todayStamp, StringComparison.Ordinal));
+            // What reading the machines directly found the last time it was done, and how many punches it added now.
+            report["machines"] = state.MachinesSaid; report["machines_reached"] = state.MachinesReached; report["direct"] = direct;
             if (db == null && !InSetup)
             {
                 try { report["login"] = OwnLogin(cfg); }
@@ -895,7 +1337,7 @@ namespace YerpBiometric
                 Log.Info(string.Format("nothing new since {0} ({1}, read {3}{2})", since.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), source,
                     newestInDb.Length > 0 ? ", newest punch in the database " + newestInDb : "", got.Value.Count));
                 Updater.Heard(send("/api/biometric/punches", Body(new List<Punch>(), source, report)));   // still says "I am alive"
-                if (sweep || Updater.ResendFrom.Length > 0) { TakeResend(state, sweep); state.Save(StatePath); }
+                TakeResend(state, sweep); state.Save(StatePath);
                 return 0;
             }
             int added = 0, unmatched = 0, refused = 0;
@@ -934,7 +1376,7 @@ namespace YerpBiometric
             d["program"] = Updater.OwnVersion();
             d["computer_time"] = DateTime.Now.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture);
             d["software"] = Software();
-            d["version"] = 9;
+            d["version"] = 10;
             return d;
         }
 
@@ -1050,6 +1492,18 @@ namespace YerpBiometric
                 var got = Attendance.Gather(cfg, db, DateTime.Today);
                 Console.WriteLine(string.Format("3. Today's punches read from {0}: {1}", got.Key, got.Value.Count));
                 foreach (var p in got.Value.Take(5)) Console.WriteLine(string.Format("    {0}  {1}  {2}  machine {3}  {4}", p.Code, p.Name, p.Time, p.Device, p.Direction));
+                // The machines themselves, read the way the sync reads them when eTimeTrackLite is closed. Only reads.
+                Console.WriteLine("4. The machines, read directly (nothing on them is changed) ...");
+                string said; int reached;
+                try
+                {
+                    var added = Machines.Add(cfg, db, DateTime.Today, got.Value, new State(), out said, out reached);
+                    if (said.Length == 0) Console.WriteLine("   eTimeTrackLite lists no machines (its Devices table is empty or missing).");
+                    foreach (var line in said.Split(new[] { " | " }, StringSplitOptions.RemoveEmptyEntries)) Console.WriteLine("   " + line);
+                    if (added > 0) Console.WriteLine(string.Format("   {0} of today's punches are on the machines but not yet in eTimeTrackLite's database: the sync sends them.", added));
+                    Console.WriteLine("   eTimeTrackLite open on this computer: " + (EtimeOpen() ? "yes" : "no - the sync reads the machines itself"));
+                }
+                catch (Exception exc) { Console.WriteLine("   PROBLEM: " + Short(exc)); }
             }
             Console.WriteLine("Nothing was sent. run_now.bat sends.");
             return true;

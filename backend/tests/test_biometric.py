@@ -217,6 +217,12 @@ def test_the_office_program_s_report_is_kept_and_shown(tenant):
     r = tenant.get("/api/biometric/status").json()["report"]
     assert r["today"] == 0 and r["software"] == "none running" and r["version"] == "7" and "etimetracklite newest 2026-12-08" in r["found"]
     assert r["login"].startswith("yerp_reader (read-only)")
+    # Version 10 reads the machines itself when eTimeTrackLite is closed, and says what each gave.
+    tenant.post("/api/biometric/punches", headers={"X-Biometric-Key": key}, json={"punches": [], "agent": "OFFICE-PC (DeviceLogs)",
+        "report": {"source": "DeviceLogs", "version": 10, "machines_reached": 1, "direct": 3,
+                   "machines": "Office (82) 192.168.0.201: read 1520, newest 08 Dec 17:01, 3 not yet in eTimeTrackLite"}})
+    r = tenant.get("/api/biometric/status").json()["report"]
+    assert r["machines"].startswith("Office (82) 192.168.0.201: read 1520") and r["machines_reached"] == 1 and r["direct"] == 3
 
 
 def test_the_set_up_package_reads_two_days_back_and_has_room_for_a_proxy(tenant):

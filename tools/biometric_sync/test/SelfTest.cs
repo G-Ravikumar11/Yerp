@@ -6,6 +6,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
 
 namespace YerpBiometric
 {
@@ -41,9 +44,134 @@ namespace YerpBiometric
                 return new List<object[]> { new object[] { times.Count > 0 ? (object)times.Max() : null } };
             }
             if (s.Contains("FROM Employees")) return tables["Employees"].Value;
+            if (s.Contains("FROM [Devices]")) return tables["Devices"].Value;
             if (s.Contains("FROM [DeviceLogs_")) return tables[s.Split(new[] { "FROM [" }, StringSplitOptions.None)[1].Split(']')[0]].Value;
             if (s.Contains("FROM AttendanceLogs")) return tables["AttendanceLogs"].Value;
             throw new Exception("unexpected query: " + s);
+        }
+    }
+
+    /// <summary>A ZKTeco machine on this computer's loopback, answering as the real ones do: it asks for the comm key, then
+    /// hands its punch log over in chunks of at most 0xFFC0 bytes, each as PREPARE_DATA, DATA, DATA, ACK_OK. It checks
+    /// each packet's checksum with its own sum, not the program's.</summary>
+    class FakeMachine
+    {
+        readonly TcpListener listener;
+        readonly int key;
+        readonly byte[] log;
+        readonly int records;
+        public readonly int Port;
+        public readonly List<int> Commands = new List<int>();
+        public bool KeyRight, ChecksumsRight = true;
+
+        public FakeMachine(int key, List<KeyValuePair<string, DateTime>> punches)
+        {
+            this.key = key;
+            records = punches.Count;
+            log = new byte[4 + 40 * records];
+            ZkClient.Put32(log, 0, 40 * records);
+            for (int i = 0; i < records; i++)
+            {
+                var at = 4 + 40 * i;
+                ZkClient.Put16(log, at, i + 1);
+                var user = System.Text.Encoding.ASCII.GetBytes(punches[i].Key);
+                Buffer.BlockCopy(user, 0, log, at + 2, user.Length);
+                ZkClient.Put32(log, at + 27, (int)ZkClient.Encode(punches[i].Value));
+            }
+            listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            Port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            new Thread(Serve) { IsBackground = true }.Start();
+        }
+
+        static byte[] Exact(NetworkStream s, int n)
+        {
+            var b = new byte[n];
+            for (int got = 0; got < n; ) { var k = s.Read(b, got, n - got); if (k <= 0) throw new IOException("closed"); got += k; }
+            return b;
+        }
+
+        static void Answer(NetworkStream s, int code, int session, int reply, byte[] data)
+        {
+            var b = new byte[16 + data.Length];
+            ZkClient.Put16(b, 0, 0x5050); ZkClient.Put16(b, 2, 0x7D82); ZkClient.Put32(b, 4, 8 + data.Length);
+            ZkClient.Put16(b, 8, code); ZkClient.Put16(b, 12, session); ZkClient.Put16(b, 14, reply);
+            Buffer.BlockCopy(data, 0, b, 16, data.Length);
+            s.Write(b, 0, b.Length);
+        }
+
+        /// <summary>16-bit words summed with the carry folded back, then inverted - over the packet with the checksum at 0
+        /// and the reply number one back.</summary>
+        static bool SumRight(byte[] p)
+        {
+            var copy = (byte[])p.Clone();
+            var said = copy[2] | (copy[3] << 8);
+            copy[2] = copy[3] = 0;
+            var back = ((copy[6] | (copy[7] << 8)) + 65535 - 1) % 65535;
+            copy[6] = (byte)(back & 0xFF); copy[7] = (byte)(back >> 8);
+            long sum = 0;
+            for (int i = 0; i < copy.Length; i += 2)
+            {
+                sum += i + 1 < copy.Length ? BitConverter.ToUInt16(copy, i) : copy[i];
+                if (sum > 65535) sum -= 65535;
+            }
+            var want = (int)((~sum % 65535 + 65535) % 65535);
+            return want == said;
+        }
+
+        void Serve()
+        {
+            try
+            {
+                using (var c = listener.AcceptTcpClient())
+                using (var s = c.GetStream())
+                {
+                    const int session = 0x1234;
+                    while (true)
+                    {
+                        var head = Exact(s, 8);
+                        var p = Exact(s, ZkClient.Get32(head, 4));
+                        int cmd = ZkClient.Get16(p, 0), reply = ZkClient.Get16(p, 6);
+                        Commands.Add(cmd);
+                        if (!SumRight(p)) ChecksumsRight = false;
+                        var data = p.Skip(8).ToArray();
+                        if (cmd == ZkClient.CONNECT) Answer(s, ZkClient.ACK_UNAUTH, session, reply, new byte[0]);
+                        else if (cmd == ZkClient.AUTH)
+                        {
+                            KeyRight = data.SequenceEqual(ZkClient.CommKey(key, session));
+                            Answer(s, KeyRight ? ZkClient.ACK_OK : ZkClient.ACK_UNAUTH, session, reply, new byte[0]);
+                        }
+                        else if (cmd == ZkClient.GET_FREE_SIZES)
+                        {
+                            var sizes = new byte[92];
+                            ZkClient.Put32(sizes, 32, records);
+                            Answer(s, ZkClient.ACK_OK, session, reply, sizes);
+                        }
+                        else if (cmd == ZkClient.PREPARE_BUFFER)
+                        {
+                            var ok = new byte[9];
+                            ZkClient.Put32(ok, 1, log.Length);
+                            Answer(s, ZkClient.ACK_OK, session, reply, ok);
+                        }
+                        else if (cmd == ZkClient.READ_BUFFER)
+                        {
+                            int start = ZkClient.Get32(data, 0), size = ZkClient.Get32(data, 4);
+                            if (size > 0xFFC0) throw new IOException("chunk too big");
+                            var ready = new byte[8];
+                            ZkClient.Put32(ready, 0, size);
+                            Answer(s, ZkClient.PREPARE_DATA, session, reply, ready);
+                            var half = size / 2;
+                            Answer(s, ZkClient.DATA, session, reply, log.Skip(start).Take(half).ToArray());
+                            Answer(s, ZkClient.DATA, session, reply, log.Skip(start + half).Take(size - half).ToArray());
+                            Answer(s, ZkClient.ACK_OK, session, reply, new byte[0]);
+                        }
+                        else if (cmd == ZkClient.EXIT) { Answer(s, ZkClient.ACK_OK, session, reply, new byte[0]); return; }
+                        else Answer(s, ZkClient.ACK_OK, session, reply, new byte[0]);
+                    }
+                }
+            }
+            catch (Exception) { }
+            finally { listener.Stop(); }
         }
     }
 
@@ -71,6 +199,89 @@ namespace YerpBiometric
             return T(new[] { "EmployeeId", "EmployeeName", "EmployeeCode", "EmployeeCodeInDevice" },
                      new object[] { 11, "E-77", "5", "RAVI  KUMAR" }, new object[] { 12, "E-78", "6", "Sita Rao" }, new object[] { 13, "", "7", "No Code" },
                      new object[] { 14, "0", "100482", "MANASA BONGURU" });
+        }
+
+        /// <summary>Reading the machines directly, against a fake machine on the loopback.</summary>
+        static void Machines_()
+        {
+            Check("the connect packet is the one ZKTeco machines know (e8 03 17 fc 00 00 00 00)",
+                  BitConverter.ToString(ZkClient.Packet(ZkClient.CONNECT, 0, 65534, new byte[0])) == "E8-03-17-FC-00-00-00-00",
+                  BitConverter.ToString(ZkClient.Packet(ZkClient.CONNECT, 0, 65534, new byte[0])));
+            DateTime back;
+            var moment = new DateTime(2026, 12, 8, 17, 0, 42);
+            Check("a machine's time is read back as written", ZkClient.Decode(ZkClient.Encode(moment), out back) && back == moment, back.ToString());
+
+            // 2,000 punches: more than one chunk of 0xFFC0 bytes. The last two are today's: 800030 at 17:00, and one by
+            // number 5 that eTimeTrackLite already has.
+            var now = DateTime.Now;
+            var at5 = now.Date.AddHours(9);
+            var at17 = now.AddMinutes(-3);
+            at17 = new DateTime(at17.Year, at17.Month, at17.Day, at17.Hour, at17.Minute, at17.Second);
+            var punches = new List<KeyValuePair<string, DateTime>>();
+            for (int i = 0; i < 1998; i++) punches.Add(new KeyValuePair<string, DateTime>("7", now.Date.AddDays(-20).AddMinutes(i)));
+            punches.Add(new KeyValuePair<string, DateTime>("5", at5));
+            punches.Add(new KeyValuePair<string, DateTime>("800030", at17));
+            var machine = new FakeMachine(1234, punches);
+            List<MachineLog> logs;
+            using (var z = ZkClient.Open("127.0.0.1", machine.Port, 1234, 4000)) logs = z.ReadLogs();
+            Check("every punch on the machine is read, over more than one chunk", logs.Count == 2000 && logs[1999].User == "800030" && logs[1999].Time == at17,
+                  logs.Count + (logs.Count > 0 ? " " + logs[logs.Count - 1].User + " " + logs[logs.Count - 1].Time : ""));
+            Check("the comm key is given as the machine checks it", machine.KeyRight);
+            Check("every packet's checksum is right", machine.ChecksumsRight);
+            Check("it only asks to read, and says goodbye", machine.Commands.All(c => new[] { ZkClient.CONNECT, ZkClient.AUTH, ZkClient.GET_FREE_SIZES, ZkClient.PREPARE_BUFFER,
+                  ZkClient.READ_BUFFER, ZkClient.FREE_DATA, ZkClient.EXIT }.Contains(c)) && machine.Commands.Last() == ZkClient.EXIT,
+                  string.Join(",", machine.Commands));
+            var wrongKey = new FakeMachine(1234, punches);
+            string refused = "";
+            try { using (var z = ZkClient.Open("127.0.0.1", wrongKey.Port, 99, 4000)) z.ReadLogs(); }
+            catch (Exception exc) { refused = exc.Message; }
+            Check("a wrong comm key is said as such", refused.Contains("comm key"), refused);
+
+            // A run with eTimeTrackLite closed: the machine is read, and only the punch the database lacks is added.
+            var month = string.Format("DeviceLogs_{0}_{1}", now.Month, now.Year);
+            machine = new FakeMachine(1234, punches);
+            var dead = new TcpListener(IPAddress.Loopback, 0); dead.Start(); var deadPort = ((IPEndPoint)dead.LocalEndpoint).Port; dead.Stop();
+            var tables = new Dictionary<string, KeyValuePair<string[], List<object[]>>> {
+                { "Employees", Employees() },
+                { month, T(new[] { "UserId", "LogDate", "DeviceId", "Direction" }, new object[] { "5", at5, "82", "in" }) },
+                // Rows in the order the program selects: id, name, address, comm key, port, connection, direction.
+                { "Devices", T(new[] { "DeviceId", "DeviceFName", "IpAddress", "CommKey", "PortNo", "ConnectionType", "DeviceDirection" },
+                               new object[] { 82, "Office", "127.0.0.1", "1234", machine.Port.ToString(), "Tcp/IP", "In" },
+                               new object[] { 91, "Site gate", "127.0.0.1", "0", deadPort.ToString(), "Tcp/IP", "" },
+                               new object[] { 95, "Store", "", "0", "", "USB", "" }) },
+            };
+            if (File.Exists(Program.StatePath)) File.Delete(Program.StatePath);
+            var bodies = new List<Dictionary<string, object>>();
+            Func<string, object, Dictionary<string, object>> send = (route, body) => {
+                var d = (Dictionary<string, object>)body; bodies.Add(d);
+                var answer = new Dictionary<string, object>(); answer["new"] = ((System.Collections.ICollection)d["punches"]).Count; answer["unmatched"] = new List<object>();
+                return answer;
+            };
+            Program.RunOnce(Cfg(), 0, new FakeDb(tables), send);
+            var sent = ((System.Collections.IEnumerable)bodies[0]["punches"]).Cast<Dictionary<string, object>>().ToList();
+            var report = (Dictionary<string, object>)bodies[0]["report"];
+            Check("a punch on the machine that eTimeTrackLite never saved is sent, as machine 82",
+                  sent.Count == 2 && sent.Any(x => (string)x["device_number"] == "800030" && (string)x["device"] == "82" && (string)x["time"] == at17.ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture)),
+                  string.Join(",", sent.Select(x => x["device_number"] + "@" + x["time"])));
+            Check("one eTimeTrackLite has is not sent twice", sent.Count(x => (string)x["device_number"] == "5") == 1);
+            var said = (string)report["machines"];
+            Check("the report says what each machine gave", Convert.ToInt32(report["direct"]) == 1 && Convert.ToInt32(report["machines_reached"]) == 1
+                  && said.Contains("Office (82) 127.0.0.1: read 2000") && said.Contains("Site gate (91) 127.0.0.1: could not read") && said.Contains("Store (95): not on the network"), said);
+            var state = State.Load(Program.StatePath);
+            Check("a machine that did not answer is remembered", state.Away.ContainsKey("91") && !state.Away.ContainsKey("82"));
+            bodies.Clear();
+            Program.RunOnce(Cfg(), 0, new FakeDb(tables), send);
+            Check("the next minute's run does not read the machines again, and says what they gave", machine.Commands.Count(c => c == ZkClient.CONNECT) == 1
+                  && ((string)((Dictionary<string, object>)bodies[0]["report"])["machines"]).Contains("read 2000"));
+            string again; int reached;
+            Machines.Add(Cfg(), new FakeDb(tables), now.Date, new List<Punch>(), state, out again, out reached);
+            Check("a machine that did not answer is left for 30 minutes", again.Contains("Site gate (91) 127.0.0.1: did not answer at"), again);
+            var off = Cfg(); off.Set("machines", "read", "off");
+            if (File.Exists(Program.StatePath)) File.Delete(Program.StatePath);
+            bodies.Clear();
+            Program.RunOnce(off, 0, new FakeDb(tables), send);
+            Check("read = off leaves the machines alone", (string)((Dictionary<string, object>)bodies[0]["report"])["machines"] == "");
+            File.Delete(Program.StatePath);
         }
 
         static Settings Cfg(string send = "code")
@@ -244,7 +455,7 @@ namespace YerpBiometric
             Check("an AttendanceLogs office is not reported as stale", (string)dailyReport["source"] == "AttendanceLogs"
                   && (string)dailyReport["newest_in_db"] == today.Date.AddHours(9).AddMinutes(2).ToString(Attendance.TimeFormat, CultureInfo.InvariantCulture), (string)dailyReport["newest_in_db"]);
             Check("the report counts today's punches and says whether the attendance software is running",
-                  Convert.ToInt32(dailyReport["today"]) == 1 && ((string)dailyReport["software"]).Length > 0 && (int)dailyReport["version"] == 9,
+                  Convert.ToInt32(dailyReport["today"]) == 1 && ((string)dailyReport["software"]).Length > 0 && (int)dailyReport["version"] == 10,
                   dailyReport["today"] + " / " + dailyReport["software"]);
             File.Delete(Program.StatePath);
 
@@ -302,6 +513,8 @@ namespace YerpBiometric
             Check("a changed program has another version", Updater.VersionOf(lf) != Updater.VersionOf(lf + "// fix\n"));
             Check("a run says who it ran as and which program it is", bodies.Count > 0 && ((Dictionary<string, object>)bodies[bodies.Count - 1]["report"]).ContainsKey("account")
                   && ((Dictionary<string, object>)bodies[bodies.Count - 1]["report"]).ContainsKey("program"));
+
+            Machines_();
 
             Console.WriteLine(string.Format("{0} passed, {1} failed", passed, failed));
             return failed == 0 ? 0 : 1;
