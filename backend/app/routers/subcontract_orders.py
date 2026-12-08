@@ -581,7 +581,7 @@ def wo_list_budgets(job_id: int, request: Request, order_id: int = 0,
 @router.post("/api/wo/projects/{job_id}/budgets")
 def wo_create_budget(job_id: int, body: ProjectBudgetIn, request: Request,
                      db: Session = Depends(get_db)):
-    client = require_items_access(request, db, "workorders.manage")
+    client = require_items_access(request, db, ("workorders.manage", "budget.edit"))
     job = db.query(models.DBJob).filter(
         models.DBJob.id == job_id, models.DBJob.client_id == client.id).first()
     if not job:
@@ -617,7 +617,7 @@ def wo_update_budget(budget_id: int, body: ProjectBudgetIn, request: Request,
                      db: Session = Depends(get_db)):
     """Re-allocating is allowed; allocating less than is already committed is
     not, because the money has already been promised to somebody."""
-    client = require_items_access(request, db, "workorders.manage")
+    client = require_items_access(request, db, ("workorders.manage", "budget.edit"))
     budget = db.query(models.DBProjectBudget).filter(
         models.DBProjectBudget.id == budget_id,
         models.DBProjectBudget.client_id == client.id).first()
@@ -661,7 +661,8 @@ def budget_setter(request, db, client):
         return owner_label(db, client.id), True
     from app.core.permissions import employee_can
     name = ("%s %s" % (emp.first_name or "", emp.last_name or "")).strip() or "staff"
-    return name, bool(employee_can(emp, "subcontracts.approve"))
+    # The MD sets budgets too: what they allocate or raise is confirmed as they set it.
+    return name, bool(employee_can(emp, "subcontracts.approve") or employee_can(emp, "budgets.approve"))
 
 
 @router.get("/api/wo/vocabulary")

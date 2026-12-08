@@ -200,7 +200,7 @@ PORTAL_PERMISSIONS = [
     # exceeded: a purchase or subcontract order past its project's budget, and a budget raised after it was
     # approved. Everything else follows its usual route. With nobody holding it, the Master signs, as before.
     {"key": "budgets.approve", "group": "Contracts",
-     "label": "Approve where a project budget is exceeded (MD)"},
+     "label": "Project budget approvals (MD)"},
     # Receiving is its own job, done by whoever is at the gate when the lorry
     # arrives - usually not the person who raised the order and never the one
     # who pays the bill. Kept separate so those three signatures stay apart.
@@ -578,12 +578,13 @@ PERMISSION_ROLES = [
     # a project's budget is exceeded (budgets.approve).
     {
         "code": "md", "label": "MD", "rank": 5,
-        "description": "Managing Director. Sees everything, read only. Approves only where a project's budget "
-                       "is exceeded: a purchase or subcontract order past the budget, and a budget raised "
-                       "after it was approved.",
+        "description": "Managing Director. Everything else in the application read only. Owns the project budget: "
+                       "sets and edits it (the Budgeting tab and cost centres), and is the one asked where it is "
+                       "exceeded - a purchase or subcontract order past it, a budget raised after approval, a budget "
+                       "raised by staff. Bills (supplier, subcontractor, RA) stay on their usual route.",
         "permissions": ["self.service", "reports.view", "bills.view_all", "ho.view_all", "siteprices.view",
-                        "budgets.approve", "app.approve", "app.download_excel"]
-                       + _ALL_PORTALS + _STORE_VIEW,
+                        "budget.view", "budget.edit", "budgets.approve", "app.approve", "app.download_pdf",
+                        "app.download_excel"] + _ALL_PORTALS + _STORE_VIEW,
     },
     # The first presets, before the list followed the departments. Still
     # honoured for whoever holds one, and offered only to them.
@@ -624,7 +625,7 @@ PERMISSION_ROLES = [
 ]
 
 # WHO HOLDS THE SUBCONTRACTOR RIGHTS: whoever already did that job under the broader right, up the ladder.
-# The Master holds every one of them already; HOD is given them here. The MD (read only) holds none of them.
+# The Master holds every one of them already; HOD is given them here. The MD holds only budget.view and budget.edit.
 _SUB_PREPARE = {"planning_billing", "deputy_manager_qs", "project_manager", "construction_manager",
                 "head_projects", "hod", "ho_qs", "ho_coordinator"}
 _SUB_DECIDE = {"deputy_manager_qs", "project_manager", "construction_manager", "head_projects", "hod", "ho_qs",
@@ -643,7 +644,7 @@ SUBCONTRACTOR_RIGHTS = {
                   "construction_manager", "head_projects", "hod", "ho_qs", "supervisor", "manager"},
 }
 # Who sets the budget by default: the heads, not the people who prepare work orders. The Master gives it to others.
-SUBCONTRACTOR_RIGHTS["budget.edit"] = {"hod", "head_projects", "ho_qs"}
+SUBCONTRACTOR_RIGHTS["budget.edit"] = {"md", "hod", "head_projects", "ho_qs"}
 # Who sees the budget and its margins by default: those who set it and those who run the projects against it.
 SUBCONTRACTOR_RIGHTS["budget.view"] = {"md", "hod", "head_projects", "ho_qs", "ho_coordinator", "construction_manager",
                                        "project_manager"}

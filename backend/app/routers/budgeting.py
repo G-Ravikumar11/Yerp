@@ -96,9 +96,16 @@ def job_budget_line(job_id: int, key: str, body: BudgetLineIn, request: Request,
     # The part a contractor is paid for, raised by staff: the Master is told, since a work order is checked against it.
     paid_before, paid_after = was["LABOUR"] + was["OTHER"], now["LABOUR"] + now["OTHER"]
     if actor_id is not None and paid_before > 0 and paid_after > paid_before + 0.004:
-        notify(db, client.id, "budget_raised", "Budget raised on %s: %s" % (job.number or job.name or "a project", label),
-               "%s raised labour + plant & other per unit from %s to %s." % (who, inr(paid_before), inr(paid_after)),
-               view="budgeting", ref_type="job", ref_id=job.id)
+        # The project budget is the MD's: they are told (the Master only when there is no MD).
+        from app.core.notifications import notify_employee
+        from app.services.approvals import budget_approver
+        md = budget_approver(db, client.id)
+        title = "Budget raised on %s: %s" % (job.number or job.name or "a project", label)
+        what = "%s raised labour + plant & other per unit from %s to %s." % (who, inr(paid_before), inr(paid_after))
+        if md is None:
+            notify(db, client.id, "budget_raised", title, what, view="budgeting", ref_type="job", ref_id=job.id)
+        elif md.id != actor_id:
+            notify_employee(db, client.id, md.id, title, what, link="/next/projects/budgeting?job=%d" % job.id)
     db.commit()
     return budget_view(db, client.id, job)
 

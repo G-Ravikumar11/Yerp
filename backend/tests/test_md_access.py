@@ -7,10 +7,10 @@ from app.core.permissions import PERMISSION_ROLES, ROLE_PERMISSIONS, EMPLOYEE_RO
 
 def test_the_md_reads_everything_and_signs_only_budgets():
     held = ROLE_PERMISSIONS["md"]
-    assert "budgets.approve" in held
+    assert {"budgets.approve", "budget.edit", "budget.view"} <= held
     for portal in ("projects.view", "clients.view", "subcontractors.view", "store.view", "money.view"):
         assert portal in held
-    for write in ("workorders.manage", "billing.manage", "purchase.manage", "bills.approve", "bills.pay",
+    for write in ("workorders.manage", "billing.manage", "purchase.manage", "bills.approve", "bills.pay", "retention.certify", "contractors.portal",
                   "subcontracts.approve", "workorders.approve", "site.record", "people.manage", "store.inward.create"):
         assert write not in held, write
     assert next(r for r in EMPLOYEE_ROLES if r["code"] == "md")["access"] == "md"
@@ -68,3 +68,19 @@ def test_a_budget_brought_down_needs_nobody(tenant, portal):
         {"fg_code": fg, "rm_code": rm, "qty": 50, "rate": 40}]})
     assert res.status_code == 200, res.text
     assert res.json()["work_order"]["approval_status"] == "approved"
+
+
+def test_the_md_sets_a_project_budget_and_it_stands_confirmed(tenant, portal):
+    md = staff_session(tenant, portal, "md")
+    job = tenant.post("/api/jobs", json={"name": "Plot 9", "customer_name": "Fairview Homes"}).json()
+    res = md.post("/api/wo/projects/%d/budgets" % job["id"], json={"name": "Civil", "allocated_amount": 500000})
+    assert res.status_code == 200, res.text
+    assert res.json()["confirmed"] is True
+    raised = md.put("/api/wo/projects/budgets/%d" % res.json()["id"], json={"name": "Civil", "allocated_amount": 750000})
+    assert raised.status_code == 200, raised.text
+    assert md.get("/api/jobs/%d/budget" % job["id"]).status_code == 200
+
+
+def test_the_md_does_not_decide_bills(tenant, portal):
+    md = staff_session(tenant, portal, "md")
+    assert md.post("/api/ra-bills/1/certify", json={"comments": "ok"}).status_code == 403
