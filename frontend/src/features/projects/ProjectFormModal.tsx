@@ -65,7 +65,7 @@ function Form({ project: p, onClose }: { project: BoardProject | null; onClose: 
         <span />
         <Field label="Start" htmlFor="pj-start"><Input id="pj-start" type="date" value={f.start_date} onChange={set('start_date')} /></Field>
         <Field label="Target finish" htmlFor="pj-end"><Input id="pj-end" type="date" value={f.target_end_date} onChange={set('target_end_date')} /></Field>
-        <div className="sm:col-span-2">
+        <div>
           <p className="mb-1.5 text-sm font-medium">Timing</p>
           <div className="flex items-center gap-2">
             <Input id="pj-timing-from" aria-label="Timing from" type="time" value={f.timing_from} onChange={set('timing_from')} />
@@ -74,6 +74,7 @@ function Form({ project: p, onClose }: { project: BoardProject | null; onClose: 
           </div>
           <p className="mt-1 text-xs text-muted-foreground">The working hours on this project, from when to when.</p>
         </div>
+        <span className="hidden sm:block" />
         <Field label="Notes" htmlFor="pj-notes" className="sm:col-span-2"><Textarea id="pj-notes" rows={2} value={f.description} onChange={set('description')} /></Field>
       </div>
       <div className="mt-5 flex items-center justify-end gap-2 border-t border-border pt-4">
