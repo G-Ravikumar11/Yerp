@@ -1,5 +1,5 @@
-import { Link, Navigate } from 'react-router-dom'
-import { ArrowRight, Bell, BookOpen, ChevronRight, FileCheck2, Grid2x2, ListChecks, PackageCheck, Ruler, ShieldAlert, type LucideIcon } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ArrowRight, Bell, BookOpen, ChevronRight, FileCheck2, Grid2x2, Landmark, ListChecks, PackageCheck, Ruler, ShieldAlert, type LucideIcon } from 'lucide-react'
 import { useInbox } from '@/api/approvals'
 import { attentionHref, useAttention } from '@/api/dashboard'
 import { useDayPlan } from '@/api/schedule'
@@ -41,6 +41,8 @@ const QUICK: { label: string; path: (site: number) => string; perm?: string; ico
   { label: 'Measure', path: (s) => `/subcontractors/measurement-book?site=${s}&add=1`, perm: 'mb.record', icon: Ruler },
   { label: 'Goods in', path: (s) => `/store/hub/inward/grn/new?project=${s}`, perm: 'store.inward.create', icon: PackageCheck },
   { label: 'Safety', path: () => '/projects/safety', icon: ShieldAlert },
+  // Head office keeps its overview of every site (drafts, what waits on whom) one tap from the same front page.
+  { label: 'HO', path: () => '/ho', perm: 'ho.view_all', icon: Landmark },
 ]
 
 /** One figure in the row of small white tiles under the photo card. */
@@ -53,7 +55,7 @@ function Figure({ big, label }: { big: string | number; label: string }) {
   )
 }
 
-/** The phone app's front page: today at a glance, the sites you work on, and only what needs you. */
+/** The phone app's front page, the same for everybody: today at a glance, the sites you work on, and only what needs you. */
 export default function TodayPage() {
   const { user, can, isLoading } = useSession()
   const { site, sites: list, isPending: loadingSites } = useCurrentSite()
@@ -62,8 +64,8 @@ export default function TodayPage() {
   const attention = useAttention()
   const inbox = useInbox()
   const stories = useStories()
+  // Every person - head office too - gets this same front page; what is on it follows their rights.
   if (isLoading) return <Skeleton className="mt-4 h-64 w-full rounded-2xl" />
-  if (user?.headOffice) return <Navigate to="/ho" replace />
 
   const tasks = plan.data?.tasks ?? []
   const done = tasks.filter((t) => t.done).length
