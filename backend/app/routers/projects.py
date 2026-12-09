@@ -856,10 +856,10 @@ def diary_export(diary_id: int, request: Request, db: Session = Depends(get_read
         (),
         ("LABOUR",),
     ]
-    headers = ("Trade", "Agency", "Number", "Hours", "Rate", "Amount")
-    rows = [(l["trade"], l["agency"], l["headcount"], l["hours"], l["rate"],
+    headers = ("Trade", "Nature of work", "Agency", "Number", "Hours", "Rate", "Amount")
+    rows = [(l["trade"], l["nature_of_work"], l["agency"], l["headcount"], l["hours"], l["rate"],
              l["amount"]) for l in row["labour"]]
-    closing = [(), ("Mandays", row["total_mandays"], "", "", "Labour",
+    closing = [(), ("Mandays", "", row["total_mandays"], "", "", "Labour",
                     row["labour_cost"])]
     if row["plant"]:
         closing += [(), ("PLANT",),

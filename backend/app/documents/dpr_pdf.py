@@ -64,10 +64,11 @@ def dpr_spec(db, client, d):
                                              ("Planned to date", 22, "R"), ("Done to date", 22, "R"), ("", 28, "C")], "rows": rows}]
 
     blocks += [{"type": "band", "text": "Labour"},
-               {"type": "table", "columns": [("Trade", 50, "L"), ("Agency", 70, "L"), ("Number", 30, "R"), ("Hours", 30, "R")],
-                "rows": [[l["trade"] + (" - " + ", ".join(w["name"] for w in l["workers"]) if l["workers"] else ""), l["agency"],
-                          _n(l["headcount"]), _n(l["hours"])] for l in row["labour"]],
-                "foot": [["Mandays", "", "", _n(row["total_mandays"])]] if row["labour"] else []}]
+               {"type": "table", "columns": [("Trade", 50, "L"), ("Nature of work", 50, "L"), ("Agency", 40, "L"),
+                                             ("Number", 20, "R"), ("Hours", 20, "R")],
+                "rows": [[l["trade"] + (" - " + ", ".join(w["name"] for w in l["workers"]) if l["workers"] else ""),
+                          l.get("nature_of_work") or "", l["agency"], _n(l["headcount"]), _n(l["hours"])] for l in row["labour"]],
+                "foot": [["Mandays", "", "", "", _n(row["total_mandays"])]] if row["labour"] else []}]
     if row["plant"]:
         blocks += [{"type": "band", "text": "Plant and equipment"},
                    {"type": "table", "columns": [("Plant", 60, "L"), ("Worked hours", 28, "R"), ("Idle hours", 28, "R"), ("Remarks", 66, "L")],

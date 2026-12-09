@@ -31,6 +31,8 @@ export interface DiaryRow {
 }
 export interface LabourLine {
   trade: string; agency: string; headcount: number; hours: number; rate: number
+  /** What the crew did that day: shuttering, plastering, wiring... */
+  nature_of_work?: string
   /** Set when this line was added "from Workers & Safety" rather than typed by hand: the headcount then always
    * matches how many are named here, and they are shown by name, not just counted. */
   worker_ids?: number[]
@@ -64,5 +66,10 @@ export const useLabourHistory = (job: number) => useQuery({ queryKey: ['diary', 
 export const signOffDiary = (id: number) => post<{ message: string }>(`/api/diary/${id}/submit`)
 export const reopenDiary = (id: number, reason: string) => post<{ message: string }>(`/api/diary/${id}/reopen`, { reason })
 
-export const TRADES = ['Mason', 'Helper', 'Carpenter', 'Bar bender', 'Fitter', 'Electrician', 'Plumber', 'Painter', 'Operator', 'Driver', 'Surveyor', 'Supervisor']
+/** The site diary's trades, skilled and unskilled for each; the last five are the ones the diary had before. Same list as the server's TRADES. */
+export const TRADES = [
+  'Painter - Skilled', 'Painter - Unskilled', 'Carpenter - Skilled', 'Carpenter - Unskilled', 'Barbender - Skilled', 'Barbender - Unskilled',
+  'Electrician - Skilled', 'Electrician - Unskilled', 'Plumber - Skilled', 'Plumber - Unskilled', 'Tile Layer - Mason', 'Tile Layer - Helper',
+  'Mason', 'Helper', 'Fitter', 'Operator', 'Driver', 'Surveyor', 'Supervisor',
+]
 export const WEATHER = ['Clear', 'Cloudy', 'Rain', 'Heavy rain']

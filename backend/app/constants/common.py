@@ -81,8 +81,12 @@ GRN_EDITABLE = ("DRAFT",)
 # never by editing history.
 STOCK_KINDS = ("RECEIPT", "ISSUE", "RETURN", "ADJUSTMENT", "TRANSFER_OUT", "TRANSFER_IN")
 
-TRADES = ("Mason", "Helper", "Carpenter", "Bar bender", "Fitter", "Electrician",
-          "Plumber", "Painter", "Operator", "Driver", "Surveyor", "Supervisor")
+# The site diary's trades, as the company counts its labour: skilled and unskilled for each trade. The rest are the
+# trades the diary had before, kept for the days that used them. frontend/src/api/diary.ts holds the same list.
+TRADES = ("Painter - Skilled", "Painter - Unskilled", "Carpenter - Skilled", "Carpenter - Unskilled",
+          "Barbender - Skilled", "Barbender - Unskilled", "Electrician - Skilled", "Electrician - Unskilled",
+          "Plumber - Skilled", "Plumber - Unskilled", "Tile Layer - Mason", "Tile Layer - Helper", "Mason", "Helper",
+          "Fitter", "Operator", "Driver", "Surveyor", "Supervisor")
 
 SUB_TRANSITIONS = {
     "DRAFT":     {"SUBMIT": "SUBMITTED", "CANCEL": "CANCELLED"},

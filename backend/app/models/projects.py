@@ -141,7 +141,8 @@ class DBDiaryLabour(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     site_diary_id = Column(Integer, ForeignKey("site_diaries.id"), index=True)
-    trade = Column(String, default="")           # Mason, Helper, Bar bender...
+    trade = Column(String, default="")           # Mason, Helper, Barbender - Skilled...
+    nature_of_work = Column(String, default="")  # what this crew did that day: shuttering, plastering, wiring...
     agency = Column(String, default="Own")       # Own, or the subcontractor
     headcount = Column(Float, default=0.0)
     hours = Column(Float, default=8.0)

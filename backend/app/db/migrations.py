@@ -1998,6 +1998,7 @@ def ensure_columns():
                     ("site_diaries", "amendments", "TEXT DEFAULT ''"),
                     ("schedule_activities", "boq_key", "TEXT DEFAULT ''"),
                     ("diary_labour", "worker_ids", "TEXT DEFAULT ''"),
+                    ("diary_labour", "nature_of_work", "TEXT DEFAULT ''"),
                     ("worker_screenings", "contractor_name", "TEXT DEFAULT ''"),
                     ("worker_screenings", "father_name", "TEXT DEFAULT ''"),
                     ("worker_screenings", "dob", "TEXT DEFAULT ''"),
@@ -2481,6 +2482,7 @@ def migrate_sqlite():
             add_col("project_files", "original_size", "INTEGER DEFAULT 0")
             add_col("project_files", "blob_of", "INTEGER")
             add_col("diary_labour", "worker_ids", "TEXT DEFAULT ''")
+            add_col("diary_labour", "nature_of_work", "TEXT DEFAULT ''")
             for table, column, _, lite_type in SUBCONTRACT_CONTROL_COLUMNS + BILL_GST_COLUMNS:
                 add_col(table, column, lite_type)
             add_col("worker_screenings", "contractor_name", "TEXT DEFAULT ''")

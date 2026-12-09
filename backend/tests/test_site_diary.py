@@ -421,3 +421,28 @@ def test_another_companys_worker_cannot_be_named_on_this_diary(tenant, second_te
     line = second_tenant.get("/api/diary/%d" % d["id"]).json()["labour"][0]
     # Headcount still honours a worker id that was sent, but the name never crosses tenants to show it.
     assert line["headcount"] == 1 and line["workers"] == []
+
+
+# --- What each crew did --------------------------------------------------------
+
+def test_each_labour_line_says_the_nature_of_its_work(tenant):
+    """Labour on site carries a Nature of work beside the trade: kept, read back, and on the day's download."""
+    import io
+    from openpyxl import load_workbook
+    d = diary(tenant, project(tenant), labour=[
+        {"trade": "Carpenter - Skilled", "nature_of_work": "Slab shuttering, Block A", "headcount": 4, "rate": 900},
+        {"trade": "Helper", "headcount": 2, "rate": 600}])
+    assert [(l["trade"], l["nature_of_work"]) for l in d["labour"]] == [
+        ("Carpenter - Skilled", "Slab shuttering, Block A"), ("Helper", "")]
+    res = tenant.get("/api/diary/%d/export.xlsx" % d["id"])
+    assert res.status_code == 200
+    cells = [c for row in load_workbook(io.BytesIO(res.content)).active.iter_rows(values_only=True) for c in row]
+    assert "Nature of work" in cells and "Slab shuttering, Block A" in cells
+
+
+def test_the_trades_are_skilled_and_unskilled():
+    from app.constants.common import TRADES
+    for t in ("Painter", "Carpenter", "Barbender", "Electrician", "Plumber"):
+        assert "%s - Skilled" % t in TRADES and "%s - Unskilled" % t in TRADES
+    assert {"Tile Layer - Mason", "Tile Layer - Helper", "Mason", "Helper"} <= set(TRADES)
+    assert len(TRADES) == len(set(TRADES))

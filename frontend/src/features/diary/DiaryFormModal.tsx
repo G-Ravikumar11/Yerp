@@ -18,7 +18,9 @@ import { PlannedWork, type TaskState } from './PlannedWork'
 import { useDiaryDraft } from '@/api/hindrances'
 import { HindranceModal, type Opening } from '@/features/schedule/Hindrances'
 
-const blankLabour = (): LabourLine => ({ trade: TRADES[0], agency: 'Own', headcount: 0, hours: 0, rate: 0 })
+const blankLabour = (): LabourLine => ({ trade: TRADES[0], nature_of_work: '', agency: 'Own', headcount: 0, hours: 0, rate: 0 })
+// A day saved with a trade no longer on the list (Carpenter, Bar bender...) still shows it, and keeps it unless changed.
+const tradeOptions = (current: string) => (current && !TRADES.includes(current) ? [current, ...TRADES] : TRADES).map((t) => ({ value: t, label: t }))
 const blankPlant = (): PlantLine => ({ plant: '', worked_hours: 0, idle_hours: 0, rate: 0 })
 
 export function DiaryFormModal({ job, id, onClose, onOpen }: { job: number; id: number | 'new' | null; onClose: () => void; onOpen: (id: number) => void }) {
@@ -168,15 +170,16 @@ function Form({ job, day, onClose, onOpen }: { job: number; day: DiaryDetail | n
           {labour.map((l, i) => {
             const named = !!l.worker_ids?.length
             return (
-              <div key={i} className="grid grid-cols-2 gap-2 sm:grid-cols-[1.2fr_1.2fr_.7fr_.7fr_.8fr]">
+              <div key={i} className="grid grid-cols-2 gap-2 sm:grid-cols-[1.3fr_1.4fr_1.1fr_.6fr_.6fr_.7fr]">
                 {named ? (
                   <div className="flex items-center gap-1.5 truncate rounded-md border border-input bg-muted/40 px-3 text-sm" title={`${l.trade} - ${l.workers?.[0]?.name}`}>
                     <HardHat className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="truncate">{l.workers?.[0]?.name} <span className="text-muted-foreground">({l.trade})</span></span>
                   </div>
                 ) : (
-                  <Select aria-label={`Trade ${i + 1}`} value={l.trade} onChange={(e) => edit(labour, setLabour, i, { trade: e.target.value })} options={TRADES.map((t) => ({ value: t, label: t }))} />
+                  <Select aria-label={`Trade ${i + 1}`} value={l.trade} onChange={(e) => edit(labour, setLabour, i, { trade: e.target.value })} options={tradeOptions(l.trade)} />
                 )}
+                <Input aria-label={`Nature of work ${i + 1}`} value={l.nature_of_work ?? ''} placeholder="Nature of work" maxLength={200} onChange={(e) => edit(labour, setLabour, i, { nature_of_work: e.target.value })} />
                 <Input aria-label={`Agency ${i + 1}`} value={l.agency} placeholder="Own or the contractor" onChange={(e) => edit(labour, setLabour, i, { agency: e.target.value })} />
                 <NumField aria-label={`Headcount ${i + 1}`} placeholder="Heads" className={num} value={l.headcount} disabled={named} onValue={(n) => edit(labour, setLabour, i, { headcount: n })} />
                 <NumField aria-label={`Hours ${i + 1}`} placeholder="Hours" className={num} value={l.hours} onValue={(n) => edit(labour, setLabour, i, { hours: n })} />
@@ -193,7 +196,7 @@ function Form({ job, day, onClose, onOpen }: { job: number; day: DiaryDetail | n
         )}
         <WorkerPicker job={job} open={picking} onClose={() => setPicking(false)}
           already={new Set(labour.flatMap((l) => l.worker_ids ?? []))}
-          onAdd={(picked) => { setLabour([...labour, ...picked.map((w): LabourLine => ({ trade: w.trade, agency: 'Own', headcount: 1, hours, rate: 0, worker_ids: [w.id], workers: [{ id: w.id, name: w.name, trade: w.trade }] }))]); setPicking(false) }} />
+          onAdd={(picked) => { setLabour([...labour, ...picked.map((w): LabourLine => ({ trade: w.trade, agency: 'Own', headcount: 1, hours, rate: 0, nature_of_work: '', worker_ids: [w.id], workers: [{ id: w.id, name: w.name, trade: w.trade }] }))]); setPicking(false) }} />
         <h3 className="mb-2 mt-5 text-sm font-semibold">Plant and equipment</h3>
         <div className="grid gap-2">
           {plant.map((p, i) => (

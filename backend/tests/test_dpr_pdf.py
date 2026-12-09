@@ -30,7 +30,7 @@ def a_day(tenant):
     d = tenant.post("/api/diary", json={
         "job_id": job["id"], "diary_date": on, "weather": "Rain", "rain_hours": 2, "working_hours": 8,
         "work_done": "Raft poured in bay 2", "holdups": "Pump broke down at noon", "visitors": "Client engineer Mr Rao",
-        "labour": [{"trade": "Mason", "agency": "Own", "headcount": 6, "hours": 8, "rate": 950}],
+        "labour": [{"trade": "Mason", "nature_of_work": "Raft concreting", "agency": "Own", "headcount": 6, "hours": 8, "rate": 950}],
         "plant": [{"plant": "Concrete pump", "worked_hours": 4, "idle_hours": 4, "rate": 2500, "remarks": "broke down"}],
         "work_updates": [{"activity_id": aid, "percent": 35}]})
     assert d.status_code == 200, d.text
@@ -45,7 +45,7 @@ def test_the_report_carries_the_day(tenant):
     job, did, on = a_day(tenant)
     text = pdf_text(tenant.get("/api/diary/%d/report.pdf" % did))
     for words in ("DAILY PROGRESS REPORT", "Lakeview Towers", "Lakeview Ltd", "Rain", "Raft poured in bay 2", "Planned against actual",
-                  "Raft concrete", "35%", "Mason", "Concrete pump", "Hindrances", "H-001", "Plant breakdown", "Pump broke down at noon",
+                  "Raft concrete", "35%", "Mason", "Nature of work", "Raft concreting", "Concrete pump", "Hindrances", "H-001", "Plant breakdown", "Pump broke down at noon",
                   "Client engineer Mr Rao", "Photographs", "Bay 2 after the pour", "Not yet signed off", "DRAFT"):
         assert words in text, words
     # Money stays out: the report goes to the client.

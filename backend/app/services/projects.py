@@ -547,7 +547,7 @@ def diary_dict(db, d, detail=False):
                     models.DBWorkerScreening.id.in_(all_ids)).all():
                 workers[w.id] = {"id": w.id, "name": w.name or "", "trade": w.trade or ""}
         row["labour"] = [{
-            "id": l.id, "trade": l.trade or "", "agency": l.agency or "Own",
+            "id": l.id, "trade": l.trade or "", "nature_of_work": l.nature_of_work or "", "agency": l.agency or "Own",
             "headcount": money(l.headcount), "hours": money(l.hours),
             "rate": money(l.rate), "amount": money(l.amount),
             "worker_ids": _parse_worker_ids(l.worker_ids),
@@ -589,6 +589,7 @@ def _replace_diary_lines(db, diary, labour, plant):
                 continue
             db.add(models.DBDiaryLabour(
                 site_diary_id=diary.id, trade=(l.get("trade") or "")[:80],
+                nature_of_work=str(l.get("nature_of_work") or "").strip()[:200],
                 agency=(l.get("agency") or "Own")[:120], headcount=heads,
                 hours=money(l.get("hours") if l.get("hours") is not None
                             else (diary.working_hours or 8)),
