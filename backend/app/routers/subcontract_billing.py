@@ -228,7 +228,7 @@ def measurement_book(work_order_id: int, request: Request,
 def record_measurement(work_order_id: int, body: MeasurementIn, request: Request,
                        db: Session = Depends(get_db)):
     """Write one entry into the book."""
-    client, actor_id, actor_name = wo_actor(request, db, "site.record")
+    client, actor_id, actor_name = wo_actor(request, db, "mb.record")
     wo = work_order_or_404(db, client.id, work_order_id)
     if (wo.status or "") == "Draft":
         raise HTTPException(
@@ -280,7 +280,7 @@ def record_measurement(work_order_id: int, body: MeasurementIn, request: Request
 @router.delete("/api/mb/entries/{entry_id}")
 def delete_measurement(entry_id: int, request: Request, db: Session = Depends(get_db)):
     """Only while it is unbilled. Once claimed it is part of a bill's history."""
-    client, actor_id, actor_name = wo_actor(request, db, "site.record")
+    client, actor_id, actor_name = wo_actor(request, db, "mb.record")
     entry = db.query(models.DBMeasurement).filter(
         models.DBMeasurement.id == entry_id,
         models.DBMeasurement.client_id == client.id).first()
@@ -380,7 +380,7 @@ def sub_measurement_book(order_id: int, request: Request, db: Session = Depends(
 @router.post("/api/sub-mb/{order_id}/entries")
 def record_sub_measurement(order_id: int, body: SubMeasurementIn, request: Request,
                            db: Session = Depends(get_db)):
-    client, actor_id, actor_name = wo_actor(request, db, "site.record")
+    client, actor_id, actor_name = wo_actor(request, db, "mb.record")
     order = wo_or_404(db, client.id, order_id)
     if (order.status or "") not in ("APPROVED", "EXECUTED"):
         raise HTTPException(
@@ -418,7 +418,7 @@ async def import_sub_measurement_book(order_id: int, request: Request, file: Upl
     by its description; the first call shows what would go in, and a second
     with commit=1 (and any corrected matches) records it. All of it goes in
     or none of it does."""
-    client, actor_id, actor_name = wo_actor(request, db, "site.record")
+    client, actor_id, actor_name = wo_actor(request, db, "mb.record")
     order = wo_or_404(db, client.id, order_id)
     if (order.status or "") not in ("APPROVED", "EXECUTED"):
         raise HTTPException(409, "Nothing is measured against an order that has not been approved.")
@@ -635,7 +635,7 @@ def update_sub_measurement(entry_id: int, body: SubMeasurementIn, request: Reque
     """Change an entry's calculation after it was imported or typed: its lines, blocks, date, place or
     total. The quantity is worked out again and held to the same ceiling as a new entry. An entry on a bill
     that has been sent is not changed under it; one on a draft bill is, and the bill is drawn up again."""
-    client, actor_id, actor_name = wo_actor(request, db, "site.record")
+    client, actor_id, actor_name = wo_actor(request, db, "mb.record")
     entry = db.query(models.DBSubMeasurement).filter(
         models.DBSubMeasurement.id == entry_id, models.DBSubMeasurement.client_id == client.id).first()
     if not entry:
@@ -694,7 +694,7 @@ def update_sub_measurement(entry_id: int, body: SubMeasurementIn, request: Reque
 def record_sub_measurements_batch(order_id: int, body: SubMeasureBatchIn, request: Request, db: Session = Depends(get_db)):
     """Several blocks checked together in the grid, recorded as one entry each - and what the sheet holds back
     on them, recorded once per group as a hold. All of it goes in, or none of it does."""
-    client, actor_id, actor_name = wo_actor(request, db, "site.record")
+    client, actor_id, actor_name = wo_actor(request, db, "mb.record")
     order = wo_or_404(db, client.id, order_id)
     if (order.status or "") not in ("APPROVED", "EXECUTED"):
         raise HTTPException(409, "Nothing is measured against an order that has not been approved.")

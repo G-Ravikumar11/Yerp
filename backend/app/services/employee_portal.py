@@ -758,12 +758,9 @@ def accessible_job_ids_for(db: Session, emp: models.DBEmployee) -> Optional[Set[
     roles = {role, org_role}
 
     # 1. Global visibility: Executive / Finance / Head of Projects / Owner
-    if (
-        roles & GLOBAL_PROJECT_ROLES
-        or employee_can(emp, "bills.view_all")
-        or employee_can(emp, "reports.view")
-        or employee_can(emp, "billing.manage")
-    ):
+    # Every site is its own right ("sites.all"), held by every access level that has billing, reports or all bills - except
+    # the site QS (Deputy Manager Q.S., Jr. QS), who works on the sites HR puts them on.
+    if roles & GLOBAL_PROJECT_ROLES or employee_can(emp, "sites.all"):
         return None
 
     allowed_job_ids: Set[int] = set()

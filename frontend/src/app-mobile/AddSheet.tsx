@@ -17,7 +17,7 @@ export const TILES: { label: string; hint: string; to: (site: number) => string;
   // Opens its own sheet (photos and a line, posted into today's diary); `to` is where the diary itself is.
   { label: 'Feed', hint: 'Post a photo of the site', to: (s) => `/projects/diary?job=${s}&today=1`, perm: 'site.record', icon: Camera, feed: true },
   { label: 'Tasks', hint: 'Tick what got done', to: (s) => `/projects/programme?job=${s}`, icon: ListChecks },
-  { label: 'Measurement', hint: 'No × L × B × D', to: (s) => `/subcontractors/measurement-book?site=${s}&add=1`, perm: 'site.record', icon: Ruler },
+  { label: 'Measurement', hint: 'No × L × B × D', to: (s) => `/subcontractors/measurement-book?site=${s}&add=1`, perm: 'mb.record', icon: Ruler },
   { label: 'Goods in', hint: 'Material at the gate', to: (s) => `/store/hub/inward/grn/new?project=${s}`, perm: 'store.inward.create', icon: PackageCheck },
   { label: 'Site cash', hint: 'Spent from the box', to: (s) => `/me/site-cash?job=${s}&spend=1`, icon: Wallet, needsBox: true },
   { label: 'Expense claim', hint: 'Your own money, with the bill', to: (s) => `/me/claims?job=${s}&add=1`, icon: Receipt, staffOnly: true },

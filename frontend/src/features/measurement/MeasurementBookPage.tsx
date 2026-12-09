@@ -135,7 +135,7 @@ export default function MeasurementBookPage() {
     }
   }
   const [removing, setRemoving] = useState<MbEntry | null>(null)
-  const record = can('site.record') && measurable
+  const record = can('mb.record') && measurable
   // Taking an entry back is its own right: whoever signs site work off, not everybody who writes it.
   const canDelete = can('mb.delete') && measurable
   // From the phone's + sheet: put the cursor in the entry box once the book is up.

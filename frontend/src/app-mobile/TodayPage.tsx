@@ -38,7 +38,7 @@ function Ring({ percent }: { percent: number }) {
 const QUICK: { label: string; path: (site: number) => string; perm?: string; icon: LucideIcon }[] = [
   { label: 'Diary', path: (s) => `/projects/diary?job=${s}&today=1`, perm: 'site.record', icon: BookOpen },
   { label: 'Tasks', path: (s) => `/projects/programme?job=${s}`, icon: ListChecks },
-  { label: 'Measure', path: (s) => `/subcontractors/measurement-book?site=${s}&add=1`, perm: 'site.record', icon: Ruler },
+  { label: 'Measure', path: (s) => `/subcontractors/measurement-book?site=${s}&add=1`, perm: 'mb.record', icon: Ruler },
   { label: 'Goods in', path: (s) => `/store/hub/inward/grn/new?project=${s}`, perm: 'store.inward.create', icon: PackageCheck },
   { label: 'Safety', path: () => '/projects/safety', icon: ShieldAlert },
 ]

@@ -128,7 +128,7 @@ export function EmployeeAccess({ e }: { e: EmployeeDetail }) {
   const label = (code: string) => portals.find((pt) => pt.code === code)?.label ?? code
   const GROUP_PORTAL: Record<string, string> = {
     Portals: 'projects', Site: 'projects', Costs: 'money', Sales: 'money', Accounts: 'money', People: 'people',
-    Contracts: 'subcontractors', 'Planning & Billing': 'clients', Purchase: 'store', Stores: 'store', 'Store module': 'store',
+    Contracts: 'subcontractors', Subcontractors: 'subcontractors', 'Planning & Billing': 'clients', Purchase: 'store', Stores: 'store', 'Store module': 'store',
   }
   const sectionOf = (p: (typeof perms)[number]) => byKey.get(p.key) ?? (GROUP_PORTAL[p.group] ? label(GROUP_PORTAL[p.group]) : p.group || 'Other')
   const order = [...portals.map((pt) => pt.label), 'Everyone', 'Head office', 'Website', 'Phone app']

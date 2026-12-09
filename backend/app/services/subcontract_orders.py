@@ -224,6 +224,23 @@ def wo_or_404(db, client_id, order_id):
     return row
 
 
+def site_order_ids(db, client_id, emp_id):
+    """Every order on the sites this person works on, for whoever holds "workorders.view_site" (the site QS): what they
+    measure and bill against was raised by head office, not by them. The sites are the site rule's (core/site_scope.py):
+    those HR put them on, or every site for somebody put on none."""
+    from app.core.permissions import employee_can
+    from app.core.site_scope import allowed_jobs
+    emp = db.query(models.DBEmployee).filter(models.DBEmployee.id == emp_id,
+                                             models.DBEmployee.client_id == client_id).first()
+    if emp is None or not employee_can(emp, "workorders.view_site"):
+        return set()
+    sites = allowed_jobs(db, emp)
+    query = db.query(models.DBSubcontractOrder.id).filter(models.DBSubcontractOrder.client_id == client_id)
+    if sites is not None:
+        query = query.filter(models.DBSubcontractOrder.job_id.in_(sorted(sites) or [0]))
+    return {r[0] for r in query.all()}
+
+
 def wo_involved_ids(db, client_id, emp_id):
     """The orders a member of staff has a hand in: made, sent or acted on by them, or with them on its
     route to sign - and every version of such an order, so an amendment is not lost to the one who
@@ -245,6 +262,7 @@ def wo_involved_ids(db, client_id, emp_id):
     mine |= {r[0] for r in db.query(models.DBSubBill.order_id).filter(
         models.DBSubBill.client_id == client_id,
         or_(models.DBSubBill.submitted_by == emp_id, models.DBSubBill.id.in_(list(on_bills) or [0]))).all() if r[0]}
+    mine |= site_order_ids(db, client_id, emp_id)
     if not mine:
         return set()
     seen = set(mine)

@@ -207,8 +207,14 @@ PORTAL_PERMISSIONS = [
      "label": "Prepare and cancel retention releases"},
     {"key": "retention.certify", "group": "Subcontractors",
      "label": "Certify a contractor's retention release"},
+    {"key": "mb.record", "group": "Subcontractors",
+     "label": "Enter measurements in the measurement book"},
     {"key": "mb.delete", "group": "Subcontractors",
      "label": "Delete measurement book entries"},
+    # Seeing the orders of one's own sites, not only those one raised, sent or signs: what a site's QS measures and
+    # bills against. A right to see, so it sits on no portal card's write side (setting a card never moves it).
+    {"key": "workorders.view_site", "group": "Subcontractors",
+     "label": "See every work order on their sites (and its measurement book and RA bills)"},
     # The budget's signature. Whoever holds it (the MD) signs, in the Master's place, only where a project's budget is
     # exceeded: a purchase or subcontract order past its project's budget, and a budget raised after it was
     # approved. Everything else follows its usual route. With nobody holding it, the Master signs, as before.
@@ -238,6 +244,10 @@ PORTAL_PERMISSIONS = [
      "label": "Record site work"},
     {"key": "site.signoff", "group": "Site",
      "label": "Sign off site work"},
+    # Every project, whatever sites HR put the person on. Without it somebody put on sites works on those sites only
+    # (core/site_scope.py); somebody put on none still sees every site.
+    {"key": "sites.all", "group": "Site",
+     "label": "Every site, not only the sites they are put on"},
     # HEAD OFFICE
     #
     # A vendor code, a work order and a BOQ are opened at head office, by its
@@ -293,7 +303,8 @@ STORE_KEYS = [f"store.{sl}.{act}" for sl in STORE_SLICES for act in STORE_ACTION
 PORTAL_PERMISSIONS += [{"key": k, "group": "Store module", "label": "Store %s: %s" % (k.split(".")[1], k.split(".")[2])}
                        for k in STORE_KEYS] + STORE_EXTRAS
 PERMISSION_KEYS = {p["key"] for p in PORTAL_PERMISSIONS}
-SUBCONTRACTOR_KEYS = [p["key"] for p in PORTAL_PERMISSIONS if p["group"] == "Subcontractors"]
+SUBCONTRACTOR_KEYS = [p["key"] for p in PORTAL_PERMISSIONS
+                      if p["group"] == "Subcontractors" and p["key"] != "workorders.view_site"]
 
 # The rights only HO QS (and the Master) can hold, whatever else is ticked.
 HO_QS_ONLY = frozenset(p["key"] for p in PORTAL_PERMISSIONS if p.get("only_role") == "ho_qs")
@@ -670,6 +681,22 @@ for _r in PERMISSION_ROLES:
     for _key, _holders in SUBCONTRACTOR_RIGHTS.items():
         if _r["code"] in _holders and _key not in _r["permissions"]:
             _r["permissions"] = list(_r["permissions"]) + [_key]
+
+# THE SITE QS. A Deputy Manager Q.S. or Jr. QS works on the sites HR puts them on: every work order there is theirs to
+# measure and bill, and the other sites are not theirs at all. Everybody else is left where they stood: whoever records
+# site work enters measurements as before (mb.record), and whoever saw every site through the billing, reports or
+# all-bills rights still does (sites.all) - now a right of its own that the Master can take away or give.
+SITE_QS_ROLES = frozenset({"deputy_manager_qs", "jr_qs"})
+_SAW_EVERY_SITE = {"bills.view_all", "reports.view", "billing.manage"}
+for _r in PERMISSION_ROLES:
+    _held = set(_r["permissions"])
+    if "site.record" in _held:
+        _held.add("mb.record")
+    if _r["code"] in SITE_QS_ROLES:
+        _held.add("workorders.view_site")
+    elif _held & _SAW_EVERY_SITE:
+        _held.add("sites.all")
+    _r["permissions"] = sorted(_held)
 
 # Level roles that turned out to carry exactly the rights of another: kept for whoever holds one (retired), but no
 # longer offered. Surveyor, GET and Jr. Safety Officer = Site staff; Sr. Engineer (old) = construction (now named Sr. Engineer);
