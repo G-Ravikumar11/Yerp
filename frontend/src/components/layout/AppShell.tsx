@@ -18,6 +18,7 @@ import { NotificationPopups } from './NotificationPopups'
 import { NewVoucherHost } from '@/features/money/NewVoucherHost'
 import { appUrl } from '@/lib/paths'
 import { ApiError } from '@/lib/api'
+import { AttendanceOnlyPage } from './AttendanceOnlyPage'
 
 /**
  * The frame every screen sits in: rail, top bar, and a content area whose page
@@ -62,6 +63,9 @@ export function AppShell() {
   useEffect(() => {
     clearError()
   }, [pathname, clearError])
+
+  // Somebody kept for attendance only gets their clock and their phone, and none of the rest of the website.
+  if (user?.attendanceOnly) return <AttendanceOnlyPage />
 
   return (
     <div className="relative isolate min-h-dvh">

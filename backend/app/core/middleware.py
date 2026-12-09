@@ -60,7 +60,7 @@ class SessionExpiryMiddleware:
 
 
 class AttendanceOnlyMiddleware:
-    """Innermost: somebody kept for attendance only (signed in on the phone app, see core/permissions.py) reaches the clock
+    """Innermost: somebody kept for attendance only (see core/permissions.py) reaches the clock
     and their phone and nothing else - many staff routes read the session themselves rather than through
     get_employee_user, so the line is drawn here, for all of them at once."""
 
@@ -71,14 +71,9 @@ class AttendanceOnlyMiddleware:
         session = scope.get("session") if scope["type"] == "http" else None
         path = scope.get("path", "")
         if session and session.get("attendance_only") and session.get("employee_id") and path.startswith("/api/"):
-            from app.core.permissions import ATTENDANCE_ONLY_REFUSAL, ATTENDANCE_ONLY_WEB, attendance_only_allows
-            refusal = None
-            if session.get("channel") != "app":
-                refusal = ATTENDANCE_ONLY_WEB if path != "/api/employee/auth/logout" else None
-            elif not attendance_only_allows(path):
-                refusal = ATTENDANCE_ONLY_REFUSAL
-            if refusal:
-                await JSONResponse({"detail": refusal, "code": "YE-ACCESS-01"}, status_code=403)(scope, receive, send)
+            from app.core.permissions import ATTENDANCE_ONLY_REFUSAL, attendance_only_allows
+            if not attendance_only_allows(path):
+                await JSONResponse({"detail": ATTENDANCE_ONLY_REFUSAL, "code": "YE-ACCESS-01"}, status_code=403)(scope, receive, send)
                 return
         await self.app(scope, receive, send)
 

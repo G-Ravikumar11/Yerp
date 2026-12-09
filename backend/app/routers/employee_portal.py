@@ -172,10 +172,6 @@ def employee_login(request: Request, body: dict = None, db: Session = Depends(ge
     upgrade_password_hash(emp, "password_hash", body["password"])
     if emp.status in ("terminated",):
         raise HTTPException(status_code=403, detail="Account deactivated")
-    # Kept for attendance only: they sign in on the phone app, where they can only clock in and out and register the phone.
-    if is_no_access(emp) and body.get("channel") != "app":
-        from app.core.permissions import ATTENDANCE_ONLY_WEB
-        raise HTTPException(status_code=403, detail=ATTENDANCE_ONLY_WEB)
     # One identity per session. Signing in as staff ends any owner session in
     # this browser; without that the owner's rights survive underneath and
     # every permission check below is answered by the wrong person.
@@ -264,7 +260,7 @@ def employee_me(request: Request, db: Session = Depends(get_read_db)):
         "head_office": is_head_office(emp),
         # The MD keeps no attendance: their pages show no clock.
         "clocks_in": clocks_in(emp),
-        # Kept for attendance only: the phone app shows them the clock and their phone, nothing else.
+        # Kept for attendance only: the app and the website show them the clock and their phone, nothing else.
         "attendance_only": is_no_access(emp),
         "today_clock_in": att.clock_in if att else "",
         "today_clock_out": att.clock_out if att else "",
@@ -342,9 +338,6 @@ def employee_clock_in(request: Request, body: dict = None, db: Session = Depends
         raise HTTPException(status_code=403, detail="Account deactivated")
     if not clocks_in(me):
         raise HTTPException(status_code=403, detail="Your role does not clock in.")
-    if is_no_access(me) and app_limits.channel_of(request) != "app":
-        from app.core.permissions import ATTENDANCE_ONLY_WEB
-        raise HTTPException(status_code=403, detail=ATTENDANCE_ONLY_WEB)
     # Signed by the person's approved phone, or turned away. When it is signed, the position that counts is the one the
     # server saved with the code, never one sent with the punch.
     signed = device_clock.gate(db, client_id, me, "in", body, settings, ip, device, selfie)

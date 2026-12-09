@@ -311,10 +311,8 @@ def get_employee_user(request: Request, db: Session):
     if emp.status in ("terminated",):
         raise HTTPException(status_code=403, detail="Account deactivated")
     if is_no_access(emp):
-        # Kept for attendance only: the phone app's clock-in, clock-out and phone registration, and nothing else.
-        from app.core.permissions import ATTENDANCE_ONLY_REFUSAL, ATTENDANCE_ONLY_WEB, attendance_only_allows
-        if app_limits.channel_of(request) != "app":
-            raise HTTPException(status_code=403, detail=ATTENDANCE_ONLY_WEB)
+        # Kept for attendance only: clock-in, clock-out and phone registration, and nothing else.
+        from app.core.permissions import ATTENDANCE_ONLY_REFUSAL, attendance_only_allows
         if not attendance_only_allows(request.url.path):
             raise HTTPException(status_code=403, detail=ATTENDANCE_ONLY_REFUSAL)
     client = db.query(models.DBClient).filter(models.DBClient.id == emp.client_id).first()

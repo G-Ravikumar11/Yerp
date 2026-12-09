@@ -361,8 +361,8 @@ _HEAD_OFFICE = _HEAD_OFFICE + _STORE_VIEW
 PERMISSION_ROLES = [
     {
         "code": "attendance", "label": "Attendance only", "rank": 0,
-        "description": "Only clock in and out, and register their phone, on the Y ERP phone app (with a password); no "
-                       "website and nothing else. Their attendance and salary are recorded by HR.",
+        "description": "Signs in (with a password) only to clock in and out and register their phone, on the phone app "
+                       "or the website; nothing else. Their attendance and salary are recorded by HR.",
         "permissions": [],
     },
     {
@@ -694,13 +694,13 @@ def is_no_access(emp) -> bool:
     return (getattr(emp, "permission_role", "") or "").lower() == NO_ACCESS_ROLE
 
 
-# What somebody kept for attendance only may do, signed in on the phone app: clock in and out (with breaks and the site they
-# book to), and register their phone for signed clock-in. Nothing else, and nothing at all on the website.
+# What somebody kept for attendance only may do once signed in - on the phone app or the website (an iPhone has no app, so
+# its owner clocks in and sets up the iPhone's passkey on the website): clock in and out (with breaks and the site they book
+# to), and register their phone for signed clock-in. Nothing else.
 ATTENDANCE_ONLY_PATHS = ("/api/employee/auth/me", "/api/employee/auth/logout", "/api/employee/today", "/api/employee/device",
                          "/api/employee/jobs")
 ATTENDANCE_ONLY_PREFIXES = ("/api/employee/attendance/", "/api/employee/device/")
-ATTENDANCE_ONLY_REFUSAL = "This person is kept for attendance only: on the Y ERP phone app they can clock in and out and register their phone, nothing else."
-ATTENDANCE_ONLY_WEB = "This person is kept for attendance only and signs in on the Y ERP phone app, to clock in and out."
+ATTENDANCE_ONLY_REFUSAL = "This person is kept for attendance only: they can clock in and out and register their phone, nothing else."
 
 
 def attendance_only_allows(path: str) -> bool:

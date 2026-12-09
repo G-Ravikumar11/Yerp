@@ -205,7 +205,7 @@ function Form({ onClose }: { onClose: () => void }) {
             </div>
           </Field>
         </div>
-      {canManage && cat.data && <div className="mt-5"><AccessPicker catalogue={cat.data} role={f.permission_role} granted={granted} onRole={(code, rights) => { setF((s) => ({ ...s, permission_role: code })); setGranted(rights) }} onGranted={setGranted} />{f.permission_role === 'attendance' && <p className="mt-2 text-[13px] text-muted-foreground">Attendance only: with a password they sign in on the Y ERP phone app to clock in and out and register their phone - nothing else, and not on the website. Without one they punch on the machine only. Their attendance and salary are kept either way.</p>}</div>}
+      {canManage && cat.data && <div className="mt-5"><AccessPicker catalogue={cat.data} role={f.permission_role} granted={granted} onRole={(code, rights) => { setF((s) => ({ ...s, permission_role: code })); setGranted(rights) }} onGranted={setGranted} />{f.permission_role === 'attendance' && <p className="mt-2 text-[13px] text-muted-foreground">Attendance only: with a password they sign in - on the phone app or the website - only to clock in and out and register their phone. Without one they punch on the machine only. Their attendance and salary are kept either way.</p>}</div>}
       </div>
       <div className="mt-5 flex items-center justify-end gap-2 border-t border-border pt-4">
         {step === 2 && save.error && <p role="alert" className="mr-auto text-[13px] text-danger">{save.error.message}</p>}

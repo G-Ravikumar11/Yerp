@@ -1,5 +1,5 @@
-"""People kept for attendance only sign in on the phone app, and there they only clock in and out and register their
-phone. The website still refuses them, and so does everything else in the app."""
+"""People kept for attendance only sign in - on the phone app or the website - only to clock in and out and register
+their phone. Everything else refuses them."""
 from datetime import datetime
 
 from app import db as database, models
@@ -18,11 +18,15 @@ def sign_in(portal, emp, channel):
     return portal.post("/api/employee/auth/login", json={"email": emp["email"], "password": "Clock12345", "channel": channel})
 
 
-def test_the_website_still_turns_them_away(portal, tenant):
+def test_on_the_website_too_only_the_clock_and_the_phone(portal, tenant):
+    """An iPhone has no app: its owner clocks in, and sets up the iPhone's passkey, on the website."""
     emp = attendance_only(tenant)
-    res = sign_in(portal, emp, "web")
-    assert res.status_code == 403 and "phone app" in res.json()["detail"]
-    assert portal.get("/api/employee/auth/me").status_code == 401
+    assert sign_in(portal, emp, "web").status_code == 200
+    assert portal.get("/api/employee/auth/me").json()["attendance_only"] is True
+    assert portal.post("/api/employee/device/passkey/options").status_code != 403
+    assert portal.post("/api/employee/attendance/clock-in", json={}).status_code == 200
+    res = portal.get("/api/employee/leave")
+    assert res.status_code == 403 and "clock in and out" in res.json()["detail"]
 
 
 def test_on_the_phone_they_clock_in_and_out_and_register_a_phone_only(portal, tenant):
