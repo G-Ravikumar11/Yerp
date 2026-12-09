@@ -3,8 +3,9 @@ import { inr } from './lib'
 import { useContent } from './siteContent'
 import { apiPath } from './siteApi'
 
-/** How often the figure is fetched again; in between it runs on by itself. */
-const REFRESH_MS = 5 * 60 * 1000
+/** How often the figure is fetched again (the server works it out at most once a minute); in between it runs on by
+ *  itself, so it keeps step when people clock in or out and when a gang's day ends. */
+const REFRESH_MS = 60 * 1000
 
 /** The man-hours worked without a lost-time incident, as the server counts them (/api/public/safe-man-hours), running on
  *  each second at `per_hour` hours an hour - one for each person at work. Never goes back: a fresh count a few seconds
@@ -57,7 +58,7 @@ export function ManHours() {
       <p className="num" aria-label={`${c.whole} man-hours`}>
         <b>{c.whole}</b><span className="rest" aria-hidden="true">:{c.rest}</span>
       </p>
-      <small className={running ? 'live' : undefined}>{running ? 'Counting live from attendance' : 'From attendance records'}</small>
+      <small className={running ? 'live' : undefined}>{running ? 'Counting live from attendance and site diaries' : 'From attendance and site diaries'}</small>
     </div>
   )
 }

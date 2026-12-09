@@ -40,7 +40,7 @@ export const PARTS: Part[] = [
         },
       },
       { key: 'clients', title: 'Building for', spec: { kind: 'strings', label: 'Clients', item: 'Client', hint: 'Only names you can confirm. Left off the page while empty.' } },
-      { key: 'options', path: ['safeHoursFrom'], title: 'Safe man-hours', spec: { kind: 'number', label: 'Show the live safe man-hours counter once they pass', hint: "Every hour our employees have worked - at a site or in the office - from the first record on, counting live each second while people are clocked in. 0 shows it now." } },
+      { key: 'options', path: ['safeHoursFrom'], title: 'Safe man-hours', spec: { kind: 'number', label: 'Show the live safe man-hours counter once they pass', hint: "Every hour worked for us - our employees' attendance, at a site or in the office, and the labour in the site diaries - from the first record on, counting live each second while people are at work. 0 shows it now." } },
     ],
   },
   {
