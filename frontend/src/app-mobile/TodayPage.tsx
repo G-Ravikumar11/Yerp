@@ -106,7 +106,7 @@ export default function TodayPage() {
       </div>
 
       {/* Staff clock in and out here; the account holder and the company's team have no clock. */}
-      {user?.type === 'employee' && <ClockPanel />}
+      {user?.type === 'employee' && !user.noClock && <ClockPanel />}
 
       {/* Your sites, as circles: the open one has the blue ring. */}
       <Label action={<Link to="/projects" className="text-sm font-bold text-primary">See all</Link>}>Your sites</Label>

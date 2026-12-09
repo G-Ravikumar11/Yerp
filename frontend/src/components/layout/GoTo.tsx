@@ -14,7 +14,7 @@ function usePlaces(): Place[] {
   return useMemo(() => {
     if (!user) return []
     const out: Place[] = []
-    for (const e of visibleNav(can, user.type === 'employee', !!user.headOffice)) {
+    for (const e of visibleNav(can, user.type === 'employee', !!user.headOffice, !!user.noClock)) {
       if (e.kind === 'link') out.push({ label: e.label, path: e.path, group: '' })
       else for (const i of e.items) out.push({ label: i.label, path: i.path, group: e.label })
     }

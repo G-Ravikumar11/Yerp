@@ -22,7 +22,8 @@ from app.core.config import LOGIN_PER_MINUTE, logger
 from app.core.dates import _parse_date
 from app.core.files import ALLOWED_DOCUMENT_EXTENSIONS, MAX_DOCUMENT_BYTES
 from app.core.notifications import default_from_email, notify_employee, send_email_background, tell_approvers
-from app.core.permissions import DEFAULT_PERMISSION_ROLE, PERMISSION_ROLES, employee_can, is_head_office, permissions_for, is_no_access
+from app.core.permissions import (DEFAULT_PERMISSION_ROLE, PERMISSION_ROLES, clocks_in, employee_can, is_head_office,
+                                  permissions_for, is_no_access)
 from app.core.security import RESET_TOKEN_TTL_MINUTES, issue_reset_token, rate_limiter, upgrade_password_hash
 from app.core.serials import allocate_bill_number, allocate_po_number
 from app.schemas.auth import ForgotPasswordIn
@@ -255,6 +256,8 @@ def employee_me(request: Request, db: Session = Depends(get_read_db)):
         **app_limits.summary(request, permissions_for(emp), app_limits.free_staff(emp.permission_role)),
         # HO QS and HO Coordinator sign in at the same page and land on the HO portal.
         "head_office": is_head_office(emp),
+        # The MD keeps no attendance: their pages show no clock.
+        "clocks_in": clocks_in(emp),
         "today_clock_in": att.clock_in if att else "",
         "today_clock_out": att.clock_out if att else "",
         "today_hours": att.total_hours if att else 0,
@@ -329,6 +332,8 @@ def employee_clock_in(request: Request, body: dict = None, db: Session = Depends
         raise HTTPException(status_code=401, detail="Not signed in")
     if me.status == "terminated" or is_no_access(me):
         raise HTTPException(status_code=403, detail="Account deactivated")
+    if not clocks_in(me):
+        raise HTTPException(status_code=403, detail="Your role does not clock in.")
     # Signed by the person's approved phone, or turned away. When it is signed, the position that counts is the one the
     # server saved with the code, never one sent with the punch.
     signed = device_clock.gate(db, client_id, me, "in", body, settings, ip, device, selfie)

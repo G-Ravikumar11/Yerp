@@ -21,7 +21,19 @@ def test_every_role_has_a_real_level_parent_and_access_level(tenant):
         if r["reports_to"]:
             assert LEVEL_RANK[by_code[r["reports_to"]]["level"]] >= LEVEL_RANK[r["level"]]
         else:
-            assert r["code"] == "hod"
+            assert r["code"] == "md"
+
+
+def test_the_md_is_l1_above_the_hod():
+    """MD is the top of the ladder (L1), HOD under them (L2), and the MD outranks HOD on the approval ladder while each
+    keeps their own rights: the MD reads everything and owns the budget, HOD works the projects."""
+    from app.core.permissions import EMPLOYEE_ROLES, ROLE_PERMISSIONS, ROLE_RANK
+    by_code = {r["code"]: r for r in EMPLOYEE_ROLES}
+    assert (by_code["md"]["level"], by_code["hod"]["level"]) == ("L1", "L2")
+    assert by_code["hod"]["reports_to"] == "md"
+    assert ROLE_RANK["hod"] < ROLE_RANK["md"] < ROLE_RANK["owner"]
+    assert "budgets.approve" in ROLE_PERMISSIONS["md"] and "purchase.manage" not in ROLE_PERMISSIONS["md"]
+    assert "purchase.manage" in ROLE_PERMISSIONS["hod"] and "budgets.approve" not in ROLE_PERMISSIONS["hod"]
 
 
 def test_level_and_role_round_trip(tenant):

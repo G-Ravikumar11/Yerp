@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.core.audit import log_audit
 from app.core.auth import get_client_user, get_employee_user, refuse_colleague
+from app.core.permissions import clocks_in
 from app.db import get_db, get_read_db
 from app.services import device_clock
 from app.services.employee_portal import attendance_settings_for
@@ -24,22 +25,30 @@ def _me(request, db):
     return emp, emp.client_id
 
 
+def _clocker(request, db):
+    """Who is setting up a phone to clock in from, or asking for a punch's code: never somebody who keeps no attendance."""
+    emp, client_id = _me(request, db)
+    if not clocks_in(emp):
+        raise HTTPException(status_code=403, detail="Your role does not clock in.")
+    return emp, client_id
+
+
 @router.post("/api/employee/device/register")
 def register_android_phone(request: Request, body: dict = None, db: Session = Depends(get_db)):
     """The Android app has made a key in the phone and sends the public half. It waits for the Master."""
-    emp, client_id = _me(request, db)
+    emp, client_id = _clocker(request, db)
     return device_clock.register_android(db, client_id, emp, body)
 
 
 @router.post("/api/employee/device/passkey/options")
 def passkey_options(request: Request, db: Session = Depends(get_db)):
-    emp, client_id = _me(request, db)
+    emp, client_id = _clocker(request, db)
     return device_clock.passkey_registration_options(db, client_id, emp)
 
 
 @router.post("/api/employee/device/passkey/verify")
 def passkey_verify(request: Request, body: dict = None, db: Session = Depends(get_db)):
-    emp, client_id = _me(request, db)
+    emp, client_id = _clocker(request, db)
     return device_clock.register_passkey(db, client_id, emp, body)
 
 
@@ -52,7 +61,7 @@ def my_phone(request: Request, db: Session = Depends(get_read_db)):
 @router.post("/api/employee/attendance/challenge")
 def clock_challenge(request: Request, body: dict = None, db: Session = Depends(get_db)):
     """The one-time code for a clock-in or clock-out, with the phone's position saved against it."""
-    emp, client_id = _me(request, db)
+    emp, client_id = _clocker(request, db)
     ip = request.client.host if request.client else ""
     return device_clock.issue_challenge(db, client_id, emp, body, ip=ip, device_info=(request.headers.get("user-agent") or "")[:200])
 

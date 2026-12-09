@@ -1483,6 +1483,13 @@ def ensure_columns():
                         conn.execute(text(f"UPDATE {table} SET level = {case} WHERE level IS NOT NULL AND level <> ''"))
                     conn.execute(text("UPDATE employees SET level = 'L4' WHERE role = 'hr'"))
                     conn.execute(text("INSERT INTO data_fixes (name) VALUES ('levels_hr_inserted')"))
+                # MD became L1 and HOD L2 (they were the other way round): every saved L1 and L2 trade places. Once.
+                done = conn.execute(text("SELECT 1 FROM data_fixes WHERE name = 'levels_md_above_hod'")).fetchone()
+                if not done:
+                    case = "CASE level WHEN 'L1' THEN 'L2' WHEN 'L2' THEN 'L1' ELSE level END"
+                    for table in ("employees", "job_requisitions", "offers", "document_requirements", "approval_chains"):
+                        conn.execute(text(f"UPDATE {table} SET level = {case} WHERE level IN ('L1', 'L2')"))
+                    conn.execute(text("INSERT INTO data_fixes (name) VALUES ('levels_md_above_hod')"))
                 conn.commit()
             except Exception:
                 MIGRATION_ERRORS.append(f"migration step 30b: {sys.exc_info()[1]}")

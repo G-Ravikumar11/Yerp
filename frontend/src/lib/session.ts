@@ -16,6 +16,8 @@ type SessionUser = {
   roleCode: string
   /** HO QS or HO Coordinator: they land on the HO portal rather than a site's day. */
   headOffice: boolean
+  /** True for a role that keeps no attendance (the MD): no clock on their pages. */
+  noClock?: boolean
   /** The department the owner has put this person in; staff see it on their own sign-in. */
   department: string
   /** Where this sign-in came from: the website, or the phone app (which changes less - see AppRight). */
@@ -54,6 +56,7 @@ type StaffMe = AppFields & {
   permission_role?: string
   permission_role_label?: string
   head_office?: boolean
+  clocks_in?: boolean
   department?: string
 }
 
@@ -116,6 +119,7 @@ const asStaff = async (): Promise<SessionUser | null> => {
         teamRole: '',
         roleCode: staff.permission_role || 'staff',
         headOffice: !!staff.head_office,
+        noClock: staff.clocks_in === false,
         department: staff.department ?? '',
         ...appFields(staff),
       }

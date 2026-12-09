@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from app import models
 from app.constants.common import PAYROLL_EXCLUDED_STATUSES
 from app.core.dates import _parse_date
+from app.core.permissions import clocks_in
 from app.core.scheduler import daily_key, each_active_client, scheduled_job
 from app.services.employee_portal import (attendance_settings_for, end_shift, is_late, is_working_day, minutes_late,
                                           shift_limit_hours)
@@ -81,7 +82,7 @@ def mark_absences(db, client_id, settings, day, holidays):
     for emp in db.query(models.DBEmployee).filter(
             models.DBEmployee.client_id == client_id, models.DBEmployee.id.in_(tracked - seen - on_leave),
             models.DBEmployee.status.notin_(PAYROLL_EXCLUDED_STATUSES)).all():
-        if not _on_books(emp, day):
+        if not _on_books(emp, day) or not clocks_in(emp):
             continue
         db.add(models.DBAttendance(client_id=client_id, employee_id=emp.id, date=iso, status="absent",
                                    check_type="system", notes=ABSENT_NOTE))

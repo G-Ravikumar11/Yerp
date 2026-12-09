@@ -197,7 +197,7 @@ function SidebarBody({ collapsed, showToggle }: { collapsed: boolean; showToggle
   const toggle = useUI((s) => s.toggleSidebar)
   const { user, can } = useSession()
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const nav = useMemo(() => visibleNav(can, user?.type === 'employee', !!user?.headOffice), [user])
+  const nav = useMemo(() => visibleNav(can, user?.type === 'employee', !!user?.headOffice, !!user?.noClock), [user])
   // Every screen this person's menu leads to, loaded ahead in idle time (once, however many sidebars are drawn).
   useEffect(() => {
     preloadScreens(nav.flatMap((e) => (e.kind === 'link' ? [e.path] : e.items.map((i) => i.path))))

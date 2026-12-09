@@ -1,4 +1,6 @@
 import { Capacitor } from '@capacitor/core'
+import { Navigate } from 'react-router-dom'
+import { useSession } from '@/lib/session'
 import { useQuery } from '@tanstack/react-query'
 import { Fingerprint, Smartphone } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -13,11 +15,17 @@ const TONE = { APPROVED: 'success', PENDING: 'warning', REJECTED: 'danger', REVO
 const WORDS = { APPROVED: 'Approved', PENDING: 'Waiting for the Master', REJECTED: 'Turned down', REVOKED: 'Taken off', none: 'No phone yet' } as const
 const when = (t?: string) => (t ? formatDate(t.slice(0, 10)) : '-')
 
+/** The MD keeps no attendance: this page is not theirs, and an old link to it lands on their front page. */
+export default function PhonePage() {
+  const { user } = useSession()
+  return user?.noClock ? <Navigate to="/" replace /> : <MyPhoneScreen />
+}
+
 /**
  * My phone: the one phone the Master has approved for clocking in, and how to ask for another. An Android phone is set up by the
  * Y ERP app by itself the first time you open it; an iPhone is set up here, on the website, with a passkey (Face ID or Touch ID).
  */
-export default function PhonePage() {
+function MyPhoneScreen() {
   const q = useMyPhone()
   const m: MyPhone | undefined = q.data
   const app = Capacitor.isNativePlatform()

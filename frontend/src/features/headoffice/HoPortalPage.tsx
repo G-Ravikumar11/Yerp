@@ -92,7 +92,7 @@ export default function HoPortalPage() {
       />
 
 
-      {user?.type === 'employee' && (
+      {user?.type === 'employee' && !user.noClock && (
         <div className="mb-6">
           <ClockCard />
         </div>

@@ -75,7 +75,8 @@ export const STORE_MORE: { label: string; path: string; perm: string; say: strin
  * hidden: not drawn in the menu (it would be too long to read), but still found by "Go to...", the phone's search and the
  * path shown at the top. more: the menu item that stands for a group's hidden items, lit while one of them is open.
  */
-export type NavItem = { label: string; path: string; perm?: string; notHeadOffice?: boolean; hidden?: boolean; more?: boolean }
+/** clock: about the person's own clock-in, left out for a role that keeps no attendance (the MD). */
+export type NavItem = { label: string; path: string; perm?: string; notHeadOffice?: boolean; hidden?: boolean; more?: boolean; clock?: boolean }
 /** staffOnly: the screens of a member of staff's own work (timesheet, payslips), which the account holder has no use for. */
 /** perm: the right that puts the whole group in somebody's menu (a portal). Its items may ask for more on top. */
 export type NavGroup = { id: string; label: string; icon: LucideIcon; items: NavItem[]; staffOnly?: boolean; ownerOnly?: boolean; perm?: string }
@@ -103,7 +104,7 @@ const NAV: NavEntry[] = [
     staffOnly: true,
     items: [
       { label: 'Overview', path: '/', notHeadOffice: true },
-      { label: 'Timesheet', path: '/me/timesheet' },
+      { label: 'Timesheet', path: '/me/timesheet', clock: true },
       { label: 'My Costs', path: '/me/costs', perm: 'bills.submit' },
       { label: 'Site Cash', path: '/me/site-cash' },
       { label: 'Expense Claims', path: '/me/claims' },
@@ -115,7 +116,7 @@ const NAV: NavEntry[] = [
       { label: 'Onboarding', path: '/me/onboarding' },
       { label: 'My Team', path: '/me/team' },
       { label: 'My Profile', path: '/me/profile' },
-      { label: 'My Phone', path: '/me/phone' },
+      { label: 'My Phone', path: '/me/phone', clock: true },
     ],
   },
   { kind: 'link', id: 'approvals', label: 'Approvals', icon: CheckCheck, path: '/approvals' },
@@ -256,7 +257,7 @@ export function trailFor(pathname: string, staff = false): Trail {
 }
 
 /** The menu as this person may see it: items they lack the right to are left out, and so are groups left empty. */
-export function visibleNav(can: (perm: string) => boolean, staff = false, headOffice = false): NavEntry[] {
+export function visibleNav(can: (perm: string) => boolean, staff = false, headOffice = false, noClock = false): NavEntry[] {
   return NAV.flatMap((e): NavEntry[] => {
     if (e.kind === 'group' && e.staffOnly && !staff) return []
     if (e.kind === 'group' && e.ownerOnly && staff) return []
@@ -264,7 +265,7 @@ export function visibleNav(can: (perm: string) => boolean, staff = false, headOf
     if (e.kind === 'link' && e.ownerOnly && staff) return []
     if (e.kind === 'link' && e.staffOnly && !staff) return []
     if (e.kind === 'link') return (!e.perm || can(e.perm)) && (!e.also || can(e.also)) ? [e] : []
-    const items = e.items.filter((i) => (!i.perm || can(i.perm)) && !(headOffice && i.notHeadOffice))
+    const items = e.items.filter((i) => (!i.perm || can(i.perm)) && !(headOffice && i.notHeadOffice) && !(noClock && i.clock))
     return items.length ? [{ ...e, items }] : []
   })
 }

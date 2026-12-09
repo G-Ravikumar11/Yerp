@@ -45,7 +45,7 @@ export default function MorePage() {
   const [asking, setAsking] = useState(false)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string | null>(null)
-  const nav = visibleNav(can, user?.type === 'employee', isHeadOffice)
+  const nav = visibleNav(can, user?.type === 'employee', isHeadOffice, !!user?.noClock)
   const groups = nav.filter((e): e is Extract<NavEntry, { kind: 'group' }> => e.kind === 'group')
   const others = nav.filter((e): e is Extract<NavEntry, { kind: 'link' }> => e.kind === 'link' && e.path !== '/' && e.path !== '/approvals')
   const opened = groups.find((g) => g.id === open)
@@ -84,7 +84,7 @@ export default function MorePage() {
         ) : null}
       </Sheet>
 
-      {user?.type === 'employee' && <PhoneRow />}
+      {user?.type === 'employee' && !user.noClock && <PhoneRow />}
 
       <label className="mt-3.5 flex h-[52px] items-center gap-2.5 rounded-full border border-border bg-card px-4 text-muted-foreground shadow-[var(--app-card-shadow)] focus-within:border-foreground">
         <Search className="size-[18px] shrink-0" />

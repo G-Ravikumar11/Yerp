@@ -119,3 +119,18 @@ describe('the phone layout agrees with the menu, the routes and the page info', 
     for (const link of sent) expect([link, routed(linkTarget(link))]).toEqual([link, true])
   })
 })
+
+describe('the MD keeps no attendance', () => {
+  const mine = (noClock: boolean) => {
+    const me = visibleNav(() => true, true, false, noClock).find((e) => e.kind === 'group' && e.id === 'me')
+    return me && me.kind === 'group' ? me.items.map((i) => i.path) : []
+  }
+  it('leaves Timesheet and My Phone out of their menu', () => {
+    expect(mine(true)).not.toContain('/me/timesheet')
+    expect(mine(true)).not.toContain('/me/phone')
+    expect(mine(true)).toContain('/me/payslips')
+  })
+  it('keeps them for everybody else', () => {
+    expect(mine(false)).toEqual(expect.arrayContaining(['/me/timesheet', '/me/phone']))
+  })
+})

@@ -11,6 +11,7 @@ from app.constants.common import PAYROLL_EXCLUDED_STATUSES
 from app.constants.projects import JOB_CLOSED_STATUSES
 from app.core.audit import log_audit
 from app.core.auth import get_client_user, require_erp_read, require_items_access
+from app.core.permissions import clocks_in
 from app.core.queries import by_id, prime
 from app.core.dates import DEFAULT_WORKING_DAYS
 from app.services.employee_portal import (attendance_settings_for, check_clock_in_location, end_shift, is_late,
@@ -31,6 +32,8 @@ def clock_in(request: Request, body: dict = None, db: Session = Depends(get_db))
     emp = db.query(models.DBEmployee).filter(models.DBEmployee.id == emp_id, models.DBEmployee.client_id == client.id).first()
     if not emp:
         raise HTTPException(status_code=404, detail="Employee not found")
+    if not clocks_in(emp):
+        raise HTTPException(status_code=400, detail="%s's role does not clock in." % emp.first_name)
     going = running_shift(db, emp_id, client.id)
     if going and going.clock_in and not going.clock_out and going.date != datetime.now().strftime("%Y-%m-%d"):
         raise HTTPException(status_code=400, detail="%s is still clocked in from last night. Clock them out first." % emp.first_name)

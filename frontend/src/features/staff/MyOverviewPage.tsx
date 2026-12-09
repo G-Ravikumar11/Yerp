@@ -16,7 +16,7 @@ const QUICK = [
   { to: '/me/payslips', label: 'Payslips', hint: 'Your last six', icon: Wallet },
   { to: '/me/documents', label: 'Documents', hint: 'What HR has asked for', icon: FileText },
   { to: '/me/goals', label: 'My goals', hint: 'What you have been set', icon: Target },
-  { to: '/me/team', label: 'My team', hint: 'Who is in today', icon: Users },
+  { to: '/me/team', label: 'My team', hint: 'Who is in today', icon: Users, clock: true },
 ]
 
 /** A member of staff's own day: the clock, the sites they work on, what is waiting for them. */
@@ -28,15 +28,17 @@ export default function MyOverviewPage() {
   const [hour] = useState(() => new Date().getHours())
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
   const s = dash.data?.attendance_summary
+  const noClock = !!user?.noClock
 
   return (
     <>
       <PageHeader eyebrow={user?.department || 'My work'} title={first ? `${greeting}, ${first}` : greeting} description={today.data ? formatDate(today.data.date) : undefined} />
-      <ClockCard />
+      {/* The MD keeps no attendance: no clock, no hours, no days present, nobody's presence. */}
+      {!noClock && <ClockCard />}
       <StatGrid className="mt-6">
-        <Stat label="Days present (30 days)" value={s?.days_present ?? 0} loading={dash.isPending} />
-        <Stat label="Hours worked" value={s?.total_hours ?? 0} loading={dash.isPending} />
-        <Stat label="Average a day" value={s?.avg_hours ?? 0} sub="hours" loading={dash.isPending} />
+        {!noClock && <Stat label="Days present (30 days)" value={s?.days_present ?? 0} loading={dash.isPending} />}
+        {!noClock && <Stat label="Hours worked" value={s?.total_hours ?? 0} loading={dash.isPending} />}
+        {!noClock && <Stat label="Average a day" value={s?.avg_hours ?? 0} sub="hours" loading={dash.isPending} />}
         <Stat label="Sites you work on" value={today.data?.sites.length ?? 0} loading={today.isPending} />
       </StatGrid>
 
@@ -47,11 +49,11 @@ export default function MyOverviewPage() {
         </section>
       )}
 
-      <div className="mb-8 grid gap-6 lg:grid-cols-2"><WeekCard /><RecentCard rows={dash.data?.attendance ?? []} /></div>
+      {!noClock && <div className="mb-8 grid gap-6 lg:grid-cols-2"><WeekCard /><RecentCard rows={dash.data?.attendance ?? []} /></div>}
 
       <h2 className="mb-3 text-sm font-semibold">Quick actions</h2>
       <div className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {QUICK.filter((a) => !a.perm || can(a.perm)).map(({ to, label, hint, icon: Icon }) => (
+        {QUICK.filter((a) => (!a.perm || can(a.perm)) && !(noClock && 'clock' in a)).map(({ to, label, hint, icon: Icon }) => (
           <Link key={to} to={to} className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 shadow-card transition-colors hover:bg-accent">
             <span className="grid size-10 place-items-center rounded-lg bg-primary-soft text-primary"><Icon className="size-5" /></span>
             <span><span className="block text-sm font-medium">{label}</span><span className="block text-xs text-muted-foreground">{hint}</span></span>
@@ -77,7 +79,7 @@ export default function MyOverviewPage() {
           ))}
         </div>
       ) : <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm">No sites are assigned to you yet. Your manager assigns them.</p>}
-      <div className="mt-8"><PresenceCard /></div>
+      {!noClock && <div className="mt-8"><PresenceCard /></div>}
     </>
   )
 }

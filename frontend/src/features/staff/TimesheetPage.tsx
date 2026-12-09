@@ -1,4 +1,6 @@
 import { PageHeader } from '@/components/layout/PageHeader'
+import { Navigate } from 'react-router-dom'
+import { useSession } from '@/lib/session'
 import { DataTable, type TableColumn } from '@/components/data/DataTable'
 import { Badge, Stat, StatGrid } from '@/components/ui'
 import { useMyDashboard, type Attendance } from '@/api/staff'
@@ -6,8 +8,14 @@ import { formatDate } from '@/lib/format'
 
 const hours = (n: number | undefined) => (n && n > 0 ? n.toFixed(2) : '-')
 
-/** The last thirty days of the person's own clock. */
+/** The MD keeps no attendance: this page is not theirs, and an old link to it lands on their front page. */
 export default function TimesheetPage() {
+  const { user } = useSession()
+  return user?.noClock ? <Navigate to="/" replace /> : <Timesheet />
+}
+
+/** The last thirty days of the person's own clock. */
+function Timesheet() {
   const q = useMyDashboard()
   const s = q.data?.attendance_summary
   const columns: TableColumn<Attendance>[] = [

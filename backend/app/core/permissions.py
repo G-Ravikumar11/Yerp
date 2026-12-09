@@ -13,8 +13,8 @@ TEAM_ROLES = ("owner", "admin", "viewer")
 # can be the same band but different roles.
 # L1 is the top of the ladder, as in the company's own org notes, so a HIGHER rank is a MORE senior level.
 EMPLOYEE_LEVELS = [
-    {"code": "L1", "label": "L1 - HOD", "rank": 20},
-    {"code": "L2", "label": "L2 - MD", "rank": 19},
+    {"code": "L1", "label": "L1 - MD", "rank": 20},
+    {"code": "L2", "label": "L2 - HOD", "rank": 19},
     {"code": "L3", "label": "L3 - Coordinator / HO", "rank": 18},
     {"code": "L4", "label": "L4 - HR", "rank": 17},
     {"code": "L5", "label": "L5 - Construction Manager", "rank": 16},
@@ -42,10 +42,10 @@ LEVEL_RANK = {lvl["code"]: lvl["rank"] for lvl in EMPLOYEE_LEVELS}
 # PERMISSION_ROLES code) the Master would normally give it. Nothing here grants access by itself: the
 # Master sets each person's access, as before.
 EMPLOYEE_ROLES = [
-    {"code": "hod", "label": "HOD", "level": "L1", "department": "Management",
-     "reports_to": None, "access": "head_projects"},
-    {"code": "md", "label": "MD", "level": "L2", "department": "Management",
-     "reports_to": "hod", "access": "md"},
+    {"code": "md", "label": "MD", "level": "L1", "department": "Management",
+     "reports_to": None, "access": "md"},
+    {"code": "hod", "label": "HOD", "level": "L2", "department": "Management",
+     "reports_to": "md", "access": "head_projects"},
     {"code": "coordinator", "label": "Coordinator", "level": "L3", "department": "Head office",
      "reports_to": "md", "access": "ho_coordinator"},
     {"code": "ho_planning_head", "label": "HO Planning Head", "level": "L3", "department": "Head office",
@@ -105,6 +105,15 @@ ROLE_LEVEL = {r["code"]: r["level"] for r in EMPLOYEE_ROLES}
 FIXED_ROLES = frozenset({"hod", "md", "coordinator", "ho_planning_head", "ho_qs", "store_coordinator", "hr"})
 ASSIGNABLE_ROLES = [r for r in EMPLOYEE_ROLES if r["code"] not in FIXED_ROLES]
 ROLE_CODES = {r["code"] for r in EMPLOYEE_ROLES}
+# Who never clocks in: no clock on their pages, the portal and HR turn a clock-in for them away, and the nightly check
+# never marks them absent. Their role or their access level, either one.
+NO_CLOCK_ROLES = frozenset({"md"})
+
+
+def clocks_in(emp):
+    """False for somebody whose role or access level keeps no attendance (the MD)."""
+    return not (emp is not None and ((getattr(emp, "role", "") or "") in NO_CLOCK_ROLES
+                                     or (getattr(emp, "permission_role", "") or "") in NO_CLOCK_ROLES))
 
 
 # HR decides this per employee. It is kept apart from `role` (the reporting
@@ -473,7 +482,7 @@ PERMISSION_ROLES = [
     # nobody at rank 1 sees a portal a rank-2 role lacks.
     {
         "code": "hod", "label": "HOD", "rank": 5,
-        "description": "L1 - Head of department. Over every project: a project manager's rights on all of them, "
+        "description": "L2 - Head of department, under the MD. Over every project: a project manager's rights on all of them, "
                        "purchase and stores, checks payments, finalises site prices and sees the money.",
         "permissions": _PROJECT_MANAGER + ["purchase.manage", "stores.manage", "payments.approve",
                                            "siteprices.finalize", "invoices.manage", "recruitment.manage"],
@@ -582,11 +591,12 @@ PERMISSION_ROLES = [
         "description": "L18 - Records safety on site; own timesheet, leave and payslips.",
         "permissions": ["self.service", "bills.submit", "projects.view"] + _SITE,
     },
-    # THE MD. Sees every portal and every site and changes nothing in them; the one thing they do is approve where
-    # a project's budget is exceeded (budgets.approve).
+    # THE MD, L1: the top of the staff ladder, a rank above HOD and Head projects (and below the Master). Sees every
+    # portal and every site and changes nothing in them; the one thing they do is approve where a project's budget is
+    # exceeded (budgets.approve).
     {
-        "code": "md", "label": "MD", "rank": 5,
-        "description": "Managing Director. Everything else in the application read only, the People portal too. Owns the project budget: "
+        "code": "md", "label": "MD", "rank": 6,
+        "description": "L1 - Managing Director. Everything else in the application read only, the People portal too. Owns the project budget: "
                        "sets and edits it (the Budgeting tab and cost centres), and is the one asked where it is "
                        "exceeded - a purchase or subcontract order past it, a budget raised after approval, a budget "
                        "raised by staff. Bills (supplier, subcontractor, RA) stay on their usual route.",
@@ -626,7 +636,7 @@ PERMISSION_ROLES = [
                         "customers.manage", "subcontracts.approve"] + _SPLIT_OUT + _ALL_PORTALS,
     },
     {
-        "code": "owner", "label": "Master", "rank": 6,
+        "code": "owner", "label": "Master", "rank": 7,
         "description": "Full access to everything in the portal.",
         "permissions": sorted(PERMISSION_KEYS),
     },
