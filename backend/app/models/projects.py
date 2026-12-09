@@ -1,7 +1,7 @@
 """Projects, the site diary, the programme and project chat."""
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Column, Float, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.db.session import Base
@@ -152,6 +152,26 @@ class DBDiaryLabour(Base):
     # Comma-separated worker_screenings ids, when this line was added "from Workers & Safety" rather than typed by
     # hand - the headcount then always matches how many are named here, and the diary shows them by name.
     worker_ids = Column(Text, default="")
+
+
+class DBDiaryReport(Base):
+    """A daily report (DLR or DPR) exactly as it was downloaded, kept with its day. It holds the photographs it was printed with, so
+    a photo deleted from the day afterwards is still on the report; a copy goes only when somebody deletes it. Downloading a day that
+    has not changed hands back the copy already kept (the same fingerprint) rather than keeping it twice."""
+    __tablename__ = "diary_reports"
+
+    id = Column(Integer, primary_key=True, index=True)
+    client_id = Column(Integer, ForeignKey("clients.id"), nullable=False, index=True)
+    job_id = Column(Integer, ForeignKey("jobs.id"), nullable=True, index=True)
+    site_diary_id = Column(Integer, ForeignKey("site_diaries.id"), index=True)
+    kind = Column(String, default="DPR")                 # DLR | DPR
+    name = Column(String, default="")
+    size = Column(Integer, default=0)
+    photos = Column(Integer, default=0)                  # photographs printed on it
+    fingerprint = Column(String, default="", index=True)  # what was printed, less the "Printed at" line
+    data = Column(LargeBinary)
+    created_by_name = Column(String, default="")
+    created_at = Column(String, default=lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 
 
 class DBDiaryPlant(Base):

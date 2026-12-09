@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { get, post } from '@/lib/api'
+import { del, get, post } from '@/lib/api'
 
 export const diaryKeys = { all: ['diary'] as const }
 
@@ -73,3 +73,9 @@ export const TRADES = [
   'Mason', 'Helper', 'Fitter', 'Operator', 'Driver', 'Surveyor', 'Supervisor',
 ]
 export const WEATHER = ['Clear', 'Cloudy', 'Rain', 'Heavy rain']
+
+/** A daily report (DLR or DPR) as it was downloaded, kept with its day: it keeps the photos it was printed with, even ones deleted since. */
+export interface KeptReport { id: number; kind: string; name: string; size: number; photos: number; created_by_name: string; created_at: string; url: string }
+export const useKeptReports = (diary: number, on: boolean) =>
+  useQuery({ queryKey: [...diaryKeys.all, 'reports', diary], enabled: on && diary > 0, staleTime: 0, queryFn: () => get<{ reports: KeptReport[] }>(`/api/diary/${diary}/reports`) })
+export const deleteKeptReport = (id: number) => del<{ message?: string }>(`/api/diary-reports/${id}`)

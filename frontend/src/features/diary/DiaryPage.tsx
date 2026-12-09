@@ -39,7 +39,14 @@ export default function DiaryPage() {
   const kept = useOffline((s) => s.queue.filter((x) => x.method === 'POST' && x.url === '/api/diary' && isMine(x, personKey()) && (x.body as { job_id?: number } | undefined)?.job_id === job).length)
   const s = q.data?.summary
   const columns: TableColumn<DiaryRow>[] = [
-    { id: 'date', header: 'Date', sort: (r) => r.diary_date, cell: (r) => <div><button type="button" className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => setOpen(r.id)}>{formatDate(r.diary_date)}</button>{r.lost_to_weather && <div className="text-xs text-warning">rained off</div>}</div> },
+    { id: 'date', header: 'Date', sort: (r) => r.diary_date, cell: (r) => <div><button type="button" className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => setOpen(r.id)}>{formatDate(r.diary_date)}</button>{r.lost_to_weather && <div className="text-xs text-warning">rained off</div>}
+      {/* On a phone the column of downloads is hidden for room, so the two daily reports sit under the date. */}
+      {reports && (
+        <div className="mt-1.5 flex gap-1.5 md:hidden">
+          <Button size="sm" variant="outline" asChild><a href={`/api/diary/${r.id}/labour.pdf`} target="_blank" rel="noreferrer" aria-label={`Daily Labour Report (PDF) for ${formatDate(r.diary_date)}`}><FileText /> DLR</a></Button>
+          <Button size="sm" variant="outline" asChild><a href={`/api/diary/${r.id}/report.pdf`} target="_blank" rel="noreferrer" aria-label={`Daily Progress Report (PDF) for ${formatDate(r.diary_date)}`}><FileText /> DPR</a></Button>
+        </div>
+      )}</div> },
     { id: 'weather', header: 'Weather', hideBelow: 'md', cell: (r) => `${r.weather}${r.rain_hours ? ` - ${r.rain_hours}h` : ''}` },
     { id: 'md', header: 'Mandays', align: 'right', sort: (r) => r.total_mandays, cell: (r) => <strong>{r.total_mandays}</strong> },
     { id: 'lab', header: 'Labour', hideBelow: 'lg', align: 'right', cell: (r) => formatINR(r.labour_cost) },

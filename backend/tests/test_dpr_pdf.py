@@ -139,3 +139,58 @@ def test_a_file_with_no_type_that_is_not_a_picture_stays_a_document(tenant):
     res = upload(tenant, "diary", did, data=b"%PDF-1.4 not a picture", name="notes.pdf", ctype="application/octet-stream")
     assert res.status_code == 200, res.text
     assert res.json()["file"]["kind"] == "document" and not res.json()["file"]["is_image"]
+
+
+def test_every_photo_of_the_day_is_printed(tenant):
+    """No limit: a day with a dozen photographs prints all twelve, the last one taken included."""
+    job, did, on = a_day(tenant)
+    for n in range(2, 13):
+        assert upload(tenant, "diary", did, data=photo(), name="p%d.jpg" % n, caption="Photo number %d" % n).status_code == 200
+    text = pdf_text(tenant.get("/api/diary/%d/report.pdf" % did))
+    assert "Bay 2 after the pour" in text
+    for n in range(2, 13):
+        assert "Photo number %d" % n in text, n
+
+
+def test_a_downloaded_report_is_kept_with_its_photos_after_they_are_deleted(tenant):
+    """The DPR is kept as downloaded: a photo deleted from the day afterwards is still on the kept copy, while a fresh download
+    shows the day as it is now. An unchanged day downloaded again is not kept twice. A kept copy goes only when deleted."""
+    job, did, on = a_day(tenant)
+    first = tenant.get("/api/diary/%d/report.pdf" % did)
+    assert "Bay 2 after the pour" in pdf_text(first)
+    again = tenant.get("/api/diary/%d/report.pdf" % did)
+    assert again.content == first.content
+    kept = tenant.get("/api/diary/%d/reports" % did).json()["reports"]
+    assert [(r["kind"], r["photos"]) for r in kept] == [("DPR", 1)]
+
+    photo_id = tenant.get("/api/files", params={"attached_type": "diary", "attached_id": did}).json()["files"][0]["id"]
+    assert tenant.delete("/api/files/%d" % photo_id).status_code == 200
+    assert "Bay 2 after the pour" not in pdf_text(tenant.get("/api/diary/%d/report.pdf" % did))
+
+    kept = tenant.get("/api/diary/%d/reports" % did).json()["reports"]
+    assert [(r["kind"], r["photos"]) for r in kept] == [("DPR", 0), ("DPR", 1)]
+    old = kept[1]
+    assert "Bay 2 after the pour" in pdf_text(tenant.get(old["url"]))
+
+    assert tenant.delete("/api/diary-reports/%d" % old["id"]).status_code == 200
+    assert [r["photos"] for r in tenant.get("/api/diary/%d/reports" % did).json()["reports"]] == [0]
+    assert tenant.get(old["url"]).status_code == 404
+
+
+def test_the_dlr_is_kept_too_and_goes_with_a_deleted_draft(tenant):
+    job, did, on = a_day(tenant)
+    assert tenant.get("/api/diary/%d/labour.pdf" % did).status_code == 200
+    assert [r["kind"] for r in tenant.get("/api/diary/%d/reports" % did).json()["reports"]] == ["DLR"]
+    assert tenant.delete("/api/diary/%d" % did).status_code == 200
+
+
+def test_kept_reports_are_for_those_who_may_download_them(tenant, portal):
+    from test_site_scope import staff_on, two_projects
+    a, b = two_projects(tenant)
+    d = tenant.post("/api/diary", json={"job_id": b["id"], "diary_date": date.today().isoformat(), "work_done": "x"}).json()["diary"]["id"]
+    assert tenant.get("/api/diary/%d/report.pdf" % d).status_code == 200
+    kept = tenant.get("/api/diary/%d/reports" % d).json()["reports"][0]
+    staff_on(tenant, portal, [a["id"]], role="site_engineer")      # holds the right, on site A only
+    assert portal.get("/api/diary/%d/reports" % d).status_code in (403, 404)
+    assert portal.get(kept["url"]).status_code in (403, 404)
+    assert portal.delete("/api/diary-reports/%d" % kept["id"]).status_code in (403, 404)

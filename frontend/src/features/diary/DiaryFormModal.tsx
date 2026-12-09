@@ -1,11 +1,12 @@
 import { takePhoto } from '@/lib/mobile'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, HardHat, X } from 'lucide-react'
-import { Button, Field, Input, Modal, NumField, Select, Skeleton, Textarea } from '@/components/ui'
+import { useQueryClient } from '@tanstack/react-query'
+import { Camera, FileText, HardHat, X } from 'lucide-react'
+import { Button, ConfirmDialog, Field, Input, Modal, NumField, Select, Skeleton, Textarea } from '@/components/ui'
 import { PromptModal } from '@/components/data/PromptModal'
-import { TRADES, WEATHER, diaryKeys, reopenDiary, signOffDiary, useDiaries, useDiary, type DiaryDetail, type DiaryInput, type LabourLine, type PlantLine, type WorkUpdate } from '@/api/diary'
+import { TRADES, WEATHER, deleteKeptReport, diaryKeys, reopenDiary, useKeptReports, type KeptReport, signOffDiary, useDiaries, useDiary, type DiaryDetail, type DiaryInput, type LabourLine, type PlantLine, type WorkUpdate } from '@/api/diary'
 import { schKeys, type DayRow, type DayTask } from '@/api/schedule'
-import { fileKeys, noFilter, uploadFiles, useFiles } from '@/api/files'
+import { fileKeys, fileSize, noFilter, uploadFiles, useFiles } from '@/api/files'
 import { useWorkers } from '@/api/safety'
 import { Tile } from '@/components/data/FilesModal'
 import { sendOrQueue } from '@/stores/offline'
@@ -244,6 +245,7 @@ function Form({ job, day, onClose, onOpen }: { job: number; day: DiaryDetail | n
       {saved.data?.files.length ? (
         <div className="mt-4"><p className="mb-2 text-sm font-medium">Photos kept on this day</p><div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{saved.data.files.map((f) => <Tile key={f.id} f={f} />)}</div></div>
       ) : null}
+      {day && can('diary.reports') && <KeptReports day={day.id} />}
       <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
         {save.error && <p role="alert" className="mr-auto text-[13px] text-danger">{save.error.message}</p>}
         <Button variant="ghost" onClick={onClose}>{locked ? 'Close' : 'Cancel'}</Button>
@@ -302,5 +304,45 @@ function PickedPhoto({ f, onRemove }: { f: File; onRemove: () => void }) {
       {src && <img src={src} alt={f.name} className="size-20 rounded-md border border-border object-cover" />}
       <button type="button" aria-label={`Remove ${f.name}`} onClick={onRemove} className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-foreground text-background"><X className="size-3" /></button>
     </span>
+  )
+}
+
+/**
+ * The day's DLR and DPR, and every copy downloaded so far. A copy is kept as it was printed, so a photo deleted from the day later is
+ * still on it; downloading an unchanged day hands back the same copy. Each stays until somebody deletes it.
+ */
+function KeptReports({ day }: { day: number }) {
+  const qc = useQueryClient()
+  const q = useKeptReports(day, true)
+  const [removing, setRemoving] = useState<KeptReport | null>(null)
+  const remove = useAction((r: KeptReport) => deleteKeptReport(r.id), { invalidate: [diaryKeys.all], success: (r) => r.message ?? 'Removed', onSuccess: () => setRemoving(null) })
+  // The copy is kept by the download itself; the list is asked again once it has had time to be made.
+  const refresh = () => window.setTimeout(() => void qc.invalidateQueries({ queryKey: [...diaryKeys.all, 'reports', day] }), 2500)
+  const list = q.data?.reports ?? []
+  return (
+    <section aria-label="Daily reports" className="mt-5">
+      <h3 className="mb-2 text-sm font-semibold">Daily reports</h3>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" asChild><a href={`/api/diary/${day}/labour.pdf`} target="_blank" rel="noreferrer" onClick={refresh}><FileText /> Download DLR</a></Button>
+        <Button size="sm" variant="outline" asChild><a href={`/api/diary/${day}/report.pdf`} target="_blank" rel="noreferrer" onClick={refresh}><FileText /> Download DPR</a></Button>
+      </div>
+      {list.length > 0 && (
+        <ul className="mt-3 grid gap-2">
+          {list.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2.5 text-[13px]">
+              <span className="rounded-md bg-primary-soft px-1.5 py-0.5 text-[11px] font-bold text-primary">{r.kind}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{r.created_at}</span>
+                <span className="block text-[11.5px] text-muted-foreground">{r.created_by_name}{` - ${r.photos} photo${r.photos === 1 ? '' : 's'} - ${fileSize(r.size)}`}</span>
+              </span>
+              <Button size="sm" variant="outline" asChild><a href={r.url} target="_blank" rel="noreferrer" aria-label={`Open the ${r.kind} kept at ${r.created_at}`}>Open</a></Button>
+              <Button size="sm" variant="ghost" className="text-danger" onClick={() => setRemoving(r)} aria-label={`Delete the ${r.kind} kept at ${r.created_at}`}>Delete</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-2 text-[12px] text-muted-foreground">Every download is kept here as it was printed, photos and all, even if a photo is later deleted from the day. A copy goes only when it is deleted.</p>
+      <ConfirmDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} title="Delete this kept report?" description={removing ? `${removing.kind} kept at ${removing.created_at}. Its photos cannot be printed again if they have been deleted from the day.` : undefined} confirmLabel="Delete" tone="danger" loading={remove.isPending} onConfirm={() => { if (removing) remove.mutate(removing) }} />
+    </section>
   )
 }

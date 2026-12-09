@@ -19,7 +19,7 @@ from app.services.subcontract_orders import _fk_map, drop_alerts_about, referrer
 OWNED = {
     ("purchase_order_line_items", "order_id"), ("goods_receipt_lines", "goods_receipt_id"), ("bill_line_items", "bill_id"),
     ("line_items", "invoice_id"), ("quote_line_items", "quote_id"), ("estimate_items", "estimate_id"),
-    ("rate_analyses", "estimate_item_id"), ("diary_labour", "site_diary_id"), ("diary_plant", "site_diary_id"),
+    ("rate_analyses", "estimate_item_id"), ("diary_labour", "site_diary_id"), ("diary_plant", "site_diary_id"), ("diary_reports", "site_diary_id"),
     ("stock_issue_lines", "stock_issue_id"), ("ra_bill_lines", "ra_bill_id"), ("ra_bill_lines", "line_id"),
     ("variation_lines", "variation_order_id"), ("variation_lines", "line_id"), ("work_order_lines", "work_order_id"),
     ("sub_bill_lines", "sub_bill_id"), ("subcontract_items", "order_id"), ("subcontract_approvals", "order_id"),
@@ -183,7 +183,7 @@ LABELS = {
     "project_messages": "chat messages", "project_budgets": "budgets", "project_files": "photos and files", "attendance": "timesheet entries",
     "variation_orders": "variation orders", "boq_variations": "BOQ extra items and changes", "retention_releases": "retention releases",
     "back_charges": "back-charges", "asset_logs": "equipment logs", "employee_sites": "staff assignments",
-    "site_geofences": "site fences", "material_recoveries": "material recoveries", "diary_labour": "labour lines", "diary_plant": "plant lines",
+    "site_geofences": "site fences", "material_recoveries": "material recoveries", "diary_labour": "labour lines", "diary_plant": "plant lines", "diary_reports": "kept daily reports",
     "assets": "equipment", "leads": "tenders", "estimates": "estimates",
     "subcontract_items": "schedule lines", "boq_lines": "BOQ lines", "work_order_lines": "work order lines", "ra_bill_lines": "RA bill lines",
     "jobs": "projects", "contacts": "customers", "leave_requests": "leave requests", "credit_notes": "credit notes",

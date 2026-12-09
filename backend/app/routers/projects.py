@@ -763,6 +763,8 @@ def delete_diary(diary_id: int, request: Request, db: Session = Depends(get_db))
         models.DBDiaryLabour.site_diary_id == diary.id).delete()
     db.query(models.DBDiaryPlant).filter(
         models.DBDiaryPlant.site_diary_id == diary.id).delete()
+    # Its kept reports go with the day: there is nothing left to open them from.
+    db.query(models.DBDiaryReport).filter(models.DBDiaryReport.site_diary_id == diary.id).delete()
     # What this draft reported on the plan goes with it: the progress it made is taken back, the tasks it ticked go back as they were.
     removed, put_back = undo_diary_progress(db, client.id, diary)
     db.query(models.DBHindrance).filter(models.DBHindrance.diary_id == diary.id).update({"diary_id": None}, synchronize_session=False)
@@ -873,34 +875,108 @@ def diary_export(diary_id: int, request: Request, db: Session = Depends(get_read
                           preamble=preamble, closing=closing)
 
 
-def _daily_report(request, db, diary_id, build):
-    """A day of the site diary as one of its PDFs: for those who hold "Download the daily reports", on a site of theirs."""
-    from fastapi.responses import Response
+def _reports_day(request, db, diary_id):
+    """The day, for one who holds "Download the daily reports" and works on its site: (client, staff member or None, day)."""
     client = require_items_access(request, db, "diary.reports")
     d = diary_or_404(db, client.id, diary_id)
     _, emp = session_person(request, db)
     if emp is not None and not employee_can_access_job(db, emp, d.job_id):
         raise HTTPException(status_code=403, detail="You do not have access to this site.")
-    body, name = build(db, client, d)
+    return client, emp, d
+
+
+def _report_fingerprint(spec):
+    """What a report prints - its words and its photographs' bytes - less the footer's "Printed at", which changes every time."""
+    import hashlib
+    return hashlib.sha256(repr({k: v for k, v in spec.items() if k != "footer"}).encode("utf-8", "backslashreplace")).hexdigest()
+
+
+def _pdf_reply(body, name):
+    from fastapi.responses import Response
     # Never kept by the browser: a day changed since (a photo added, a line edited) prints as it is now.
     return Response(body, media_type="application/pdf",
                     headers={"Content-Disposition": 'inline; filename="%s"' % name, "Cache-Control": "no-store"})
 
 
+def _daily_report(request, db, diary_id, kind, make_spec):
+    """A day of the site diary as one of its PDFs, kept as downloaded: the copy holds the photographs it was printed with, so one
+    deleted from the day later is still on it. The same day downloaded again unchanged hands back that copy."""
+    from app.documents import form_pdf
+    client, emp, d = _reports_day(request, db, diary_id)
+    spec = make_spec(db, client, d)
+    mark = _report_fingerprint(spec)
+    kept = db.query(models.DBDiaryReport).filter(models.DBDiaryReport.client_id == client.id, models.DBDiaryReport.site_diary_id == d.id,
+                                                 models.DBDiaryReport.kind == kind, models.DBDiaryReport.fingerprint == mark).first()
+    if kept is not None and kept.data:
+        return _pdf_reply(kept.data, kept.name)
+    body = form_pdf.build_form_pdf(spec)
+    name = "%s.pdf" % spec["title"].replace("/", "-").replace(" ", "_")
+    photos = sum(len(b.get("items") or []) for b in spec.get("blocks") or [] if b.get("type") == "photos")
+    db.add(models.DBDiaryReport(client_id=client.id, job_id=d.job_id, site_diary_id=d.id, kind=kind, name=name, size=len(body),
+                                photos=photos, fingerprint=mark, data=body, created_by_name=_reporter(client, emp)))
+    db.commit()
+    return _pdf_reply(body, name)
+
+
+def _reporter(client, emp):
+    if emp is not None:
+        return ("%s %s" % (emp.first_name or "", emp.last_name or "")).strip() or "Staff"
+    return client.company_name or "Account holder"
+
+
+def _kept_report(request, db, rid):
+    client = require_items_access(request, db, "diary.reports")
+    r = db.query(models.DBDiaryReport).filter(models.DBDiaryReport.id == rid, models.DBDiaryReport.client_id == client.id).first()
+    if r is None:
+        raise HTTPException(404, "That report is no longer kept.")
+    _reports_day(request, db, r.site_diary_id)
+    return client, r
+
+
 @router.get("/api/diary/{diary_id}/report.pdf")
-def diary_report_pdf(diary_id: int, request: Request, db: Session = Depends(get_read_db)):
+def diary_report_pdf(diary_id: int, request: Request, db: Session = Depends(get_db)):
     """The daily progress report (DPR) on the letterhead: the day's weather, labour and plant, the plan against what was done
     that day, what held the work up, the photographs, and who signed it off (with any change made after)."""
-    from app.documents.dpr_pdf import dpr_pdf
-    return _daily_report(request, db, diary_id, dpr_pdf)
+    from app.documents.dpr_pdf import dpr_spec
+    return _daily_report(request, db, diary_id, "DPR", dpr_spec)
 
 
 @router.get("/api/diary/{diary_id}/labour.pdf")
-def diary_labour_pdf(diary_id: int, request: Request, db: Session = Depends(get_read_db)):
+def diary_labour_pdf(diary_id: int, request: Request, db: Session = Depends(get_db)):
     """The daily labour report (DLR) on the letterhead: each trade on site with its nature of work, agency, heads, hours and
     mandays, and the day added up by trade and by agency."""
-    from app.documents.dlr_pdf import dlr_pdf
-    return _daily_report(request, db, diary_id, dlr_pdf)
+    from app.documents.dlr_pdf import dlr_spec
+    return _daily_report(request, db, diary_id, "DLR", dlr_spec)
+
+
+@router.get("/api/diary/{diary_id}/reports")
+def diary_reports(diary_id: int, request: Request, db: Session = Depends(get_read_db)):
+    """The day's reports as they were downloaded, newest first."""
+    from urllib.parse import quote
+    from sqlalchemy.orm import defer
+    client, _, d = _reports_day(request, db, diary_id)
+    rows = (db.query(models.DBDiaryReport).options(defer(models.DBDiaryReport.data))
+            .filter(models.DBDiaryReport.client_id == client.id, models.DBDiaryReport.site_diary_id == d.id)
+            .order_by(models.DBDiaryReport.id.desc()).all())
+    return {"reports": [{"id": r.id, "kind": r.kind, "name": r.name, "size": r.size or 0, "photos": r.photos or 0,
+                         "created_by_name": r.created_by_name or "", "created_at": r.created_at or "",
+                         "url": "/api/diary-reports/%d/%s" % (r.id, quote(r.name or "report.pdf"))} for r in rows]}
+
+
+@router.get("/api/diary-reports/{rid}/{name}")
+def kept_report_pdf(rid: int, name: str, request: Request, db: Session = Depends(get_read_db)):
+    """One kept report, as it was when it was downloaded (its photographs with it, whatever has been deleted from the day since)."""
+    _, r = _kept_report(request, db, rid)
+    return _pdf_reply(r.data or b"", r.name or "report.pdf")
+
+
+@router.delete("/api/diary-reports/{rid}")
+def delete_kept_report(rid: int, request: Request, db: Session = Depends(get_db)):
+    client, r = _kept_report(request, db, rid)
+    log_audit(db, client.id, "diary_report_deleted", "diary", r.site_diary_id, r.name or "", "%s %s" % (r.kind, r.created_at), request)
+    db.delete(r)
+    db.commit()
+    return {"ok": True, "message": "%s removed." % (r.name or "Report")}
 
 
 @router.get("/api/jobs/{job_id}/pnl")

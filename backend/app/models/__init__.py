@@ -168,6 +168,7 @@ from app.models.projects import (
     DBSiteDiary,
     DBDiaryLabour,
     DBDiaryPlant,
+    DBDiaryReport,
     DBScheduleActivity,
     DBScheduleBaseline,
     DBScheduleBaselineRow,

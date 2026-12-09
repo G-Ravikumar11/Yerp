@@ -12,9 +12,6 @@ from app.documents import form_pdf
 from app.documents.letterhead import letterhead
 from app.services.document_authors import raised_line
 
-MAX_PHOTOS = 9
-
-
 def _n(value):
     return form_pdf.qty_text(round(float(value or 0), 1))
 
@@ -89,7 +86,8 @@ def dpr_spec(db, client, d):
 
     files = db.query(models.DBFile).filter(models.DBFile.client_id == client.id, models.DBFile.attached_type == "diary",
                                            models.DBFile.attached_id == d.id).order_by(models.DBFile.id).all()
-    pictures = [f for f in files if (f.content_type or "").startswith("image/")][:MAX_PHOTOS]
+    # Every photograph of the day, in the order taken: three to a row, running on over as many pages as they need.
+    pictures = [f for f in files if (f.content_type or "").startswith("image/")]
     if pictures:
         blocks += [{"type": "band", "text": "Photographs"},
                    {"type": "photos", "items": [(file_bytes(db, f), f.caption or f.name or "") for f in pictures]}]
