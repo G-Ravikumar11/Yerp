@@ -244,6 +244,9 @@ PORTAL_PERMISSIONS = [
      "label": "Record site work"},
     {"key": "site.signoff", "group": "Site",
      "label": "Sign off site work"},
+    # The site diary's day as the two PDFs that go out: the Daily Labour Report and the Daily Progress Report.
+    {"key": "diary.reports", "group": "Site",
+     "label": "Download the daily reports (DLR and DPR PDFs)"},
     # Every project, whatever sites HR put the person on. Without it somebody put on sites works on those sites only
     # (core/site_scope.py); somebody put on none still sees every site.
     {"key": "sites.all", "group": "Site",
@@ -737,6 +740,14 @@ def attendance_only_allows(path: str) -> bool:
 # What each role gets in the phone app to begin with, from what it already does on the website: the people who record site
 # work may record it from the phone, the people who approve may approve there, and everybody may download a PDF. Excel
 # reports are given by hand. The Master changes any of this for one person on the same Access screen as every other right.
+# Who downloads the site's daily reports (DLR and DPR) to begin with: those who sign site work off, those who see the
+# reports, and head office. The Master gives it to, or takes it from, anybody else on the Access screen.
+DIARY_REPORTS = "diary.reports"
+_DIARY_REPORTS_FROM = {"site.signoff", "reports.view", "ho.view_all"}
+for _role in PERMISSION_ROLES:
+    if set(_role["permissions"]) & _DIARY_REPORTS_FROM and DIARY_REPORTS not in _role["permissions"]:
+        _role["permissions"] = list(_role["permissions"]) + [DIARY_REPORTS]
+
 _APP_DEFAULTS = (
     ("app.site_edit", {"site.record"}),
     ("app.approve", {"bills.approve", "subcontracts.approve", "site.signoff"}),

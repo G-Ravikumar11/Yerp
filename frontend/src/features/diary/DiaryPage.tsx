@@ -9,7 +9,7 @@ import { Badge, Button, Skeleton, Stat, StatGrid } from '@/components/ui'
 import { useDiaries, useLabourHistory, type DiaryRow } from '@/api/diary'
 import { formatDate, today } from '@/lib/format'
 import { formatINR } from '@/lib/utils'
-import { personKey } from '@/lib/session'
+import { personKey, useSession } from '@/lib/session'
 import { isMine, useOffline } from '@/stores/offline'
 import { DiaryFormModal } from './DiaryFormModal'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
@@ -19,6 +19,8 @@ export default function DiaryPage() {
   // The phone's + sheet sends the site it is on (?job=) and asks for today's form (&today=1); a site story asks for the day
   // its photo is on (&day=); the website just opens the page.
   const [params, setParams] = useSearchParams()
+  // The day's two PDFs, the Daily Labour Report and the Daily Progress Report, for those given "Download the daily reports".
+  const reports = useSession().can('diary.reports')
   const [job, setJob] = useState(Number(params.get('job')) || 0)
   const wantsToday = useRef(params.get('today') === '1')
   const [open, setOpen] = useState<number | 'new' | null>(Number(params.get('day')) || null)
@@ -52,8 +54,9 @@ export default function DiaryPage() {
       hideBelow: 'md',
       cell: (r) => (
         <div className="flex justify-end gap-1.5">
-          <Button size="sm" variant="outline" asChild><a href={`/api/diary/${r.id}/export.xlsx`} title="The daily progress report as a workbook"><FileSpreadsheet /> DPR</a></Button>
-          <Button size="sm" variant="outline" asChild><a href={`/api/diary/${r.id}/report.pdf`} target="_blank" rel="noreferrer" title="The daily progress report on the letterhead, with the plan against the day, hindrances and photos"><FileText /> PDF</a></Button>
+          <Button size="sm" variant="outline" asChild><a href={`/api/diary/${r.id}/export.xlsx`} title="The day as a workbook"><FileSpreadsheet /> Excel</a></Button>
+          {reports && <Button size="sm" variant="outline" asChild><a href={`/api/diary/${r.id}/labour.pdf`} target="_blank" rel="noreferrer" title="Daily Labour Report (PDF): each trade on site with its nature of work, agency, heads and mandays"><FileText /> DLR</a></Button>}
+          {reports && <Button size="sm" variant="outline" asChild><a href={`/api/diary/${r.id}/report.pdf`} target="_blank" rel="noreferrer" title="Daily Progress Report (PDF) on the letterhead, with the plan against the day, hindrances and photos"><FileText /> DPR</a></Button>}
         </div>
       ),
     },

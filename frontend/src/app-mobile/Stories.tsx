@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { BookOpen, Plus, X } from 'lucide-react'
+import { BookOpen, FileText, Plus, X } from 'lucide-react'
 import { markStorySeen, useStories, type Story, type StorySite } from '@/api/stories'
 import { useFileBlob } from '@/components/data/FileView'
 import { formatDate } from '@/lib/format'
@@ -101,6 +101,8 @@ function Preload({ url }: { url: string }) {
 
 function Viewer({ sites, admin, hours, start, onClose }: { sites: StorySite[]; admin: boolean; hours: number; start: number; onClose: () => void }) {
   const go = useNavigate()
+  // The day's Daily Labour Report and Daily Progress Report, for those given "Download the daily reports".
+  const reports = useSession().can('diary.reports')
   // The row as it was when the story was opened: a photo marked seen must not move what is being watched.
   const [list] = useState(sites)
   const [at, setAt] = useState(() => {
@@ -222,6 +224,17 @@ function Viewer({ sites, admin, hours, start, onClose }: { sites: StorySite[]; a
         <button type="button" onClick={() => go(`/projects/diary?job=${site.job_id}&day=${story.diary_id}`, { replace: true })} className="pointer-events-auto mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-white/15 px-4 text-sm font-semibold active:bg-white/30">
           <BookOpen className="size-4" /> Open this day&apos;s diary
         </button>
+        {reports && (
+          <div className="mt-2 flex gap-2">
+            {([['labour', 'DLR', 'Daily Labour Report'], ['report', 'DPR', 'Daily Progress Report']] as const).map(([file, short, long]) => (
+              <a key={file} href={`/api/diary/${story.diary_id}/${file}.pdf`} target="_blank" rel="noreferrer" aria-label={`${long} (PDF) for ${formatDate(story.diary_date)}`}
+                onPointerDown={() => setHeld(true)} onPointerUp={() => setHeld(false)}
+                className="pointer-events-auto inline-flex h-10 items-center gap-2 rounded-full bg-white/15 px-4 text-sm font-semibold active:bg-white/30">
+                <FileText className="size-4" /> {short} PDF
+              </a>
+            ))}
+          </div>
+        )}
       </div>
     </div>,
     document.body,

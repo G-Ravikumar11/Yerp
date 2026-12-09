@@ -873,16 +873,32 @@ def diary_export(diary_id: int, request: Request, db: Session = Depends(get_read
                           preamble=preamble, closing=closing)
 
 
+def _daily_report(request, db, diary_id, build):
+    """A day of the site diary as one of its PDFs: for those who hold "Download the daily reports", on a site of theirs."""
+    from fastapi.responses import Response
+    client = require_items_access(request, db, "diary.reports")
+    d = diary_or_404(db, client.id, diary_id)
+    _, emp = session_person(request, db)
+    if emp is not None and not employee_can_access_job(db, emp, d.job_id):
+        raise HTTPException(status_code=403, detail="You do not have access to this site.")
+    body, name = build(db, client, d)
+    return Response(body, media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="%s"' % name})
+
+
 @router.get("/api/diary/{diary_id}/report.pdf")
 def diary_report_pdf(diary_id: int, request: Request, db: Session = Depends(get_read_db)):
-    """The daily progress report on the letterhead: the day's weather, labour and plant, the plan against what was done that day,
-    what held the work up, the photographs, and who signed it off (with any change made after)."""
-    from fastapi.responses import Response
+    """The daily progress report (DPR) on the letterhead: the day's weather, labour and plant, the plan against what was done
+    that day, what held the work up, the photographs, and who signed it off (with any change made after)."""
     from app.documents.dpr_pdf import dpr_pdf
-    client = require_erp_read(request, db)
-    d = diary_or_404(db, client.id, diary_id)
-    body, name = dpr_pdf(db, client, d)
-    return Response(body, media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="%s"' % name})
+    return _daily_report(request, db, diary_id, dpr_pdf)
+
+
+@router.get("/api/diary/{diary_id}/labour.pdf")
+def diary_labour_pdf(diary_id: int, request: Request, db: Session = Depends(get_read_db)):
+    """The daily labour report (DLR) on the letterhead: each trade on site with its nature of work, agency, heads, hours and
+    mandays, and the day added up by trade and by agency."""
+    from app.documents.dlr_pdf import dlr_pdf
+    return _daily_report(request, db, diary_id, dlr_pdf)
 
 
 @router.get("/api/jobs/{job_id}/pnl")

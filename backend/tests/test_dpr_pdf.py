@@ -74,5 +74,46 @@ def test_another_sites_report_is_not_served(tenant, portal):
     from test_site_scope import staff_on, two_projects
     a, b = two_projects(tenant)
     d = tenant.post("/api/diary", json={"job_id": b["id"], "diary_date": date.today().isoformat(), "work_done": "x"}).json()["diary"]["id"]
-    staff_on(tenant, portal, [a["id"]])
-    assert portal.get("/api/diary/%d/report.pdf" % d).status_code == 404
+    staff_on(tenant, portal, [a["id"]], role="site_engineer")      # holds "Download the daily reports", on site A only
+    for path in ("report.pdf", "labour.pdf"):
+        assert portal.get("/api/diary/%d/%s" % (d, path)).status_code in (403, 404), path
+
+
+# --- The Daily Labour Report, and who may download the two --------------------------------------------------------------
+
+def test_the_labour_report_carries_the_crews(tenant):
+    job, did, on = a_day(tenant)
+    text = pdf_text(tenant.get("/api/diary/%d/labour.pdf" % did))
+    for words in ("DAILY LABOUR REPORT", "Lakeview Towers", "Labour on site", "Mason", "Raft concreting", "Own", "By trade",
+                  "By agency", "Mandays", "Not yet signed off", "DRAFT"):
+        assert words in text, words
+    assert "950" not in text, "no money on it"
+
+
+def test_a_day_with_no_labour_still_prints_its_labour_report(tenant):
+    job = tenant.post("/api/jobs", json={"name": "Quiet site", "customer_name": "X"}).json()
+    d = tenant.post("/api/diary", json={"job_id": job["id"], "diary_date": date.today().isoformat(), "work_done": "Cleaning"}).json()["diary"]["id"]
+    assert "No labour was recorded" in pdf_text(tenant.get("/api/diary/%d/labour.pdf" % d))
+
+
+def test_only_those_given_the_daily_reports_download_them(tenant, portal):
+    from test_site_scope import staff_on
+    job, did, on = a_day(tenant)
+    e = staff_on(tenant, portal, [job["id"]])                            # plain staff: not given it
+    for path in ("report.pdf", "labour.pdf"):
+        assert portal.get("/api/diary/%d/%s" % (did, path)).status_code == 403, path
+    # Given it by hand on the Access screen, on their own site: both download.
+    me = tenant.get("/api/employees/%d" % e["id"]).json()
+    res = tenant.put("/api/employees/%d/permissions" % e["id"], json={
+        "permission_role": "staff", "permissions": sorted(set(me["permissions"]) | {"diary.reports"}), "site_ids": [job["id"]]})
+    assert res.status_code == 200, res.text
+    for path in ("report.pdf", "labour.pdf"):
+        assert portal.get("/api/diary/%d/%s" % (did, path)).status_code == 200, path
+
+
+def test_the_site_roles_hold_it_and_plain_staff_do_not():
+    from app.core.permissions import ROLE_PERMISSIONS
+    for role in ("md", "hod", "project_manager", "site_engineer", "ho_qs", "construction_manager", "owner"):
+        assert "diary.reports" in ROLE_PERMISSIONS[role], role
+    for role in ("staff", "engineer", "hr", "store_keeper", "attendance"):
+        assert "diary.reports" not in ROLE_PERMISSIONS[role], role
