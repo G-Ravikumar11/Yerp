@@ -109,13 +109,11 @@ HOME_NOSCRIPT = ('<noscript><p style="font-family: system-ui, sans-serif; paddin
                  '</p></noscript>')
 
 
-def _public_base(request: Request):
-    """https://yalavartiinfra.com as the visitor typed it. Behind Railway's proxy the app itself is reached over http, so
-    the scheme the visitor used comes from the proxy's header."""
-    base = str(request.base_url).rstrip("/")
-    if request.headers.get("x-forwarded-proto", "") == "https" and base.startswith("http://"):
-        base = "https://" + base[len("http://"):]
-    return base
+def _public_base(request: Request = None):
+    """https://yalavartiinfra.com (APP_BASE_URL): the one address search engines, link previews and the biometric machines
+    are given - never the Railway address a request may have come in on."""
+    from app.core.public_url import public_origin
+    return public_origin()
 
 
 async def home(request: Request):

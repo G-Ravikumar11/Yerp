@@ -97,5 +97,5 @@ def test_links_point_at_the_page_where_the_work_is_done(monkeypatch):
     monkeypatch.setenv("APP_BASE_URL", "https://erp.example.com/")
     assert daily_email.link("/approvals") == "https://erp.example.com/next/approvals"
     monkeypatch.delenv("APP_BASE_URL")
-    assert daily_email.link("/approvals") == ""
+    assert daily_email.link("/approvals") == "https://yalavartiinfra.com/next/approvals"
     assert daily_email.first_sentence("2 days still in draft. An unsigned day is worth nothing.") == "2 days still in draft."

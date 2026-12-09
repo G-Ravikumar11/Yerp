@@ -87,7 +87,9 @@ def set_forward(request: Request, body: dict = Body(...), db: Session = Depends(
     The Master's to set."""
     require_owner(request, db)
     client = require_items_access(request, db, HR)
-    url = push.clean_forward(body.get("url"), request.headers.get("host", ""))
+    from app.core.static import _public_base
+    from urllib.parse import urlsplit
+    url = push.clean_forward(body.get("url"), (request.headers.get("host", ""), urlsplit(_public_base()).hostname or ""))
     bio.put_setting(db, client.id, push.FORWARD, url)
     log_audit(db, client.id, "biometric_forward", "settings", None, "biometric",
               "Machine messages passed on to %s" % url if url else "Machine messages no longer passed on", request)

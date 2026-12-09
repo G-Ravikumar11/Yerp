@@ -98,9 +98,9 @@ def invite_supplier(rfq_id: int, body: InviteIn, request: Request, db: Session =
 
 
 def _remember_site(rfq, request):
-    """Where the links point: the reminders go out from the scheduler, which has no request to read the address from."""
-    import os
-    rfq.link_base = (os.getenv("APP_BASE_URL") or str(request.base_url)).rstrip("/")
+    """Kept for older records; the links themselves are always written with the site's public address (public_url)."""
+    from app.core.public_url import public_origin
+    rfq.link_base = public_origin()
 
 
 @router.post("/api/rfqs/{rfq_id}/invites/{invite_id}/email")

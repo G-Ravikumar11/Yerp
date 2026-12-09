@@ -16,6 +16,7 @@ from app.db import get_db, get_read_db
 
 from app.constants.common import PAYSLIP_META_FIELDS, PAYSLIP_PAY_INPUTS
 from app.core.audit import log_audit
+from app.core.public_url import public_url
 from app.core.queries import by_id, prime
 from app.core.auth import get_employee_user, is_master_session, require_owner, require_payroll_editor, require_people_admin
 from app.core.currency import esc, inr, money, money_text
@@ -940,7 +941,7 @@ Best regards,
 <p style="font-size:12px;color:#64748b;margin:4px 0 0 0;">{esc(company_name)}</p>
 </div>
 </div>
-</div><img src="{request.base_url}api/payslip/track/open/{ps.tracking_id}" width="1" height="1" style="display:none;" alt="">
+</div><img src="{public_url('/api/payslip/track/open/' + str(ps.tracking_id))}" width="1" height="1" style="display:none;" alt="">
 </body></html>
 """
 

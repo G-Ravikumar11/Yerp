@@ -3,13 +3,13 @@
 It goes only to the address the organisation issued them. The password is in hand once, while the employee is being
 created: it goes out in that email and is kept nowhere, so a resend carries a one-time link to set a password instead.
 """
-import os
 from datetime import datetime
 from html import escape as esc
 
 from app import models
 from app.core.config import logger
 from app.core.notifications import default_from_email, send_email_background
+from app.core.public_url import public_origin
 from app.core.security import issue_reset_token
 from app.db import SessionLocal
 
@@ -18,7 +18,7 @@ LOGIN_LINK_HOURS = 72
 
 
 def _base_url(request):
-    return (os.getenv("APP_BASE_URL") or str(request.base_url)).rstrip("/")
+    return public_origin()
 
 
 def login_url(request):

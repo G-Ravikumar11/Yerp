@@ -71,8 +71,9 @@ export const withdrawInvite = (id: number, inviteId: number) => api<{ message: s
 /** The server emails the supplier his link (again). */
 export const emailInvite = (id: number, inviteId: number) => post<{ message: string; invite: RfqInvite }>(`/api/rfqs/${id}/invites/${inviteId}/email`)
 
-/** The full address of a supplier's link, for sending. */
-export const inviteUrl = (inv: RfqInvite) => `${window.location.origin}${inv.link}`
+/** The full address of a supplier's link, for sending. The server writes it on the company's own domain, so a buyer on
+ * any other address (the Railway one, say) never hands that address out. */
+export const inviteUrl = (inv: RfqInvite) => (/^https?:\/\//.test(inv.link) ? inv.link : `${window.location.origin}${inv.link}`)
 
 /** A WhatsApp message to the supplier with his link: opens WhatsApp, nothing is sent until the buyer presses send. */
 export function whatsappLink(inv: RfqInvite, company: string, rfq: Rfq) {

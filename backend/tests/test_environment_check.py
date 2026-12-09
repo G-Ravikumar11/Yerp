@@ -41,7 +41,15 @@ def test_a_stranger_is_refused(client):
 def test_it_reports_every_setting(superadmin):
     body = superadmin.get("/api/superadmin/environment").json()
     names = [c["name"] for c in body["checks"]]
-    assert names == ["SECRET_KEY", "GROQ_API_KEY", "DATABASE_URL", "Payment gateways"]
+    assert names == ["SECRET_KEY", "GROQ_API_KEY", "DATABASE_URL", "APP_BASE_URL", "Payment gateways"]
+
+
+def test_links_on_the_railway_address_are_flagged(superadmin, monkeypatch):
+    monkeypatch.delenv("APP_BASE_URL", raising=False)
+    ok = check(superadmin.get("/api/superadmin/environment").json(), "APP_BASE_URL")
+    assert ok["ok"] is True and "https://yalavartiinfra.com" in ok["detail"]
+    monkeypatch.setenv("APP_BASE_URL", "https://yerp-production.up.railway.app")
+    assert check(superadmin.get("/api/superadmin/environment").json(), "APP_BASE_URL")["ok"] is False
 
 
 def test_a_set_variable_reads_as_ok(superadmin, monkeypatch):

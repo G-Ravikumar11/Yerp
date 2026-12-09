@@ -149,7 +149,7 @@ def test_the_master_downloads_a_set_up_package_with_the_key_already_in_it(tenant
     assert not any(n.endswith((".py", ".ps1", ".exe")) for n in names), "nothing to download or trust beyond the source and batch files"
     config = z.read("biometric_sync/config.ini").decode()
     key = [l.split("=", 1)[1].strip() for l in config.splitlines() if l.startswith("api_key")][0]
-    assert key.startswith("ybio_") and "url = http" in config
+    assert key.startswith("ybio_") and "url = https://yalavartiinfra.com" in config.splitlines()      # never the Railway address
     assert tenant.get("/api/biometric/ping", headers={"X-Biometric-Key": key}).json()["ok"] is True      # the key in it works
     assert b"\r\n" in z.read("biometric_sync/SETUP.bat")                                                   # Windows line ends
     assert key_for(tenant) != key and tenant.get("/api/biometric/ping", headers={"X-Biometric-Key": key}).status_code == 401

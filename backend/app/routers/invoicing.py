@@ -38,6 +38,7 @@ from app.core.currency import (
 from app.core.dates import ack_datetime, days_after
 from app.core.gst import GST_STATES, WORKS_CONTRACT_SAC, our_state, state_from_gstin, supply_state_for_job
 from app.core.notifications import default_from_email, notify_employee, send_email_background
+from app.core.public_url import public_url
 from app.core.serials import allocate_bill_number, invoice_prefix_for, next_sequence_number
 from app.core.sheets import sheet_response
 from app.documents.forms import _pre
@@ -482,7 +483,7 @@ Powered by Aniprotech"""
               </div>
 
               <!-- View and Pay Online -->
-              <p style="margin-top: 20px;"><a href="{request.base_url}next/login" style="color: #0ea5e9; font-size: 14px; font-weight: 600;">View and pay online &rarr;</a></p>
+              <p style="margin-top: 20px;"><a href="{public_url('/next/login')}" style="color: #0ea5e9; font-size: 14px; font-weight: 600;">View and pay online &rarr;</a></p>
             </div>
 
             <!-- Footer -->
@@ -494,7 +495,7 @@ Powered by Aniprotech"""
             </div>
           </div>
         </div>
-        <img src="{request.base_url}api/track/open/{inv.tracking_id}" width="1" height="1" style="display:none;" alt="">
+        <img src="{public_url('/api/track/open/' + str(inv.tracking_id))}" width="1" height="1" style="display:none;" alt="">
       </body>
     </html>
     """

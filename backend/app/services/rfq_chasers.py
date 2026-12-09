@@ -25,15 +25,16 @@ def _day(raw):
 
 
 def link_of(rfq, inv):
-    return "%s/next/quote?token=%s" % ((rfq.link_base or "").rstrip("/"), inv.token)
+    """Always the site's public address - not the one stored on the enquiry, which older enquiries took from whatever
+    address the buyer happened to be on (the Railway one, sometimes)."""
+    from app.core.public_url import public_url
+    return public_url("/next/quote?token=%s" % inv.token)
 
 
 def email_invite(db, client, rfq, inv, reminder=False):
     """Email a supplier the link to his own quote page. Returns (ok, message); nothing is raised."""
     if not EMAIL.match(inv.email or ""):
         return False, "no valid email for %s" % (inv.supplier_name or "the supplier")
-    if not (rfq.link_base or "").startswith("http"):
-        return False, "the site's address is not known yet"
     company = client.company_name or "Our company"
     due = (" Quotes are due by %s." % _day(rfq.quotes_due).strftime("%d %b %Y")) if _day(rfq.quotes_due) else ""
     subject = ("Reminder: " if reminder else "") + "Request for quotation %s: %s" % (rfq.number, rfq.title or "")

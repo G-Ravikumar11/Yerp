@@ -68,7 +68,7 @@ itself, so the app stops instead.
 
 | Variable | Why |
 | --- | --- |
-| `APP_BASE_URL` | Password-reset and invoice links are built from it. Set it to the public URL. |
+| `APP_BASE_URL` | Every link the app sends out (password resets, invitations, supplier links, digests, invoice and payslip emails, payment return pages, the biometric set-up) is built from it, never from the address a request came in on. Unset, it is `https://yalavartiinfra.com`; never set it to the `railway.app` address. |
 | `COOKIE_SECURE=true` | Sessions over HTTPS only. |
 | `CORS_ORIGINS` | The public URL. |
 | `ADMIN_PASSWORD`, `SUPERADMIN_EMAILS`, `SUPERADMIN_PASSWORD` | `ADMIN_PASSWORD` guards `/admin`, which has direct table access; unset or `admin` keeps the panel shut. `SUPERADMIN_EMAILS` names who may enter the platform console (nobody is let in by default); `SUPERADMIN_PASSWORD` sets their password when it is first given or changed - a password changed in the console afterwards is kept. |

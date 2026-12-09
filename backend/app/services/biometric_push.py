@@ -84,7 +84,7 @@ def _public(host):
 
 def clean_forward(value, own_host=""):
     """http(s)://host[:port] from what the Master typed, or "" for none. Refused: an address that is not on the internet
-    (Y ERP cannot reach the office's own network), and Y ERP itself."""
+    (Y ERP cannot reach the office's own network), and Y ERP itself (`own_host`: its address, or several)."""
     s = str(value or "").strip()
     if not s:
         return ""
@@ -98,7 +98,8 @@ def clean_forward(value, own_host=""):
     except ValueError:
         raise HTTPException(400, "That port is not a number between 1 and 65535.")
     host = p.hostname.lower()
-    if own_host and host == own_host.lower().split(":")[0]:
+    own = {h.lower().split(":")[0] for h in ((own_host,) if isinstance(own_host, str) else own_host) if h}
+    if host in own:
         raise HTTPException(400, "That is Y ERP's own address. Give the one the machines were sending to before.")
     if not _public(host):
         raise HTTPException(400, "%s is not an address on the internet. Y ERP is not in the office, so it needs the office "

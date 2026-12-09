@@ -10,7 +10,6 @@ Wording is plain business terms: "Receivables", "Payables", "Pending with you", 
 to the page where it is done.
 """
 import html
-import os
 import threading
 from datetime import date, timedelta
 
@@ -76,13 +75,14 @@ TASK_OPEN = ("Open", "In Progress", "Blocked")
 
 
 def base_url():
-    return (os.getenv("APP_BASE_URL") or "").rstrip("/")
+    from app.core.public_url import public_origin
+    return public_origin()
 
 
 def link(path):
-    """The full address of a page of the app, when the server knows its own address; else the path alone."""
-    path = "/next" + (path if path.startswith("/") else "/" + path)
-    return base_url() + path if base_url() else ""
+    """The full address of a page of the app, on the company's own domain."""
+    from app.core.public_url import public_url
+    return public_url("/next" + (path if path.startswith("/") else "/" + path))
 
 
 def day_label(d):

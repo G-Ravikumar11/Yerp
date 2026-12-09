@@ -83,7 +83,10 @@ def test_an_enquiry_needs_a_way_to_reply_and_a_robot_leaves_nothing(tenant, clie
 def test_search_engines_are_shown_the_front_page_and_not_the_erp(client):
     robots = client.get("/robots.txt").text
     assert "Disallow: /next/" in robots and "Disallow: /api/" in robots and "Sitemap:" in robots
-    assert "<loc>http://testserver/</loc>" in client.get("/sitemap.xml").text
+    # The company's own domain, whatever address the request came in on (the Railway one, say).
+    sitemap = client.get("/sitemap.xml", headers={"host": "yerp-production.up.railway.app"}).text
+    assert "<loc>https://yalavartiinfra.com/</loc>" in sitemap and "railway.app" not in sitemap
+    assert "Sitemap: https://yalavartiinfra.com/sitemap.xml" in robots
 
 
 def allowed(robots, path):
@@ -124,7 +127,7 @@ def test_the_front_page_is_described_as_the_civil_company():
 
 
 def test_the_link_preview_picture_is_a_full_address(client, monkeypatch, tmp_path):
-    """WhatsApp shows the picture only when og:image is a full https address, as the visitor reached the site."""
+    """WhatsApp shows the picture only when og:image is a full https address: the company's own domain."""
     from app.core import static
     (tmp_path / "index.html").write_text('<html><head><title>Y ERP</title><meta name="description" content="Y ERP - billing">'
                                          '</head><body><noscript><p>Y ERP needs JavaScript to run.</p></noscript></body></html>',
@@ -132,7 +135,7 @@ def test_the_link_preview_picture_is_a_full_address(client, monkeypatch, tmp_pat
     monkeypatch.setattr(static, "FRONTEND_DIST", str(tmp_path))
     html = client.get("/", headers={"x-forwarded-proto": "https"}).text
     assert "<title>Yalavarti Infra Projects | Homes, Townships &amp; Civil Infrastructure</title>" in html
-    assert '<meta property="og:image" content="https://testserver/next/site/img/sites/giddaluru-c2.jpg">' in html
+    assert '<meta property="og:image" content="https://yalavartiinfra.com/next/site/img/sites/giddaluru-c2.jpg">' in html
     # No ERP wording anywhere a visitor or a search engine can see it.
     assert "ERP" not in html and "info@yalavartiinfra.com" in html
 

@@ -12,6 +12,7 @@ from app.db import get_db, get_read_db
 
 from app.core import login_guard
 from app.core.audit import log_audit, log_login
+from app.core.public_url import public_origin
 from app.core.auth import require_superadmin
 from app.core.currency import DEFAULT_CURRENCY, PLATFORM_CURRENCY, currency_symbol, money, to_major, to_minor
 from app.core.scheduler import run_due_jobs
@@ -521,6 +522,10 @@ def superadmin_environment(request: Request):
               "Not set, so the app is on a local SQLite file that a redeploy "
               "discards along with all of its data.",
               "Point DATABASE_URL at the Postgres instance."),
+        state("APP_BASE_URL", "railway.app" not in public_origin(),
+              "Links in emails and messages open %s." % public_origin(),
+              "Set APP_BASE_URL to https://yalavartiinfra.com (or delete it) so links in emails stop opening the "
+              "Railway address."),
         state("Payment gateways",
               any(os.getenv(k) for k in
                   ("STRIPE_SECRET_KEY", "RAZORPAY_KEY_SECRET", "PAYPAL_CLIENT_SECRET")),

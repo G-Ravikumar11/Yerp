@@ -12,6 +12,7 @@ os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(HERE, "demo_portal.db")
 os.environ["SECRET_KEY"] = "demo-secret-not-production"
 os.environ["COOKIE_SECURE"] = "false"
 os.environ["SCHEDULER_ENABLED"] = "0"
+os.environ["APP_BASE_URL"] = "http://localhost:8931"      # links in the demo's emails stay on this laptop
 
 import sys
 

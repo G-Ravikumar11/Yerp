@@ -102,7 +102,7 @@ def test_a_link_per_supplier_shows_only_the_items_and_marks_when_it_is_opened(te
     tenant.post("/api/suppliers", json={"name": "Sri Ram Traders", "phone": "9876543210", "email": "sr@example.com"})
     r = rfq(tenant)
     inv = invite(tenant, r, "Sri Ram Traders")
-    assert inv["status"] == "sent" and inv["link"].startswith("/next/quote?token=") and inv["phone"] == "9876543210"
+    assert inv["status"] == "sent" and inv["link"].startswith("https://yalavartiinfra.com/next/quote?token=") and inv["phone"] == "9876543210"
     assert invite(tenant, r, "sri ram traders ")["id"] == inv["id"], "asked again, the same link comes back"
     page = client.get("/api/vendor-quote/%s" % token_of(inv)).json()
     assert page["supplier_name"] == "Sri Ram Traders" and page["rfq"]["number"] == r["rfq"]["number"] and page["open"]

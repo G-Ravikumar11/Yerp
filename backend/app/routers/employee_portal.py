@@ -1,5 +1,4 @@
 """The employee portal endpoints."""
-import os
 from datetime import date, datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
@@ -115,8 +114,8 @@ def employee_forgot_password(body: ForgotPasswordIn, background_tasks: Backgroun
     token = issue_reset_token(db, "employee", emp.id, ip)
     db.commit()
 
-    base = (os.getenv("APP_BASE_URL") or str(request.base_url)).rstrip("/")
-    link = f"{base}/next/reset-password?token={token}&portal=employee"
+    from app.core.public_url import public_url
+    link = public_url(f"/next/reset-password?token={token}&portal=employee")
     who = f"{emp.first_name} {emp.last_name}".strip() or emp.email
     text_body, html_body = reset_email_bodies(link, who, RESET_TOKEN_TTL_MINUTES)
     from_email = default_from_email()

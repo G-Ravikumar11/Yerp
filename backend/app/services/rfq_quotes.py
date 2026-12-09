@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from app import models
 from app.core.currency import money, unit_rate
 from app.core.files import store_file
+from app.core.public_url import public_url
 from app.services.crm import norm_name
 from app.services.procurement import _rfq_lines, comparative_statement
 
@@ -99,20 +100,20 @@ def invite_status(inv):
     return "sent"
 
 
-def invite_dict(inv, base=""):
+def invite_dict(inv):
     return {"id": inv.id, "supplier_name": inv.supplier_name or "", "phone": inv.phone or "", "email": inv.email or "",
             "status": invite_status(inv), "opened_at": inv.opened_at or "", "submitted_at": inv.submitted_at or "",
             "quote_id": inv.quote_id, "document_id": inv.document_id, "message": inv.message or "",
             "created_at": inv.created_at or "", "created_by_name": inv.created_by_name or "",
             "emailed_at": getattr(inv, "emailed_at", "") or "", "reminders": getattr(inv, "reminders", 0) or 0,
-            "link": "%s/next/quote?token=%s" % (base.rstrip("/"), inv.token)}
+            "link": public_url("/next/quote?token=%s" % inv.token)}
 
 
 def invites_of(db, rfq_id):
     return db.query(models.DBRfqInvite).filter(models.DBRfqInvite.rfq_id == rfq_id).order_by(models.DBRfqInvite.id).all()
 
 
-def statement_for_screen(db, client_id, rfq, base=""):
+def statement_for_screen(db, client_id, rfq):
     """The comparative statement, with who entered each quote, the supplier's own document beside it, and the links
     sent for quotes and how far each has got."""
     st = comparative_statement(db, rfq)                 # its suppliers carry who entered each quote, and its orders
@@ -135,7 +136,7 @@ def statement_for_screen(db, client_id, rfq, base=""):
         s["msme"] = (dict(badge, source="master") if badge else
                      {"type": said.msme_type, "udyam": said.udyam_no or "", "source": "declared"} if said else None)
     inv_docs = documents_of(db, client_id, "rfq_invite", [i.id for i in invites if i.document_id])
-    st["invites"] = [dict(invite_dict(i, base), document=inv_docs.get(i.id)) for i in invites]
+    st["invites"] = [dict(invite_dict(i), document=inv_docs.get(i.id)) for i in invites]
     return st
 
 

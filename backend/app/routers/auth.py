@@ -501,8 +501,8 @@ def forgot_password(body: ForgotPasswordIn, background_tasks: BackgroundTasks,
               request, "requested")
     db.commit()
 
-    base = (os.getenv("APP_BASE_URL") or str(request.base_url)).rstrip("/")
-    link = f"{base}/next/reset-password?token={token}"
+    from app.core.public_url import public_url
+    link = public_url(f"/next/reset-password?token={token}")
     company = client.company_name or "your account"
     from_email = default_from_email()
 

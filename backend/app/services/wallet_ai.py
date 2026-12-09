@@ -19,6 +19,7 @@ from app.core.currency import (
     to_minor,
 )
 from app.core.dates import _parse_date
+from app.core.public_url import public_origin
 from app.services.crm import invoice_overdue_days, quote_display_status
 
 
@@ -290,7 +291,7 @@ def _create_stripe_checkout(order, client, request):
     cfg = gateway_config()["stripe"]
     if not cfg["secret"]:
         raise provider_unavailable("Stripe", ["STRIPE_SECRET_KEY"])
-    base = str(request.base_url).rstrip("/")
+    base = public_origin()
     resp = httpx.post(
         "https://api.stripe.com/v1/checkout/sessions",
         auth=(cfg["secret"], ""),
@@ -373,7 +374,7 @@ def _create_paypal_order(order, client, request):
     if missing:
         raise provider_unavailable("PayPal", missing)
     token = _paypal_token()
-    base = str(request.base_url).rstrip("/")
+    base = public_origin()
     resp = httpx.post(
         f"{_paypal_base()}/v2/checkout/orders",
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},

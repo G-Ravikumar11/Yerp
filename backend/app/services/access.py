@@ -1,5 +1,4 @@
 """The rules and workings behind the access endpoints."""
-import os
 import secrets
 from datetime import datetime, timedelta
 
@@ -44,8 +43,8 @@ def _issue_invite(u):
 
 
 def _invite_link(request, token):
-    base = (os.getenv("APP_BASE_URL") or str(request.base_url)).rstrip("/")
-    return "%s/next/portal?invite=%s" % (base, token)
+    from app.core.public_url import public_url
+    return public_url("/next/portal?invite=%s" % token)
 
 
 def _send_invite(background_tasks, db, client, u, link):
