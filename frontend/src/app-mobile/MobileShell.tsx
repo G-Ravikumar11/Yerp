@@ -19,6 +19,7 @@ import { useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import { useOffline } from '@/stores/offline'
 import { AddSheet } from './AddSheet'
+import { AttendanceOnlyShell } from './AttendanceOnlyShell'
 import { TabBar } from './TabBar'
 import { TAB_TITLES, TABS } from './tabs'
 import '@fontsource-variable/plus-jakarta-sans'
@@ -30,6 +31,12 @@ import './app-theme.css'
  * sheet the + opens. Only the installed app (and a browser asked for it) draws this; the website never does.
  */
 export default function MobileShell() {
+  const { user } = useSession()
+  // Somebody kept for attendance only gets the clock and their phone, and none of the rest of the app.
+  return user?.attendanceOnly ? <AttendanceOnlyShell /> : <FullShell />
+}
+
+function FullShell() {
   const { pathname } = useLocation()
   const go = useNavigate()
   const { isLoading, isAnonymous, error, user } = useSession()

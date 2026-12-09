@@ -59,6 +59,30 @@ class SessionExpiryMiddleware:
         await self.app(scope, receive, send)
 
 
+class AttendanceOnlyMiddleware:
+    """Innermost: somebody kept for attendance only (signed in on the phone app, see core/permissions.py) reaches the clock
+    and their phone and nothing else - many staff routes read the session themselves rather than through
+    get_employee_user, so the line is drawn here, for all of them at once."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        session = scope.get("session") if scope["type"] == "http" else None
+        path = scope.get("path", "")
+        if session and session.get("attendance_only") and session.get("employee_id") and path.startswith("/api/"):
+            from app.core.permissions import ATTENDANCE_ONLY_REFUSAL, ATTENDANCE_ONLY_WEB, attendance_only_allows
+            refusal = None
+            if session.get("channel") != "app":
+                refusal = ATTENDANCE_ONLY_WEB if path != "/api/employee/auth/logout" else None
+            elif not attendance_only_allows(path):
+                refusal = ATTENDANCE_ONLY_REFUSAL
+            if refusal:
+                await JSONResponse({"detail": refusal, "code": "YE-ACCESS-01"}, status_code=403)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
 class _ClockSafeSigner(itsdangerous.TimestampSigner):
     """The session cookie's signer, untroubled by a clock put back a little.
 
@@ -117,6 +141,7 @@ class SessionCookieLifetimeMiddleware:
         await self.app(scope, receive, wrapped)
 
 
+app.add_middleware(AttendanceOnlyMiddleware)
 app.add_middleware(SessionExpiryMiddleware)
 app.add_middleware(
     ClockSafeSessionMiddleware,

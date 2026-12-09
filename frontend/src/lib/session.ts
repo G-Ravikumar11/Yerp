@@ -26,6 +26,8 @@ type SessionUser = {
   appLimited: boolean
   /** In the app, which of the four "Phone app" rights this person holds. Everything is true on the website. */
   appRights: Record<AppRight, boolean>
+  /** Kept for attendance only: in the phone app they see the clock and their phone, nothing else. */
+  attendanceOnly?: boolean
 }
 
 export type AppRight = 'app.site_edit' | 'app.approve' | 'app.download_pdf' | 'app.download_excel'
@@ -58,6 +60,7 @@ type StaffMe = AppFields & {
   head_office?: boolean
   clocks_in?: boolean
   department?: string
+  attendance_only?: boolean
 }
 
 /**
@@ -121,6 +124,7 @@ const asStaff = async (): Promise<SessionUser | null> => {
         headOffice: !!staff.head_office,
         noClock: staff.clocks_in === false,
         department: staff.department ?? '',
+        attendanceOnly: !!staff.attendance_only,
         ...appFields(staff),
       }
     }

@@ -361,8 +361,8 @@ _HEAD_OFFICE = _HEAD_OFFICE + _STORE_VIEW
 PERMISSION_ROLES = [
     {
         "code": "attendance", "label": "Attendance only", "rank": 0,
-        "description": "No access to Y ERP and cannot sign in. The person is kept on the books only: "
-                       "their attendance and salary are recorded by HR.",
+        "description": "Only clock in and out, and register their phone, on the Y ERP phone app (with a password); no "
+                       "website and nothing else. Their attendance and salary are recorded by HR.",
         "permissions": [],
     },
     {
@@ -692,6 +692,19 @@ NO_ACCESS_ROLE = "attendance"
 
 def is_no_access(emp) -> bool:
     return (getattr(emp, "permission_role", "") or "").lower() == NO_ACCESS_ROLE
+
+
+# What somebody kept for attendance only may do, signed in on the phone app: clock in and out (with breaks and the site they
+# book to), and register their phone for signed clock-in. Nothing else, and nothing at all on the website.
+ATTENDANCE_ONLY_PATHS = ("/api/employee/auth/me", "/api/employee/auth/logout", "/api/employee/today", "/api/employee/device",
+                         "/api/employee/jobs")
+ATTENDANCE_ONLY_PREFIXES = ("/api/employee/attendance/", "/api/employee/device/")
+ATTENDANCE_ONLY_REFUSAL = "This person is kept for attendance only: on the Y ERP phone app they can clock in and out and register their phone, nothing else."
+ATTENDANCE_ONLY_WEB = "This person is kept for attendance only and signs in on the Y ERP phone app, to clock in and out."
+
+
+def attendance_only_allows(path: str) -> bool:
+    return path in ATTENDANCE_ONLY_PATHS or path.startswith(ATTENDANCE_ONLY_PREFIXES)
 
 
 # What each role gets in the phone app to begin with, from what it already does on the website: the people who record site
