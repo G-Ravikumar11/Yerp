@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, Bell, BookOpen, ChevronRight, FileCheck2, Grid2x2, Landmark, ListChecks, PackageCheck, Ruler, ShieldAlert, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Bell, BookOpen, ChevronRight, FileCheck2, Grid2x2, ListChecks, PackageCheck, Ruler, ShieldAlert, type LucideIcon } from 'lucide-react'
 import { useInbox } from '@/api/approvals'
 import { attentionHref, useAttention } from '@/api/dashboard'
 import { useDayPlan } from '@/api/schedule'
@@ -41,8 +41,6 @@ const QUICK: { label: string; path: (site: number) => string; perm?: string; ico
   { label: 'Measure', path: (s) => `/subcontractors/measurement-book?site=${s}&add=1`, perm: 'mb.record', icon: Ruler },
   { label: 'Goods in', path: (s) => `/store/hub/inward/grn/new?project=${s}`, perm: 'store.inward.create', icon: PackageCheck },
   { label: 'Safety', path: () => '/projects/safety', icon: ShieldAlert },
-  // Head office keeps its overview of every site (drafts, what waits on whom) one tap from the same front page.
-  { label: 'HO', path: () => '/ho', perm: 'ho.view_all', icon: Landmark },
 ]
 
 /** One figure in the row of small white tiles under the photo card. */

@@ -38,14 +38,15 @@ type Hit = { path: string; label: string; group: string }
 
 /** Everything else: every screen the website's menu has, as colour-coded groups with a search across them, plus the look of the app and signing out. */
 export default function MorePage() {
-  const { user, can, isHeadOffice } = useSession()
+  const { user, can } = useSession()
   const theme = useUI((s) => s.theme)
   const setTheme = useUI((s) => s.setTheme)
   const unsent = useOffline((s) => s.queue.filter((q) => isMine(q, personKey())).length)
   const [asking, setAsking] = useState(false)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string | null>(null)
-  const nav = visibleNav(can, user?.type === 'employee', isHeadOffice, !!user?.noClock)
+  // The phone app is the same for everybody, head office too: no HO Portal of its own, and nothing left out for being head office.
+  const nav = visibleNav(can, user?.type === 'employee', false, !!user?.noClock).filter((e) => e.kind !== 'link' || e.path !== '/ho')
   const groups = nav.filter((e): e is Extract<NavEntry, { kind: 'group' }> => e.kind === 'group')
   const others = nav.filter((e): e is Extract<NavEntry, { kind: 'link' }> => e.kind === 'link' && e.path !== '/' && e.path !== '/approvals')
   const opened = groups.find((g) => g.id === open)

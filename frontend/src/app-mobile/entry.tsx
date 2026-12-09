@@ -1,4 +1,5 @@
-import { lazy, type ElementType } from 'react'
+import { createElement, lazy, type ElementType } from 'react'
+import { Navigate } from 'react-router-dom'
 import { AppShell as WebShell } from '@/components/layout/AppShell'
 import WebHome from '@/features/dashboard/HomePage'
 import { SCREENS as WEB_SCREENS, type Screen } from '@/routes'
@@ -23,11 +24,15 @@ const ApprovalsCards = __MOBILE_UI__ ? lazy(() => import('./ApprovalsCards')) : 
 export const AppShell: ElementType = phone && MobileShell ? MobileShell : WebShell
 export const HomePage: ElementType = phone && TodayPage ? TodayPage : WebHome
 
-/** The website's screens; in the phone app the project list and the approvals are cards, and /more is added. */
+/** The HO portal has no place in the phone app, whose front page is the same for everybody: its address opens that front page. */
+const ToHome = () => createElement(Navigate, { to: '/', replace: true })
+
+/** The website's screens; in the phone app the project list and the approvals are cards, /more is added, and /ho is Home. */
 export const SCREENS: Screen[] =
   phone && ProjectsCards && ApprovalsCards && MorePage
     ? [
-        ...WEB_SCREENS.filter((s) => s.path !== '/projects' && s.path !== '/approvals'),
+        ...WEB_SCREENS.filter((s) => s.path !== '/projects' && s.path !== '/approvals' && s.path !== '/ho'),
+        { path: '/ho', Component: ToHome },
         { path: '/projects', Component: ProjectsCards },
         { path: '/approvals', Component: ApprovalsCards },
         { path: '/more', Component: MorePage },
