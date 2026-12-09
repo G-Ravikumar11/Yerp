@@ -24,6 +24,7 @@ from app.core.files import (
     attachment_target,
     file_bytes,
     file_dict,
+    real_type,
     file_headers,
     hand_on_bytes,
     image_data_url,
@@ -330,7 +331,7 @@ def upload_file(request: Request, file: UploadFile = File(...), thumb: Optional[
         job_id, _locked = attachment_target(db, client.id, attached_type, attached_id)
     data = file.file.read()
     small = thumb.file.read() if thumb is not None else None
-    ctype = (file.content_type or "").lower()
+    ctype = real_type(data, file.content_type)
     kind = kind if kind in ("photo", "drawing", "document") else (
         "photo" if ctype.startswith("image/") else "document")
     f = store_file(db, client.id, file, data, job_id=job_id, attached_type=attached_type,

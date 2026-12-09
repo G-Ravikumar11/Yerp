@@ -40,7 +40,8 @@ export function fileSize(n: number | undefined) {
 /** A photo made smaller before it goes up: at most `max` pixels on its long side, as a JPEG. A day's pictures then cost a few hundred kilobytes. */
 function shrinkImage(file: File, max: number, quality: number): Promise<Blob | null> {
   return new Promise((resolve) => {
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return resolve(null)
+    // A photo saved from the phone's editor can come with no type: its name still says it is a picture.
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) && !(!file.type && /\.(jpe?g|png|webp)$/i.test(file.name))) return resolve(null)
     const img = new Image()
     img.onload = () => {
       const scale = Math.min(1, max / Math.max(img.width, img.height))

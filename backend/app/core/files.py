@@ -82,6 +82,25 @@ FILE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".pdf", ".dwg", ".d
                    ".doc", ".docm", ".xls", ".xlsm", ".csv", ".txt", ".rtf", ".odt", ".ods", ".bmp", ".tif", ".tiff")
 
 
+def real_type(data, ctype):
+    """What a file is, when the phone did not say. A photo saved from a phone's editor (cropped, marked up) or picked from some
+    gallery apps comes with no type at all, and the browser sends it as "application/octet-stream": it would be kept as a
+    document, and so left out of the daily report and the site stories. The picture's first bytes say what it is."""
+    ctype = (ctype or "").lower()
+    if ctype and ctype != "application/octet-stream":
+        return ctype
+    head = (data or b"")[:16]
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp"
+    if head[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    return ctype or "application/octet-stream"
+
+
 def file_dict(f):
     return {"id": f.id, "job_id": f.job_id, "kind": f.kind, "attached_type": f.attached_type,
             "attached_id": f.attached_id, "name": f.name or "", "content_type": f.content_type or "",
@@ -285,7 +304,7 @@ def file_bytes(db, f, thumb=False):
 def store_file(db, client_id, upload, data, *, job_id, attached_type, attached_id, kind,
                caption="", taken_on="", by="", thumb=None):
     name = (upload.filename or "file").strip()[:200]
-    ctype = (upload.content_type or "application/octet-stream").lower()
+    ctype = real_type(data, upload.content_type)
     ext = os.path.splitext(name.lower())[1]
     if any(w in ctype for w in ("svg", "html", "xml", "javascript")) or ext in (".svg", ".html", ".htm", ".xml", ".js"):
         raise HTTPException(400, "A photo, a PDF, a drawing (DWG/DXF) or an Excel or Word file.")

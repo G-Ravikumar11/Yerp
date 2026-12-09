@@ -117,3 +117,25 @@ def test_the_site_roles_hold_it_and_plain_staff_do_not():
         assert "diary.reports" in ROLE_PERMISSIONS[role], role
     for role in ("staff", "engineer", "hr", "store_keeper", "attendance"):
         assert "diary.reports" not in ROLE_PERMISSIONS[role], role
+
+
+def test_a_photo_sent_with_no_type_is_still_a_photo_in_the_report(tenant):
+    """A photo saved from a phone's editor (cropped, marked up) comes with no type: it is read from its bytes, kept as a photo,
+    and printed on the report like any other."""
+    job, did, on = a_day(tenant)
+    res = upload(tenant, "diary", did, data=photo(), name="edited.jpg", ctype="application/octet-stream", caption="Marked up after the pour")
+    assert res.status_code == 200, res.text
+    kept = res.json()["file"]
+    assert kept["content_type"] == "image/jpeg" and kept["kind"] == "photo" and kept["is_image"]
+    reply = tenant.get("/api/diary/%d/report.pdf" % did)
+    assert "Marked up after the pour" in pdf_text(reply)
+    assert sum(len(p.images) for p in PdfReader(io.BytesIO(reply.content)).pages) >= 1
+    # The report is never kept by the browser: a photo added later prints the next time.
+    assert reply.headers.get("cache-control") == "no-store"
+
+
+def test_a_file_with_no_type_that_is_not_a_picture_stays_a_document(tenant):
+    job, did, on = a_day(tenant)
+    res = upload(tenant, "diary", did, data=b"%PDF-1.4 not a picture", name="notes.pdf", ctype="application/octet-stream")
+    assert res.status_code == 200, res.text
+    assert res.json()["file"]["kind"] == "document" and not res.json()["file"]["is_image"]

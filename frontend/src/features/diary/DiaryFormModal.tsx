@@ -15,7 +15,7 @@ import { toast } from '@/stores/toast'
 import { today } from '@/lib/format'
 import { formatINR } from '@/lib/utils'
 import { PlannedWork, type TaskState } from './PlannedWork'
-import { useDiaryDraft } from '@/api/hindrances'
+import { useDiaryDraft, useRegister } from '@/api/hindrances'
 import { HindranceModal, type Opening } from '@/features/schedule/Hindrances'
 
 const blankLabour = (): LabourLine => ({ trade: TRADES[0], nature_of_work: '', agency: 'Own', headcount: 0, hours: 0, rate: 0 })
@@ -72,6 +72,11 @@ function Form({ job, day, onClose, onOpen }: { job: number; day: DiaryDetail | n
   // A saved day that says what held the work up, or that it rained, can start a hindrance from those words.
   const draft = useDiaryDraft(day?.id ?? 0)
   const [raising, setRaising] = useState<Opening | null>(null)
+  // The hindrance register on the day itself: what was holding this site up on the date, and a new one raised from here.
+  const register = useRegister(job)
+  const holding = (register.data?.hindrances ?? []).filter((h) => h.from_date <= date && (!h.to_date || h.to_date >= date) && h.status !== 'Rejected')
+  const mayRaise = can('site.record') || can('workorders.manage')
+  const newHindrance = (): Opening => ({ draft: draft.data?.has_cause ? draft.data.draft : { from_date: date, diary_id: day?.id ?? null } })
   const saved = useFiles('diary', day?.id ?? 0, noFilter)
   const edit = <T,>(list: T[], set: (l: T[]) => void, i: number, patch: Partial<T>) => set(list.map((r, j) => (j === i ? { ...r, ...patch } : r)))
   const totals = useMemo(() => {
@@ -210,6 +215,24 @@ function Form({ job, day, onClose, onOpen }: { job: number; day: DiaryDetail | n
         </div>
         {!locked && <Button size="sm" variant="ghost" className="mt-1" onClick={() => setPlant([...plant, blankPlant()])}>Add a machine</Button>}
       </fieldset>
+      {!register.isError && <section aria-label="Hindrances" className="mt-5">
+        <h3 className="mb-2 text-sm font-semibold">Hindrances</h3>
+        {holding.length ? (
+          <div className="grid gap-2">
+            {holding.map((h) => (
+              <button key={h.id} type="button" disabled={!mayRaise} onClick={() => setRaising({ hindrance: h })} aria-label={`Hindrance ${h.number}`}
+                className="grid gap-1 rounded-lg border border-warning/40 bg-warning-soft p-2.5 text-left text-[13px] enabled:hover:border-warning sm:grid-cols-[4.5rem_1fr_9rem_9rem_5rem] sm:items-center sm:gap-3">
+                <span className="font-semibold">{h.number}</span>
+                <span className="min-w-0"><span className="font-medium">{h.cause}</span>{h.description && <span className="block truncate text-muted-foreground">{h.description}</span>}</span>
+                <span>{h.to_date ? `${h.from_date} to ${h.to_date}` : `Since ${h.from_date}`}</span>
+                <span>{h.responsibility || 'Whose risk not decided'}</span>
+                <span className="font-medium">{h.status}</span>
+              </button>
+            ))}
+          </div>
+        ) : <p className="text-[13px] text-muted-foreground">{register.isPending ? 'Loading the hindrance register...' : `Nothing in the hindrance register held this site up on ${date}.`}</p>}
+        {mayRaise && <Button size="sm" variant="ghost" className="mt-1" onClick={() => setRaising(newHindrance())}>Add a hindrance</Button>}
+      </section>}
       <p aria-label="Totals" className="mt-4 rounded-lg bg-muted/50 p-3 text-sm"><strong>{totals.md}</strong> mandays - labour <strong>{formatINR(totals.lc)}</strong> - plant <strong>{formatINR(totals.pc)}</strong> - the day cost <strong>{formatINR(totals.lc + totals.pc)}</strong></p>
       {!locked && (
         <div className="mt-4 flex flex-wrap items-center gap-2">

@@ -882,7 +882,9 @@ def _daily_report(request, db, diary_id, build):
     if emp is not None and not employee_can_access_job(db, emp, d.job_id):
         raise HTTPException(status_code=403, detail="You do not have access to this site.")
     body, name = build(db, client, d)
-    return Response(body, media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="%s"' % name})
+    # Never kept by the browser: a day changed since (a photo added, a line edited) prints as it is now.
+    return Response(body, media_type="application/pdf",
+                    headers={"Content-Disposition": 'inline; filename="%s"' % name, "Cache-Control": "no-store"})
 
 
 @router.get("/api/diary/{diary_id}/report.pdf")

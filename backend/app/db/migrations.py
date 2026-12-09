@@ -1490,6 +1490,15 @@ def ensure_columns():
                     for table in ("employees", "job_requisitions", "offers", "document_requirements", "approval_chains"):
                         conn.execute(text(f"UPDATE {table} SET level = {case} WHERE level IN ('L1', 'L2')"))
                     conn.execute(text("INSERT INTO data_fixes (name) VALUES ('levels_md_above_hod')"))
+                # Photos sent with no type (saved from a phone's editor) were kept as documents, so the daily report and the
+                # site stories left them out. Those named as pictures are put right once; new ones are read from their bytes.
+                done = conn.execute(text("SELECT 1 FROM data_fixes WHERE name = 'untyped_photos'")).fetchone()
+                if not done:
+                    for ext, ctype in ((".jpg", "image/jpeg"), (".jpeg", "image/jpeg"), (".png", "image/png"), (".webp", "image/webp")):
+                        conn.execute(text("UPDATE project_files SET content_type = :t, kind = CASE WHEN kind = 'document' THEN 'photo' ELSE kind END "
+                                          "WHERE (content_type IS NULL OR content_type IN ('', 'application/octet-stream')) AND LOWER(name) LIKE :e"),
+                                     {"t": ctype, "e": "%" + ext})
+                    conn.execute(text("INSERT INTO data_fixes (name) VALUES ('untyped_photos')"))
                 conn.commit()
             except Exception:
                 MIGRATION_ERRORS.append(f"migration step 30b: {sys.exc_info()[1]}")
