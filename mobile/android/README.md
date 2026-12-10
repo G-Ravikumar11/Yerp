@@ -10,4 +10,4 @@ The generated Android Studio / Gradle project. Everything here is Android only; 
 Build on a laptop with the Android SDK: `cd mobile && npx cap sync android && cd android && ./gradlew assembleDebug`.
 CI needs no setup: `.github/workflows/mobile-build.yml` builds the debug APK and the release AAB.
 
-CI secrets (all optional): `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `GOOGLE_SERVICES_JSON`.
+CI secrets (all optional): `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (the keystore is PKCS12: one password opens the store and the key), `GOOGLE_SERVICES_JSON`.
