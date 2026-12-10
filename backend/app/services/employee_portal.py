@@ -198,6 +198,11 @@ def stop_the_clock(db: Session, emp_id: Optional[int], client_id: Optional[int])
         return None
     att = running_shift(db, emp_id, client_id)          # today's, or last night's if it is still going
     if att and att.clock_in and not att.clock_out:
+        # A shift held to its place is clocked out there, never by signing out somewhere else (signing out carries no
+        # position). It runs on until they clock out at the place, or the nightly check closes it and says so.
+        emp = db.query(models.DBEmployee).filter(models.DBEmployee.id == emp_id).first()
+        if clock_out_place(db, client_id, emp, attendance_settings_for(db, client_id), att) is not None:
+            return None
         return end_shift(db, att, client_id)
     return None
 
@@ -643,6 +648,56 @@ def same_device_flag(db, client_id, emp_id, device_id, today) -> str:
         return ""
     who = db.query(models.DBEmployee).filter(models.DBEmployee.id == other.employee_id).first()
     return "Same phone as %s today" % (("%s %s" % (who.first_name or "", who.last_name or "")).strip() if who else "someone else")
+
+
+def clock_out_place(db, client_id, emp, settings, att):
+    """(name, lat, lng, radius) where this shift has to be clocked out - the site or the office it was clocked in at - or
+    None when anywhere will do: Site Lock off, somebody who clocks in anywhere, or a clock-in let through with no fence to
+    check it against."""
+    if att is None or (settings is not None and settings.job_lock is False) or clocks_anywhere(emp):
+        return None
+    if att.job_id:
+        g = db.query(models.DBSiteGeofence).filter(models.DBSiteGeofence.client_id == client_id,
+                                                   models.DBSiteGeofence.job_id == att.job_id).first()
+        if g is not None and g.lat and g.lng:
+            j = db.query(models.DBJob).filter(models.DBJob.id == att.job_id).first()
+            name = ("%s %s" % (j.number or "", j.name or "")).strip() if j else "your site"
+            return (name, g.lat, g.lng, float(g.radius_m or 300.0))
+        return None
+    if (att.check_type or "") == "office" and settings is not None and settings.office_lat and settings.office_lng:
+        return (settings.office_name or "the office", settings.office_lat, settings.office_lng, float(settings.geofence_radius or 200.0))
+    return None
+
+
+def clock_out_check(db, client_id, emp, settings, att, lat, lng, accuracy=None, ip="", device="") -> str:
+    """A shift is clocked out where it was clocked in: at the same site's fence, or the office. Refused anywhere else, with
+    no position, or with one too unsure to trust - and written down, like a refused clock-in. Where anywhere will do (see
+    clock_out_place) it goes through as before, with anything worth a second look returned."""
+    place = clock_out_place(db, client_id, emp, settings, att)
+    if place is None:
+        return clock_out_flag(db, client_id, emp, settings, lat, lng)
+    try:
+        point = (float(lat), float(lng)) if lat and lng else None
+    except (TypeError, ValueError):
+        point = None
+    if point is not None and not (math.isfinite(point[0]) and math.isfinite(point[1])):
+        point = None
+    if point is None:
+        job_lock_refuse(db, client_id, emp, "Clock-out: your location is needed to clock out. Turn on location for this app and try again.",
+                        ip=ip, device=device)
+    try:
+        sure = float(accuracy) if accuracy is not None else None
+    except (TypeError, ValueError):
+        sure = None
+    limit = float((settings.max_gps_accuracy if settings is not None else None) or 150.0)
+    if sure is not None and sure > limit:
+        job_lock_refuse(db, client_id, emp, "Clock-out: your phone could only place you to within %d m. Step outside, wait a moment and try again." % sure,
+                        point[0], point[1], sure, ip=ip, device=device)
+    away = distance_m(place[1], place[2], *point)
+    if away <= place[3]:
+        return ""
+    job_lock_refuse(db, client_id, emp, "Clock-out: you clocked in at %s, so clock out there. You are %s from it." % (place[0], _say_distance(away)),
+                    point[0], point[1], sure or 0.0, round(away, 1), place[0], ip, device)
 
 
 def clock_out_flag(db, client_id, emp, settings, lat, lng) -> str:

@@ -149,13 +149,13 @@ def test_a_phone_cannot_say_where_it_is_calling_from(tenant, portal):
         db.close()
 
 
-def test_clocking_out_away_from_site_is_never_refused_but_is_flagged(tenant, portal):
+def test_clocking_out_away_from_site_is_refused(tenant, portal):
+    # The owner's rule (2026-12-10): clock out in the same place you clocked in. More in test_clock_out_place.py.
     site = project(tenant, "Tellapur Towers", SITE)
     staff_on(tenant, portal, [site])
     assert clock_in(portal, SITE).status_code == 200
-    res = portal.post("/api/employee/attendance/clock-out", json={"latitude": HOME[0], "longitude": HOME[1]})
-    assert res.status_code == 200, res.text
-    assert "Clocked out" in tenant.get("/api/attendance/job-lock").json()["flagged"][0]["flag"]
+    res = portal.post("/api/employee/attendance/clock-out", json={"latitude": HOME[0], "longitude": HOME[1], "accuracy": 20})
+    assert res.status_code == 403 and "clock out there" in res.json()["detail"]
 
 
 def test_another_company_sees_none_of_it(tenant, second_tenant, portal):

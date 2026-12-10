@@ -39,7 +39,7 @@ from app.services.auth import reset_email_bodies
 from app.services.employee_portal import (
     attendance_settings_for,
     check_clock_in_location,
-    clock_out_flag,
+    clock_out_check,
     job_lock_check,
     clocks_anywhere,
     ANYWHERE_LABEL,
@@ -453,7 +453,9 @@ def employee_clock_out(request: Request, body: dict = None, db: Session = Depend
     signed = None if clocks_anywhere(me) else device_clock.gate(db, client_id, me, "out", body, settings, ip,
                                                                  str((body or {}).get("device_info") or ""))
     lat, lng = (signed.lat, signed.lng) if signed else ((body or {}).get("latitude"), (body or {}).get("longitude"))
-    left = clock_out_flag(db, client_id, me, settings, lat, lng)
+    accuracy = signed.accuracy if signed else (body or {}).get("accuracy")
+    # Clocked out where it was clocked in, or refused (Site Lock); otherwise only noted.
+    left = clock_out_check(db, client_id, me, settings, att, lat, lng, accuracy, ip, str((body or {}).get("device_info") or ""))
     if left:
         att.location_flag = "; ".join(x for x in (att.location_flag, left) if x)
     end_shift(db, att, client_id)
