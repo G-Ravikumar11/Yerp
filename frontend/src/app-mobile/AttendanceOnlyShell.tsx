@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui'
 import { ErrorPage } from '@/components/errors/ErrorPage'
 import { PageErrorBoundary } from '@/components/layout/PageErrorBoundary'
 import { post } from '@/lib/api'
+import { DELETE_ACCOUNT_PATH, LegalLink, PRIVACY_PATH } from '@/lib/legal'
 import { forgetPush, markScreensGood } from '@/lib/mobile'
 import { appUrl } from '@/lib/paths'
 import { forgetLocalData } from '@/lib/query'
@@ -82,6 +83,10 @@ export function AttendanceOnlyShell() {
             <button type="button" onClick={() => void signOut()} className="mt-6 flex h-[52px] w-full items-center justify-center gap-2 rounded-full border border-[color-mix(in_srgb,var(--primary)_30%,var(--border))] bg-card text-[15px] font-bold text-primary active:opacity-80">
               <LogOut className="size-[18px]" />Sign out
             </button>
+            <nav aria-label="Privacy" className="mt-5 flex justify-center gap-5 text-[13.5px] text-muted-foreground">
+              <LegalLink path={PRIVACY_PATH} className="underline-offset-2 hover:underline">Privacy policy</LegalLink>
+              <LegalLink path={DELETE_ACCOUNT_PATH} className="underline-offset-2 hover:underline">Delete my account</LegalLink>
+            </nav>
           </>
         )}
       </main>

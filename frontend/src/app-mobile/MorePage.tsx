@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, LogOut, Monitor, Moon, Search, Sun, X } from 'lucide-react'
+import { ChevronRight, LogOut, Monitor, Moon, Search, Shield, Sun, UserX, X } from 'lucide-react'
 import { post } from '@/lib/api'
+import { DELETE_ACCOUNT_PATH, LegalLink, PRIVACY_PATH } from '@/lib/legal'
 import { forgetPush } from '@/lib/mobile'
 import { type NavEntry, visibleNav } from '@/lib/nav'
 import { appUrl } from '@/lib/paths'
@@ -169,6 +170,16 @@ export default function MorePage() {
           </button>
         ))}
       </div>
+
+      <Label>Privacy</Label>
+      <Sheet className="divide-y divide-border py-0.5">
+        <LegalLink path={PRIVACY_PATH} className="flex min-h-12 items-center gap-3 py-2.5 text-[15px] font-medium active:opacity-70">
+          <Shield className="size-[18px] text-muted-foreground" /><span className="flex-1">Privacy policy</span><ChevronRight className="size-4 text-muted-foreground" />
+        </LegalLink>
+        <LegalLink path={DELETE_ACCOUNT_PATH} className="flex min-h-12 items-center gap-3 py-2.5 text-[15px] font-medium active:opacity-70">
+          <UserX className="size-[18px] text-muted-foreground" /><span className="flex-1">Delete my account</span><ChevronRight className="size-4 text-muted-foreground" />
+        </LegalLink>
+      </Sheet>
 
       <AboutApp />
 

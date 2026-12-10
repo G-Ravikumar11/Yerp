@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { PrivacyPage, TermsPage } from './LegalPage'
 
 describe('legal pages', () => {
@@ -11,9 +11,17 @@ describe('legal pages', () => {
     expect(screen.getByRole('heading', { name: /Acceptance of these terms/ })).toBeInTheDocument()
   })
 
-  it('shows the Privacy Policy and links to the terms', () => {
+  it('sends the old in-app privacy address to the one policy at /privacy', () => {
+    const replace = vi.fn()
+    vi.stubGlobal('location', { ...window.location, replace })
     render(<MemoryRouter><PrivacyPage /></MemoryRouter>)
-    expect(screen.getByRole('heading', { level: 1, name: 'Privacy Policy' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', expect.stringContaining('terms'))
+    expect(replace).toHaveBeenCalledWith('/privacy')
+    expect(screen.getByRole('link', { name: 'Read the Privacy Policy' })).toHaveAttribute('href', '/privacy')
+    vi.unstubAllGlobals()
+  })
+
+  it('links the terms to the privacy policy', () => {
+    render(<MemoryRouter><TermsPage /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy')
   })
 })

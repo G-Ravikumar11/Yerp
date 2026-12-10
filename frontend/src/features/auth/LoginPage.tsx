@@ -9,6 +9,7 @@ import { LoginScene } from './LoginScene'
 import { codeLine } from '@/lib/errorCodes'
 import { markScreensGood } from '@/lib/mobile'
 import { appUrl } from '@/lib/paths'
+import { LegalLink, PRIVACY_PATH } from '@/lib/legal'
 import { CaptchaBox, type CaptchaValue } from './CaptchaBox'
 
 const ERRORS: Record<string, string> = {
@@ -179,7 +180,7 @@ export default function LoginPage() {
       {/* The legal pages belong to the ERP, so they are linked from its door, not from the company website. */}
       <nav aria-label="Legal" className="mt-4 flex justify-center gap-5 text-sm text-muted-foreground">
         <a className="hover:text-foreground" href={appUrl('terms')}>Terms of Service</a>
-        <a className="hover:text-foreground" href={appUrl('privacy')}>Privacy Policy</a>
+        <LegalLink className="hover:text-foreground" path={PRIVACY_PATH}>Privacy Policy</LegalLink>
       </nav>
     </LoginScene>
   )
