@@ -6,12 +6,11 @@ import { CapacitorUpdater } from '@capgo/capacitor-updater'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { SplashScreen } from '@capacitor/splash-screen'
 import { PushNotifications } from '@capacitor/push-notifications'
-import { linkTarget, openLink } from '@/lib/deepLink'
+import { openLink } from '@/lib/deepLink'
 import { api, get, post } from '@/lib/api'
 import { installDownloads } from '@/lib/download'
 import { useFileSheet } from '@/stores/fileSheet'
 import { queryClient } from '@/lib/query'
-import { toast } from '@/stores/toast'
 import { useOtaStatus } from '@/stores/otaStatus'
 import { useUpdatePrompt } from '@/stores/updatePrompt'
 
@@ -310,16 +309,11 @@ export async function registerPush() {
       keepToken(value)
       void post('/api/devices', { token: value, platform: Capacitor.getPlatform() })
     })
-    // A notice that arrives while the app is open: the lists it is about are refreshed, and Android (which shows nothing of its
-    // own to an open app; iPhone does, see capacitor.config.ts) puts it on screen with a way to open it.
-    await PushNotifications.addListener('pushNotificationReceived', (notification) => {
+    // A notice that arrives while the app is open: the lists it is about are refreshed. The phone itself shows the notice, on
+    // both Android and iPhone (presentationOptions in capacitor.config.ts; the Android push plugin honours it too), so the
+    // page shows nothing of its own: a second message on screen would say the same thing twice.
+    await PushNotifications.addListener('pushNotificationReceived', () => {
       void queryClient.invalidateQueries({ predicate: (q) => q.queryKey.some((part) => part === 'approvals' || part === 'notes' || part === 'notifications') })
-      if (Capacitor.getPlatform() !== 'android') return
-      const text = [notification.title, notification.body].filter(Boolean).join(': ')
-      const link = notification.data?.link
-      if (!text) return
-      if (linkTarget(link)) toast.withAction(text, 'Open', () => openLink(link))
-      else toast.info(text)
     })
     // Tapped: the screen the notice is about. A tap that started the app is kept until the shell is up (lib/deepLink.ts).
     await PushNotifications.addListener('pushNotificationActionPerformed', ({ notification }) => openLink(notification.data?.link))

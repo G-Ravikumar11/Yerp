@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Yalavarti Y as Android's status-bar icon for notifications: white shapes on nothing, as Android requires (it draws
+     only the shape; a full-colour icon would show as a white square). The paths are the logo's own
+     (frontend/public/brand/yalavarti-mark.svg), centred in a 24dp square with the usual 2dp margin. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="206.4"
+    android:viewportHeight="206.4">
+    <group
+        android:translateX="-154.3"
+        android:translateY="-33.8">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M174,68 L217,68 C228,83 240,99 251,113 C248,130 244,146 238,163 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M341,60 C301,66 273,82 262,106 C250,131 248,160 236,185 C230,198 221,207 207,214 C251,206 278,185 289,155 C299,120 306,82 341,60 Z" />
+    </group>
+</vector>

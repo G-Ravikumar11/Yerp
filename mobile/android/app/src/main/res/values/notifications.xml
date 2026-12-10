@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The logo's blue: Android tints the notification's small icon and app name with it. -->
+    <color name="yerp_notification">#1A7FE6</color>
+    <!-- The one channel every notice arrives on (made in YerpApplication). People see its name and description under the
+         app's notification settings, so they say what it is instead of Android's "Miscellaneous". -->
+    <string name="notification_channel_id" translatable="false">yerp_default</string>
+    <string name="notification_channel_name">Notifications</string>
+    <string name="notification_channel_description">Approvals, messages and reminders from Y ERP</string>
+</resources>

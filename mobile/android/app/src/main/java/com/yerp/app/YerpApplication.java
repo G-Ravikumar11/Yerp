@@ -19,6 +19,28 @@ public class YerpApplication extends Application {
     public void onCreate() {
         super.onCreate();
         record(this);
+        makeNotificationChannel(this);
+    }
+
+    /**
+     * The channel push notices arrive on (AndroidManifest names it as Firebase's default). Made here, before any notice can
+     * arrive, because Firebase otherwise falls back to a channel of its own that Android calls "Miscellaneous". High
+     * importance, so a new approval shows at the top of the screen and not only in the shade. Making it again is harmless:
+     * Android keeps whatever the person changed.
+     */
+    static void makeNotificationChannel(Context context) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return;
+        try {
+            android.app.NotificationChannel channel = new android.app.NotificationChannel(
+                context.getString(R.string.notification_channel_id),
+                context.getString(R.string.notification_channel_name),
+                android.app.NotificationManager.IMPORTANCE_HIGH);
+            channel.setDescription(context.getString(R.string.notification_channel_description));
+            android.app.NotificationManager manager = context.getSystemService(android.app.NotificationManager.class);
+            if (manager != null) manager.createNotificationChannel(channel);
+        } catch (Throwable ignored) {
+            // Never stop the app from starting over a notification setting.
+        }
     }
 
     /**

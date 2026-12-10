@@ -33,7 +33,8 @@ const config: CapacitorConfig = {
       // slow connection takes longer than the plugin's 10 seconds: a good build was dropped for being slow.
       appReadyTimeout: 60000,
     },
-    // An iPhone shows a notice that arrives while the app is open only if told to; Android is handled in lib/mobile.ts.
+    // A notice that arrives while the app is open is shown by the phone itself: an iPhone only if told to here, and the
+    // Android push plugin reads this too (with the icon, colour and channel in AndroidManifest.xml).
     PushNotifications: {
       presentationOptions: ['badge', 'sound', 'alert'],
     },
