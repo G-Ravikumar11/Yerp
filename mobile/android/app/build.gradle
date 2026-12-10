@@ -1,21 +1,21 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace "com.yerp.app"
-    compileSdk rootProject.ext.compileSdkVersion
+    namespace = "com.yerp.app"
+    compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.yerp.app"
-        minSdkVersion rootProject.ext.minSdkVersion
-        targetSdkVersion rootProject.ext.targetSdkVersion
+        applicationId = "com.yerp.app"
+        minSdkVersion = rootProject.ext.minSdkVersion
+        targetSdkVersion = rootProject.ext.targetSdkVersion
         // CI sets these from the build number, so every published APK is newer than the one before and installs
         // over it as an update. A laptop build is version 1.
         versionCode = Integer.parseInt(System.getenv('APP_VERSION_CODE') ?: '1')
         versionName = System.getenv('APP_VERSION_NAME') ?: '1.0'
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
-            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
     // Release signing: from the environment (CI) or keystore.properties (a laptop). With neither, the release
@@ -27,17 +27,17 @@ android {
     signingConfigs {
         release {
             if (ksPath) {
-                storeFile file(ksPath)
-                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD') ?: keystoreProps['storePassword']
-                keyAlias System.getenv('ANDROID_KEY_ALIAS') ?: keystoreProps['keyAlias']
-                keyPassword System.getenv('ANDROID_KEY_PASSWORD') ?: keystoreProps['keyPassword']
+                storeFile = file(ksPath)
+                storePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD') ?: keystoreProps['storePassword']
+                keyAlias = System.getenv('ANDROID_KEY_ALIAS') ?: keystoreProps['keyAlias']
+                keyPassword = System.getenv('ANDROID_KEY_PASSWORD') ?: keystoreProps['keyPassword']
             }
         }
     }
     buildTypes {
         release {
-            if (ksPath) signingConfig signingConfigs.release
-            minifyEnabled false
+            if (ksPath) signingConfig = signingConfigs.release
+            minifyEnabled = false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }

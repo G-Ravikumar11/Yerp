@@ -11,12 +11,13 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
     cleartext: false,
   },
-  android: {
-    // The page sits between the status bar and the gesture bar on every Android version, instead of drawing under them
-    // (where the top row and the bottom tab bar were hidden behind them).
-    adjustMarginsForEdgeToEdge: 'force',
-  },
   plugins: {
+    // The page sits between the status bar and the gesture bar, instead of drawing under them (where the top row and the
+    // bottom tab bar were hidden behind them). Android 16 (target SDK 36) always draws apps edge to edge; Capacitor 8's
+    // System Bars plugin keeps the page clear of the bars natively (it replaced android.adjustMarginsForEdgeToEdge).
+    SystemBars: {
+      insetsHandling: 'native',
+    },
     SplashScreen: {
       launchShowDuration: 1500,
       launchAutoHide: true,

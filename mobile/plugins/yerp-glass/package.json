@@ -6,5 +6,5 @@
   "private": true,
   "files": ["ios", "YerpGlass.podspec"],
   "capacitor": { "ios": { "src": "ios" } },
-  "peerDependencies": { "@capacitor/core": "^7.0.0" }
+  "peerDependencies": { "@capacitor/core": "^7.0.0 || ^8.0.0" }
 }

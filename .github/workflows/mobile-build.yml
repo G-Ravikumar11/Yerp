@@ -216,7 +216,9 @@ jobs:
             # Capacitor will not add a platform into a folder that already exists (it holds only a README).
             cp ios/README.md "$RUNNER_TEMP/ios-README.md" 2>/dev/null || true
             rm -rf ios
-            npx cap add ios
+            # Capacitor 8 makes new iOS projects with Swift Package Manager; the steps below (Podfile, the glass plugin's
+            # podspec) are written for CocoaPods.
+            npx cap add ios --packagemanager CocoaPods
             cp "$RUNNER_TEMP/ios-README.md" ios/README.md 2>/dev/null || true
           fi
           # The iPhone app's bottom bar as native Liquid Glass. Only this job has it: the website and the Android app are untouched.

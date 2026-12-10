@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PushGuardPlugin.class);
         registerPlugin(ShellColorsPlugin.class);
         registerPlugin(DeviceKeyPlugin.class);
+        registerPlugin(InstallSourcePlugin.class);
         super.onCreate(savedInstanceState);
         ShellColorsPlugin.applyLast(this);
         YerpApplication.record(this);

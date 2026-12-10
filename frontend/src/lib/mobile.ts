@@ -197,13 +197,15 @@ export async function checkWebNow() {
 let offered = 0
 
 /**
- * Android only: when a newer signed build has been published, offer it. "Update" opens the APK's download in the
+ * Android only, and never in a copy from the Play Store: when a newer signed build has been published, offer it. "Update" opens the APK's download in the
  * browser; the person then taps the downloaded file and Android asks to install it over this one. (Outside the Play
  * Store, Android always asks; it cannot be done silently.) Builds are signed with one key, so it installs as an
  * update and keeps the person signed in.
  */
-async function checkForUpdate() {
+export async function checkForUpdate() {
   if (Capacitor.getPlatform() !== 'android') return
+  // Google Play updates its own copies; offering our APK there breaks its policy (an app may not update itself).
+  if (await installedFromPlay()) return
   try {
     const [{ build }, latest] = await Promise.all([
       App.getInfo(),
@@ -247,6 +249,17 @@ export async function takePhoto(fallback: HTMLInputElement | null, onFiles: (fil
 let pushStarted = false
 
 const PushGuard = registerPlugin<{ available(): Promise<{ available: boolean }> }>('PushGuard')
+const InstallSource = registerPlugin<{ get(): Promise<{ installer: string; fromPlay: boolean }> }>('InstallSource')
+
+/** Whether this copy came from the Google Play Store, which alone may update it. An APK older than the check has no
+ *  such plugin and was installed from our own server: false. */
+export async function installedFromPlay(): Promise<boolean> {
+  try {
+    return (await InstallSource.get()).fromPlay === true
+  } catch {
+    return false
+  }
+}
 /**
  * Whether this build can do push at all. A build made without Firebase's settings file makes the push plugin throw where
  * JavaScript cannot catch it, and the app closes: on sign-in (register) and on sign-out (unregister). Builds that do not

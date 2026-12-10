@@ -9,21 +9,21 @@
     "add:ios": "cap add ios"
   },
   "dependencies": {
-    "@capacitor/android": "^7.0.1",
-    "@capacitor/app": "^7.0.0",
-    "@capacitor/browser": "^7.0.0",
-    "@capacitor/camera": "^7.0.0",
-    "@capacitor/core": "^7.0.1",
-    "@capacitor/filesystem": "^7.1.9",
-    "@capacitor/ios": "^7.0.1",
-    "@capacitor/push-notifications": "^7.0.0",
-    "@capacitor/share": "^7.0.4",
-    "@capacitor/splash-screen": "^7.0.0",
-    "@capacitor/status-bar": "^7.0.0",
-    "@capgo/capacitor-updater": "7.51.23"
+    "@capacitor/android": "^8.3.8",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
+    "@capacitor/camera": "^8.2.8",
+    "@capacitor/core": "^8.3.8",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/ios": "^8.3.8",
+    "@capacitor/push-notifications": "^8.1.3",
+    "@capacitor/share": "^8.0.3",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4",
+    "@capgo/capacitor-updater": "8.54.2"
   },
   "devDependencies": {
-    "@capacitor/cli": "^7.0.1",
+    "@capacitor/cli": "^8.3.8",
     "typescript": "^5.6.0"
   }
 }
