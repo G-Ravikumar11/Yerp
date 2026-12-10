@@ -4,8 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true } }))
 vi.mock('@/lib/mobile', () => ({ checkWebNow: vi.fn(), refreshWebStatus: vi.fn(async () => undefined) }))
+const post = vi.fn()
+vi.mock('@/lib/api', () => ({ post: (...a: unknown[]) => post(...a) }))
 
 import { useOtaStatus } from '@/stores/otaStatus'
+import { useToasts } from '@/stores/toast'
 import { AboutApp } from './AboutApp'
 
 describe('About this app', () => {
@@ -29,5 +32,22 @@ describe('About this app', () => {
     expect(screen.getByText('1.0.175 (build 175)')).toBeTruthy()
     expect(screen.getByText('Screens in use')).toBeTruthy()
     expect(screen.getByText('On this phone: 198 success')).toBeTruthy()
+  })
+
+  it('sends a test notification to this person\'s own phone and says so', async () => {
+    post.mockResolvedValueOnce({ sent: 1 })
+    const user = userEvent.setup()
+    render(<AboutApp />)
+    await user.click(screen.getByRole('button', { name: /Send a test notification/ }))
+    expect(post).toHaveBeenCalledWith('/api/devices/test')
+    expect(useToasts.getState().toasts.at(-1)?.message).toBe('Test notification sent to your phone.')
+  })
+
+  it('says when no phone of theirs gets notifications yet', async () => {
+    post.mockResolvedValueOnce({ sent: 0 })
+    const user = userEvent.setup()
+    render(<AboutApp />)
+    await user.click(screen.getByRole('button', { name: /Send a test notification/ }))
+    expect(useToasts.getState().toasts.at(-1)?.message).toMatch(/No phone of yours gets notifications yet/)
   })
 })
