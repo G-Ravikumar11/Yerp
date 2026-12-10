@@ -7,13 +7,11 @@ whether it is signed.
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app import models
 from app.core.audit import log_audit
 from app.core.auth import get_client_user, get_employee_user, refuse_colleague
 from app.core.permissions import clocks_in
 from app.db import get_db, get_read_db
 from app.services import device_clock
-from app.services.employee_portal import attendance_settings_for
 
 router = APIRouter()
 
@@ -160,31 +158,9 @@ def revoke_phone(device_id: int, request: Request, body: dict = None, db: Sessio
 
 @router.get("/api/attendance/signed-clock")
 def signed_clock_view(request: Request, db: Session = Depends(get_read_db)):
-    """Whether only signed punches count, and who still has no approved phone (which must be nobody to switch it on)."""
+    """Every staff clock is signed by the person's approved phone - always, there is no switch (device_clock.signed_required).
+    The Master is shown who still has no approved phone, and so cannot clock in yet."""
     client = _master(request, db)
-    settings = attendance_settings_for(db, client.id)
     waiting = device_clock.without_phone(db, client.id)
-    return {"on": bool(settings and settings.signed_clock_only), "without_phone": len(waiting),
+    return {"on": device_clock.signed_required(), "without_phone": len(waiting),
             "people": [device_clock.person(e) for e in waiting[:50]]}
-
-
-@router.put("/api/attendance/signed-clock")
-def signed_clock_set(request: Request, body: dict = None, db: Session = Depends(get_db)):
-    """The Master's switch. It cannot be turned on while somebody paid has no approved phone, unless the Master says to go
-    ahead anyway - those people cannot clock in until their phone is approved."""
-    client = _master(request, db)
-    body = body or {}
-    on = body.get("on") is True
-    settings = attendance_settings_for(db, client.id)
-    if settings is None:
-        settings = models.DBAttendanceSettings(client_id=client.id)
-        db.add(settings)
-    waiting = device_clock.without_phone(db, client.id)
-    if on and waiting and body.get("anyway") is not True:
-        raise HTTPException(409, "%d paid %s still no approved phone, and could not clock in. Approve their phones first." % (
-            len(waiting), "person has" if len(waiting) == 1 else "people have"))
-    settings.signed_clock_only = on
-    log_audit(db, client.id, "signed_clock_on" if on else "signed_clock_off", "attendance_settings", settings.id, "", "%d without a phone" % len(waiting), request)
-    db.commit()
-    return {"ok": True, "on": on, "without_phone": len(waiting),
-            "message": "Only punches signed by an approved phone count now." if on else "Punches without a phone's unlock count again."}

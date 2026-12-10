@@ -7,20 +7,10 @@ from test_job_lock import HOME, SITE, clock_in, project, staff_on
 
 
 def lock_everything(tenant):
-    """Remote clock-in off, a location needed, and only phone-signed punches counting (set straight in the database: the
-    switch itself waits until every paid person has an approved phone)."""
-    from app import models
-    from app.db import SessionLocal
+    """Remote clock-in off, a location needed, and - as the application always runs - only phone-signed punches counting."""
+    from app.services import device_clock
     assert tenant.put("/api/attendance/settings", json={"allow_remote": False, "require_location": True}).status_code == 200
-    me = tenant.get("/api/client/me").json()
-    cid = me.get("id") or me.get("client", {}).get("id")
-    db = SessionLocal()
-    try:
-        row = db.query(models.DBAttendanceSettings).filter(models.DBAttendanceSettings.client_id == cid).first()
-        row.signed_clock_only = True
-        db.commit()
-    finally:
-        db.close()
+    device_clock.UNSIGNED_ALLOWED = False          # put back after the test by conftest
 
 
 def test_a_traveller_clocks_in_and_out_anywhere_with_nothing_checked(tenant, portal):

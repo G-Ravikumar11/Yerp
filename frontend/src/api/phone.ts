@@ -4,7 +4,7 @@ import { App } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser'
-import { ApiError, get, post, put } from '@/lib/api'
+import { ApiError, get, post } from '@/lib/api'
 import { androidAppNeedsUpdate, clockText, deviceKeyAvailable, keyStatus, makeKey, signText, unlockMessage } from '@/lib/deviceKey'
 import { reportsMockLocation } from '@/lib/mockLocation'
 
@@ -271,4 +271,3 @@ export const decidePhone = (id: number, what: 'approve' | 'reject' | 'revoke', r
 
 export interface SignedClock { on: boolean; without_phone: number; people: string[] }
 export const useSignedClock = () => useQuery({ queryKey: masterPhoneKeys.signed, queryFn: () => get<SignedClock>('/api/attendance/signed-clock'), retry: false })
-export const setSignedClock = (on: boolean, anyway = false) => put<{ message: string; on: boolean }>('/api/attendance/signed-clock', { on, anyway })

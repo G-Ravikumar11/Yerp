@@ -70,6 +70,25 @@ def _as_iphone(self, *args, headers=None, **kwargs):
 
 TestClient.__init__ = _as_iphone
 
+
+@pytest.fixture(autouse=True)
+def _unsigned_clock_for_older_tests():
+    """Every staff clock is signed by an approved phone (device_clock.signed_required). Most tests clock in to test something
+    else - a site's fence, a late mark, payroll - and were written with plain punches, so they keep them; a test about the
+    signing asks for the `signed_only` fixture, which is how the application always runs."""
+    from app.services import device_clock
+    device_clock.UNSIGNED_ALLOWED = True
+    yield
+    device_clock.UNSIGNED_ALLOWED = False
+
+
+@pytest.fixture
+def signed_only():
+    """The application as it runs: no clock-in or clock-out counts unless the person's approved phone signed it."""
+    from app.services import device_clock
+    device_clock.UNSIGNED_ALLOWED = False
+    yield
+
 from app import db as database  # noqa: E402
 import main  # noqa: E402
 from app import models  # noqa: E402

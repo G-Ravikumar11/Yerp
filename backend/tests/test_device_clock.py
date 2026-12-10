@@ -77,7 +77,8 @@ class AndroidPhone:
 # ---- an iPhone: a passkey -----------------------------------------------------------------------------------------------
 
 class IPhone:
-    def __init__(self, origin="https://yalavartiinfra.com", rp="yalavartiinfra.com", uv=True):
+    def __init__(self, origin="https://yalavartiinfra.com", rp="yalavartiinfra.com", uv=True, aaguid=b"\x00" * 16):
+        self.aaguid = aaguid
         self.key = ec.generate_private_key(ec.SECP256R1())
         self.cred_id = uuid.uuid4().bytes + uuid.uuid4().bytes
         self.origin, self.rp, self.uv, self.count = origin, rp, uv, 0
@@ -89,7 +90,7 @@ class IPhone:
         options = options or browser.post("/api/employee/device/passkey/options").json()
         numbers = self.key.public_key().public_numbers()
         cose = cbor2.dumps({1: 2, 3: -7, -1: 1, -2: numbers.x.to_bytes(32, "big"), -3: numbers.y.to_bytes(32, "big")})
-        auth = (hashlib.sha256(self.rp.encode()).digest() + bytes([self._flags(True)]) + struct.pack(">I", 0) + b"\x00" * 16
+        auth = (hashlib.sha256(self.rp.encode()).digest() + bytes([self._flags(True)]) + struct.pack(">I", 0) + self.aaguid
                 + struct.pack(">H", len(self.cred_id)) + self.cred_id + cose)
         data = json.dumps({"type": "webauthn.create", "challenge": options["challenge"], "origin": self.origin, "crossOrigin": False}).encode()
         return browser.post("/api/employee/device/passkey/verify", json={"credential": {
@@ -451,7 +452,7 @@ def test_a_colleague_cannot_decide_about_phones(tenant, portal, staff, colleague
     assert colleague.post("/api/devices/%d/approve" % dev_id).status_code == 403
     assert colleague.post("/api/devices/%d/reject" % dev_id, json={"reason": "no"}).status_code == 403
     assert colleague.get("/api/devices").status_code == 403
-    assert colleague.put("/api/attendance/signed-clock", json={"on": True, "anyway": True}).status_code == 403
+    assert colleague.get("/api/attendance/signed-clock").status_code == 403
     assert device_of(staff["id"])[0][1] == "PENDING"
     approve(tenant, staff["id"])
     assert colleague.post("/api/devices/%d/revoke" % dev_id, json={"reason": "no"}).status_code == 403
@@ -466,15 +467,9 @@ def test_a_colleague_cannot_approve_through_the_inbox(tenant, portal, staff, col
     assert device_of(staff["id"])[0][1] == "PENDING"
 
 
-# ---- signed_clock_only --------------------------------------------------------------------------------------------------
+# ---- every clock is signed ---------------------------------------------------------------------------------------------
 
-def test_with_the_switch_off_the_old_clock_in_still_works(tenant, portal, staff):
-    res = portal.post(url("in"), json={"latitude": SITE[0], "longitude": SITE[1], "accuracy": 20, "device_info": "test"})
-    assert res.status_code == 200, res.text
-
-
-def test_with_the_switch_on_an_unsigned_clock_in_is_refused(tenant, portal, staff, android):
-    assert tenant.put("/api/attendance/signed-clock", json={"on": True}).status_code == 200
+def test_an_unsigned_clock_in_is_always_refused(tenant, portal, staff, android, signed_only):
     res = portal.post(url("in"), json={"latitude": SITE[0], "longitude": SITE[1], "accuracy": 20, "device_info": "test"})
     assert res.status_code == 403 and "phone's own unlock" in res.json()["detail"]
     assert any("phone's own unlock" in r for r in refusals(tenant))
@@ -482,23 +477,19 @@ def test_with_the_switch_on_an_unsigned_clock_in_is_refused(tenant, portal, staf
     assert portal.post(url("out"), json={"latitude": SITE[0], "longitude": SITE[1]}).status_code == 403
 
 
-def test_the_switch_waits_for_everybody_to_have_a_phone(tenant, portal, staff):
+def test_without_an_approved_phone_nobody_clocks_in(tenant, portal, staff, signed_only):
+    res = portal.post(url("in"), json={"latitude": SITE[0], "longitude": SITE[1], "accuracy": 20, "device_info": "test"})
+    assert res.status_code == 403
+
+
+def test_there_is_no_switch_to_turn_signing_off(tenant, portal, staff, signed_only):
     view = tenant.get("/api/attendance/signed-clock").json()
-    assert view["on"] is False and view["without_phone"] == 1
-    res = tenant.put("/api/attendance/signed-clock", json={"on": True})
-    assert res.status_code == 409 and "1 paid person has" in res.json()["detail"]
+    assert view["on"] is True and view["without_phone"] == 1
+    assert tenant.put("/api/attendance/signed-clock", json={"on": False}).status_code in (404, 405)
+    assert tenant.get("/api/attendance/settings").json()["signed_clock_only"] is True
     AndroidPhone().register(portal)
     approve(tenant, staff["id"])
     assert tenant.get("/api/attendance/signed-clock").json()["without_phone"] == 0
-    assert tenant.put("/api/attendance/signed-clock", json={"on": True}).status_code == 200
-    assert tenant.get("/api/attendance/signed-clock").json()["on"] is True
-
-
-def test_the_switch_can_be_forced_and_is_written_to_the_audit_log(tenant, portal, staff):
-    assert tenant.put("/api/attendance/signed-clock", json={"on": True, "anyway": True}).status_code == 200
-    with database.SessionLocal() as db:
-        actions = [a.action for a in db.query(models.DBAuditLog).all()]
-    assert "signed_clock_on" in actions
 
 
 def test_approving_is_written_to_the_audit_log(tenant, portal, staff):
@@ -703,9 +694,7 @@ def test_the_same_phone_with_a_new_key_revokes_the_old_key_and_waits(tenant, por
     assert portal.post(url("in"), json=again.signed(portal, "in")).status_code == 200
 
 
-def test_the_phone_is_told_whether_the_switch_is_on(tenant, portal, staff, android):
-    assert portal.get("/api/employee/device").json()["signed_only"] is False
-    assert tenant.put("/api/attendance/signed-clock", json={"on": True}).status_code == 200
+def test_the_phone_is_told_every_clock_is_signed(tenant, portal, staff, android, signed_only):
     assert portal.get("/api/employee/device").json()["signed_only"] is True
 
 
@@ -740,7 +729,6 @@ def test_a_new_starter_still_onboarding_counts_as_without_a_phone(tenant, portal
         db.query(models.DBEmployeeDevice).filter(models.DBEmployeeDevice.employee_id == staff["id"]).update({"status": "REVOKED"})
         db.commit()
     assert tenant.get("/api/attendance/signed-clock").json()["without_phone"] == 1
-    assert tenant.put("/api/attendance/signed-clock", json={"on": True}).status_code == 409
 
 
 # ---- edges ----------------------------------------------------------------------------------------------------------------
@@ -899,3 +887,28 @@ def test_putting_the_app_on_again_clears_a_request_still_waiting(tenant, portal,
     assert register_with(portal, AndroidPhone()).json()["status"] == "APPROVED"
     assert device_of(staff["id"], "PENDING") == []
 
+
+# ---- a website passkey must be an iPhone's ------------------------------------------------------------------------------
+
+WINDOWS_HELLO = uuid.UUID("08987058-cadc-4b81-b6e1-30de50dcbe96").bytes
+ICLOUD_KEYCHAIN = uuid.UUID("fbfc3007-154e-4ecc-8c0b-6e020557d7bd").bytes
+
+
+def test_a_computer_calling_itself_an_iphone_cannot_set_up_a_passkey(tenant, portal, staff):
+    # The browser says "iPhone", but the passkey was made by Windows Hello: turned away, and nothing is waiting for the Master.
+    res = IPhone(aaguid=WINDOWS_HELLO).register(portal)
+    assert res.status_code == 403 and "not made by an iPhone" in res.json()["detail"]
+    assert device_of(staff["id"]) == []
+
+
+def test_an_iphones_icloud_keychain_passkey_is_taken(tenant, portal, staff):
+    assert IPhone(aaguid=ICLOUD_KEYCHAIN).register(portal).status_code == 200
+
+
+def test_a_non_apple_passkey_approved_before_no_longer_clocks_in(tenant, portal, staff, iphone, signed_only):
+    with database.SessionLocal() as db:
+        db.query(models.DBEmployeeDevice).filter(models.DBEmployeeDevice.employee_id == staff["id"]).update(
+            {"aaguid": "08987058-cadc-4b81-b6e1-30de50dcbe96"})
+        db.commit()
+    res = portal.post(url("in"), json=iphone.punch(portal, "in"))
+    assert res.status_code == 403 and "not made by an iPhone" in res.json()["detail"]

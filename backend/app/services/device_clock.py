@@ -34,6 +34,33 @@ SKEW_SECONDS = 120            # how far a signature's own time may be from the s
 
 PENDING, APPROVED, REJECTED, REVOKED = "PENDING", "APPROVED", "REJECTED", "REVOKED"
 ANDROID, PASSKEY = "android_key", "passkey"
+
+# EVERY CLOCK IS SIGNED (owner, 2026-12-10). A staff clock-in or clock-out counts only when the person's own approved phone
+# signed it: the Y ERP app's key on Android, Face ID (a passkey) on an iPhone. There is no switch to turn it off: a browser
+# can call itself an iPhone, but it cannot sign without the phone the Master approved. People who clock in anywhere, and the
+# Master's own clock, never come here. UNSIGNED_ALLOWED is for the test suite's older tests alone (conftest.py); nothing
+# in the application sets it.
+UNSIGNED_ALLOWED = False
+
+
+def signed_required() -> bool:
+    return not UNSIGNED_ALLOWED
+
+
+# A website passkey must be an iPhone's own (iCloud Keychain). Its maker's number (AAGUID) comes with it; Apple's are below,
+# and an older iPhone sends all zeros. Windows Hello, Google's or Samsung's password managers, 1Password and the rest send
+# their own, and are turned away - so a computer cannot be set up as an "iPhone".
+APPLE_AAGUIDS = frozenset({
+    "fbfc3007-154e-4ecc-8c0b-6e020557d7bd",     # iCloud Keychain
+    "dd4ec289-e01d-41c9-bb89-70fa845d4bf2",     # iCloud Keychain (managed)
+    "00000000-0000-0000-0000-000000000000",     # older iPhones, which do not say
+    "",
+})
+NOT_AN_IPHONE = "This passkey was not made by an iPhone. Clock-in on the website is set up with Face ID on an iPhone only; on Android, use the Y ERP app."
+
+
+def apple_passkey(aaguid) -> bool:
+    return str(aaguid or "").strip().lower() in APPLE_AAGUIDS
 KIND_LABEL = {ANDROID: "Android app", PASSKEY: "iPhone (website)"}
 
 
@@ -156,9 +183,8 @@ def my_status(db, client_id, employee_id) -> dict:
     row = approved_device(db, client_id, employee_id) or db.query(models.DBEmployeeDevice).filter(
         models.DBEmployeeDevice.client_id == client_id, models.DBEmployeeDevice.employee_id == employee_id
     ).order_by(models.DBEmployeeDevice.id.desc()).first()
-    # The screens keep the ordinary clock buttons for somebody without an approved phone until the switch is on.
-    settings = db.query(models.DBAttendanceSettings).filter(models.DBAttendanceSettings.client_id == client_id).first()
-    signed_only = bool(settings is not None and settings.signed_clock_only)
+    # Every clock is signed: without an approved phone the screens show no clock buttons, only how to get one.
+    signed_only = signed_required()
     if row is None:
         return {"status": "none", "signed_only": signed_only}
     out = device_view(row)
@@ -323,6 +349,9 @@ def register_passkey(db, client_id, emp, body) -> dict:
     except Exception as error:
         db.commit()
         raise HTTPException(400, _verify_reason(error))
+    if not apple_passkey(done.aaguid):
+        db.commit()
+        raise HTTPException(403, NOT_AN_IPHONE)
     credential_id = bytes_to_base64url(done.credential_id)
     if db.query(models.DBEmployeeDevice).filter(models.DBEmployeeDevice.credential_id == credential_id).first():
         db.commit()
@@ -394,18 +423,20 @@ class Signed:
 
 
 def gate(db, client_id, emp, purpose, body, settings, ip="", device_info="", selfie=b"") -> Optional[Signed]:
-    """Is this punch signed by the person's approved phone? None when it carries no code and the company has not switched
-    signed punches on (the old way still works while the rollout is on); a Signed when it is signed and right; else it is
-    refused, and written down."""
+    """Is this punch signed by the person's approved phone? A Signed when it is signed and right; else it is refused, and
+    written down. (None, for an unsigned punch, only in the older tests: see UNSIGNED_ALLOWED.)"""
     body = body or {}
     nonce = str(body.get("nonce") or "").strip()
     if not nonce:
-        if settings is not None and getattr(settings, "signed_clock_only", False):
+        if signed_required():
             refuse(db, client_id, emp, "Clocking in now needs your approved phone's own unlock: use the Y ERP app on Android, or the website on your registered iPhone. A password alone is not enough.", ip=ip, device=device_info)
         return None
     dev = approved_device(db, client_id, emp.id)
     if dev is None:
         refuse(db, client_id, emp, "No approved phone: ask the Master to approve this phone before you clock in.", ip=ip, device=device_info)
+    if dev.kind == PASSKEY and not apple_passkey(dev.aaguid):
+        # Approved before only an iPhone's passkey was taken: it no longer counts, and the person sets up their iPhone again.
+        refuse(db, client_id, emp, NOT_AN_IPHONE, ip=ip, device=device_info)
     code = db.query(models.DBClockChallenge).filter(models.DBClockChallenge.nonce == nonce).first()
     if code is None:
         refuse(db, client_id, emp, "That code is not valid. Ask for a new one and try again.", ip=ip, device=device_info)
