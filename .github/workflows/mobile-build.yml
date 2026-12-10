@@ -117,23 +117,8 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon
 
-      # android-v<run>: what /api/app/android/latest reads. Master (or main) only, like the screens below, and only a build
-      # that was signed: an unsigned one would be refused by the phone, and a debug one cannot update a release one.
-      - name: Publish the signed APK
-        if: env.ANDROID_KEYSTORE_PATH != '' && (github.ref_name == 'master' || github.ref_name == 'main')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -e
-          n=${{ github.run_number }}
-          apk=$(ls mobile/android/app/build/outputs/apk/release/*.apk | grep -v unsigned | head -n 1)
-          test -n "$apk" || { echo "No signed APK was produced"; exit 1; }
-          cp "$apk" "Yerp-$n.apk"
-          gh release delete "android-v$n" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "android-v$n" "Yerp-$n.apk" --target "$GITHUB_SHA" --title "Y ERP 1.0.$n" --notes "Y ERP 1.0.$n (${GITHUB_SHA::7}), signed. Install over the old one; nothing is lost."
-          gh release list --limit 200 --json tagName -q '.[].tagName' | grep '^android-v' | sed 's/^android-v//' | sort -n | head -n -5 |
-            while read -r old; do gh release delete "android-v$old" --yes --cleanup-tag; done
-
+      # The builds are kept before anything is published, so a GitHub hiccup while publishing never loses them. The Play
+      # bundle and the signed APK are kept 90 days (the most a public repository allows): long enough to upload to Play.
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -146,7 +131,38 @@ jobs:
         with:
           name: Yerp-Android-PlayStore-AAB
           path: mobile/android/app/build/outputs/bundle/release/*.aab
-          retention-days: 14
+          retention-days: 90
+
+      - name: Upload signed release APK
+        if: env.ANDROID_KEYSTORE_PATH != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Yerp-Android-Signed-APK
+          path: mobile/android/app/build/outputs/apk/release/*.apk
+          retention-days: 90
+
+      # android-v<run>: what /api/app/android/latest reads. Master (or main) only, like the screens below, and only a build
+      # that was signed: an unsigned one would be refused by the phone, and a debug one cannot update a release one.
+      # GitHub's release API sometimes answers 500 for a moment, so creating the release is tried four times.
+      - name: Publish the signed APK
+        if: env.ANDROID_KEYSTORE_PATH != '' && (github.ref_name == 'master' || github.ref_name == 'main')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          n=${{ github.run_number }}
+          apk=$(ls mobile/android/app/build/outputs/apk/release/*.apk | grep -v unsigned | head -n 1)
+          test -n "$apk" || { echo "No signed APK was produced"; exit 1; }
+          cp "$apk" "Yerp-$n.apk"
+          ok=
+          for attempt in 1 2 3 4; do
+            gh release delete "android-v$n" --yes --cleanup-tag 2>/dev/null || true
+            if gh release create "android-v$n" "Yerp-$n.apk" --target "$GITHUB_SHA" --title "Y ERP 1.0.$n" --notes "Y ERP 1.0.$n (${GITHUB_SHA::7}), signed. Install over the old one; nothing is lost."; then ok=1; break; fi
+            echo "Publishing failed (attempt $attempt); trying again shortly"; sleep 20
+          done
+          test -n "$ok" || { echo "Could not publish the signed APK"; exit 1; }
+          gh release list --limit 200 --json tagName -q '.[].tagName' | grep '^android-v' | sed 's/^android-v//' | sort -n | head -n -5 |
+            while read -r old; do gh release delete "android-v$old" --yes --cleanup-tag; done
 
       # Over-the-air updates: published from master (or main) only, never from a working branch such as abhi: a phone
       # must not be handed screens nobody has merged. The screens alone, as web-<run>.zip on a release tagged web-v<run>. The server's
