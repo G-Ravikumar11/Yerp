@@ -6,8 +6,11 @@ import { attKeys, setJobLockExempt, useJobLock, useJobLockWeek, type JobLock, ty
 import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatDate } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 const mapUrl = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat},${lng}`
+// A sentence in a table cell wraps at a readable width, so one long reason does not make the table as wide as the sentence.
+const WRAP = 'block min-w-48 max-w-sm whitespace-normal'
 const away = (m: number | null) => (m == null ? '' : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`)
 
 /** Who may clock in where, the sites that cannot be checked yet, who was turned away, and punches worth a second look. */
@@ -24,7 +27,7 @@ export function JobLockTab() {
   const refused: TableColumn<JobLock['refused'][number]>[] = [
     { id: 'at', header: 'When', cell: (r) => <span className="whitespace-nowrap">{formatDate(r.at)} {r.at.slice(11, 16)}</span> },
     { id: 'who', header: 'Who', cell: (r) => <span className="font-medium">{r.employee}</span> },
-    { id: 'why', header: 'Why it was refused', cell: (r) => r.reason },
+    { id: 'why', header: 'Why it was refused', cell: (r) => <span className={WRAP}>{r.reason}</span> },
     { id: 'away', header: 'Away', align: 'right', hideBelow: 'md', cell: (r) => away(r.distance_m) },
     { id: 'map', header: '', cell: (r) => (r.lat ? <a href={mapUrl(r.lat, r.lng)} target="_blank" rel="noreferrer" className="text-[13px] text-primary underline underline-offset-4">Map</a> : '') },
     { id: 'allow', header: '', align: 'right', cell: (r) => (r.exempt ? <Badge tone="warning">Allowed anywhere</Badge> : allow(r.employee_id, r.employee)) },
@@ -33,19 +36,19 @@ export function JobLockTab() {
     { id: 'who', header: 'Who', cell: (r) => <div><div className="font-medium">{r.name || 'Unknown'}</div><div className="text-xs text-muted-foreground">{r.job_title}</div></div> },
     { id: 'n', header: 'Refused', align: 'right', cell: (r) => <span className="tabular-nums">{r.refused} {r.repeat && <Badge tone="warning">Again and again</Badge>}</span> },
     { id: 'd', header: 'On days', align: 'right', hideBelow: 'md', cell: (r) => r.days },
-    { id: 'why', header: 'Usually because', hideBelow: 'md', cell: (r) => <span className="text-[13px]">{r.reason}</span> },
+    { id: 'why', header: 'Usually because', hideBelow: 'md', cell: (r) => <span className={cn(WRAP, 'max-w-xs text-[13px]')}>{r.reason}</span> },
     { id: 'last', header: 'Last', hideBelow: 'lg', cell: (r) => <span className="whitespace-nowrap">{formatDate(r.last_at)} {r.last_at.slice(11, 16)}</span> },
     { id: 'allow', header: '', align: 'right', cell: (r) => (r.exempt ? <Badge tone="warning">Allowed anywhere</Badge> : allow(r.employee_id, r.name)) },
   ]
   const flagged: TableColumn<JobLock['flagged'][number]>[] = [
     { id: 'on', header: 'Day', cell: (r) => <span className="whitespace-nowrap">{formatDate(r.date)} {r.clock_in.slice(0, 5)}</span> },
     { id: 'who', header: 'Who', cell: (r) => <span className="font-medium">{r.employee}</span> },
-    { id: 'flag', header: 'Worth a look', cell: (r) => r.flag },
+    { id: 'flag', header: 'Worth a look', cell: (r) => <span className={WRAP}>{r.flag}</span> },
     { id: 'map', header: '', cell: (r) => (r.lat ? <a href={mapUrl(r.lat, r.lng)} target="_blank" rel="noreferrer" className="text-[13px] text-primary underline underline-offset-4">Map</a> : '') },
   ]
   const staff: TableColumn<JobLock['staff'][number]>[] = [
     { id: 'who', header: 'Who', cell: (r) => <div><div className="font-medium">{r.name}</div><div className="text-xs text-muted-foreground">{r.job_title}</div></div> },
-    { id: 'sites', header: 'May clock in at', cell: (r) => (r.exempt ? <Badge tone="warning">Anywhere</Badge> : `${d.office_set ? 'Office, ' : ''}${r.sites.length ? r.sites.join(', ') : 'any site'}`) },
+    { id: 'sites', header: 'May clock in at', cell: (r) => (r.exempt ? <Badge tone="warning">Anywhere</Badge> : <span className={WRAP}>{`${d.office_set ? 'Office, ' : ''}${r.sites.length ? r.sites.join(', ') : 'any site'}`}</span>) },
     {
       id: 'x', header: 'Field staff', cell: (r) => (
         <label className="flex items-center gap-2 text-[13px]">
@@ -55,7 +58,8 @@ export function JobLockTab() {
     },
   ]
   return (
-    <div className="grid gap-6">
+    // minmax(0, 1fr): a wide table scrolls inside its own box instead of stretching the whole tab past the screen.
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       {!d.on && <p role="alert" className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">Site Lock is off, so staff can clock in from anywhere. Switch it on in Settings.</p>}
       <StatGrid className="xl:grid-cols-3">
         <Stat label="Site Lock" value={d.on ? 'On' : 'Off'} tone={d.on ? 'success' : 'warning'} />
