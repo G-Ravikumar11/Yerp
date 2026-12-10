@@ -89,6 +89,9 @@ class DBEmployee(Base):
     emergency_phone = Column(String, default="")
     # Field staff with no fixed site: Job Lock lets them clock in anywhere.
     job_lock_exempt = Column(Boolean, default=False)
+    # The Master's own attendance record (services/master_clock.py): made the first time the Master clocks in, signs in to
+    # nothing, clocks in anywhere, is never marked absent and is never on the payroll.
+    is_master = Column(Boolean, default=False)
 
     # Optional; the employee gives them in their own portal. Aadhaar is kept as 12 digits and shown masked to HR.
     gender = Column(String, default="")

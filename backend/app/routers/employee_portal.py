@@ -41,6 +41,8 @@ from app.services.employee_portal import (
     check_clock_in_location,
     clock_out_flag,
     job_lock_check,
+    clocks_anywhere,
+    ANYWHERE_LABEL,
     same_device_flag,
     minutes_since,
     running_shift,
@@ -339,11 +341,14 @@ def employee_clock_in(request: Request, body: dict = None, db: Session = Depends
         raise HTTPException(status_code=403, detail="Your role does not clock in.")
     # Signed by the person's approved phone, or turned away. When it is signed, the position that counts is the one the
     # server saved with the code, never one sent with the punch.
-    signed = device_clock.gate(db, client_id, me, "in", body, settings, ip, device, selfie)
+    # Somebody travelling clocks in wherever they are: no approved phone, no location, no site asked for.
+    anywhere = clocks_anywhere(me)
+    signed = None if anywhere else device_clock.gate(db, client_id, me, "in", body, settings, ip, device, selfie)
     if signed:
         lat, lng, accuracy, mock, device_id, selfie = signed.lat, signed.lng, signed.accuracy, signed.mock, signed.device_id, signed.selfie
     locked_site, flag = job_lock_check(db, client_id, me, settings, lat, lng, accuracy, ip, device, mock)
-    check_clock_in_location(db, client_id, settings, lat, lng)
+    if not anywhere:
+        check_clock_in_location(db, client_id, settings, lat, lng)
     flag = "; ".join(x for x in (flag, same_device_flag(db, client_id, emp_id, device_id, today)) if x)
     if lat and lng:
         if settings and settings.office_lat and settings.office_lng:
@@ -381,6 +386,8 @@ def employee_clock_in(request: Request, body: dict = None, db: Session = Depends
     if site:
         check_type = "site"
         loc_label = loc_label or "%s %s" % (site.number, site.name)
+    elif anywhere:
+        loc_label = loc_label or ANYWHERE_LABEL
     if existing:
         # A row may already exist for today (e.g. marked absent); reuse it
         # rather than creating a duplicate for the same employee and date.
@@ -443,7 +450,8 @@ def employee_clock_out(request: Request, body: dict = None, db: Session = Depend
     me = db.query(models.DBEmployee).filter(models.DBEmployee.id == att.employee_id, models.DBEmployee.client_id == client_id).first()
     settings = attendance_settings_for(db, client_id)
     ip = request.client.host if request.client else ""
-    signed = device_clock.gate(db, client_id, me, "out", body, settings, ip, str((body or {}).get("device_info") or ""))
+    signed = None if clocks_anywhere(me) else device_clock.gate(db, client_id, me, "out", body, settings, ip,
+                                                                 str((body or {}).get("device_info") or ""))
     lat, lng = (signed.lat, signed.lng) if signed else ((body or {}).get("latitude"), (body or {}).get("longitude"))
     left = clock_out_flag(db, client_id, me, settings, lat, lng)
     if left:

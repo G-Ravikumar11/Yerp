@@ -21,6 +21,8 @@ export interface MyPhone {
   status: PhoneStatus
   /** The Master's switch "Only phone-signed clock-ins count". Off: the ordinary clock still works for anybody. */
   signed_only?: boolean
+  /** This person clocks in and out wherever they are (they travel, or HR said so): the plain buttons, nothing checked. */
+  anywhere?: boolean
   id?: number
   kind?: 'android_key' | 'passkey'
   kind_label?: string
@@ -181,6 +183,8 @@ export type ClockGate =
 export function useClockGate(): ClockGate {
   const me = useMyPhone()
   const gate = useStrictGate(me)
+  // Somebody who clocks in anywhere is never held to the phone: the plain buttons, even on a registered phone.
+  if (me.data?.anywhere) return { state: 'plain' }
   if (gate.state !== 'blocked') return gate
   // Only the server saying the switch is on holds anybody back. Until it has answered, wait. If it cannot be asked, the
   // ordinary clock stays: the server still takes an unsigned punch while the switch is off, and refuses it when it is on.

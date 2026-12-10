@@ -8,6 +8,7 @@ import { useInbox } from '@/api/approvals'
 import { attentionHref, useAttention, useCashFlow, usePayables, useProjectPnl, useReceivables, useRetention, type AttentionItem } from '@/api/dashboard'
 import { Figure } from './Figure'
 import { SetupCheck } from './SetupCheck'
+import { MasterClock } from './MasterClock'
 import { useCosts } from '@/api/costs'
 import { useSafety } from '@/api/safety'
 import { useSession } from '@/lib/session'
@@ -99,7 +100,7 @@ function AttentionRow({ item }: { item: AttentionItem }) {
 }
 
 export default function DashboardPage() {
-  const { user, can } = useSession()
+  const { user, can, isOwner } = useSession()
   const money = can('bills.view_all')
   const reports = can('reports.view')
 
@@ -185,6 +186,7 @@ export default function DashboardPage() {
         }
         actions={
           <>
+            {isOwner && <MasterClock />}
             <Button variant={waiting ? 'primary' : 'outline'} asChild>
               <Link to="/approvals">
                 <CheckCheck /> {waiting ? `${waiting} waiting on you` : 'Approvals'}

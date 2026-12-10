@@ -559,6 +559,17 @@ def job_lock_refuse(db, client_id, emp, why, lat=0.0, lng=0.0, accuracy=0.0, dis
     raise HTTPException(status_code=403, detail=why)
 
 
+# Where a clock-in from anywhere says it was, when the phone gave no place of its own.
+ANYWHERE_LABEL = "Anywhere (travelling)"
+
+
+def clocks_anywhere(emp) -> bool:
+    """Whoever clocks in and out wherever they are, with nothing checked: no Site Lock, no location, no approved phone. The
+    people who travel (HR's "Clock in anywhere", on the Job Lock tab) and the Master's own record. Their punches are still
+    written down with whatever position the phone gave."""
+    return bool(emp is not None and (getattr(emp, "job_lock_exempt", False) or getattr(emp, "is_master", False)))
+
+
 def job_lock_check(db, client_id, emp, settings, lat, lng, accuracy=None, ip="", device="", mock=False):
     """Job Lock, on the server where a phone cannot talk its way past it. Returns (the site they are on, or None; anything
     worth a second look). Refuses a clock-in with no position, with a position too unsure to trust, or outside every place
@@ -566,7 +577,7 @@ def job_lock_check(db, client_id, emp, settings, lat, lng, accuracy=None, ip="",
     goes through and says so, and HR sees it in Job Lock."""
     if settings is not None and settings.job_lock is False:
         return None, ""
-    if getattr(emp, "job_lock_exempt", False):
+    if clocks_anywhere(emp):
         return None, ""
     if mock:
         # The phone itself says its position is being supplied by a mock-location app. Refused and written down, like
@@ -636,7 +647,7 @@ def same_device_flag(db, client_id, emp_id, device_id, today) -> str:
 
 def clock_out_flag(db, client_id, emp, settings, lat, lng) -> str:
     """Clocking out is never refused - nobody is held on the clock - but leaving from somewhere else is shown to HR."""
-    if (settings is not None and settings.job_lock is False) or getattr(emp, "job_lock_exempt", False):
+    if (settings is not None and settings.job_lock is False) or clocks_anywhere(emp):
         return ""
     places, unfenced = job_lock_places(db, client_id, emp, settings)
     if not places or unfenced:

@@ -181,6 +181,7 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
     query = db.query(models.DBEmployee).filter(
         models.DBEmployee.client_id == client_id,
         models.DBEmployee.status.notin_(PAYROLL_EXCLUDED_STATUSES),
+        models.DBEmployee.is_master.isnot(True),          # the Master's own attendance record is not paid
     )
     if employee_ids:
         query = query.filter(models.DBEmployee.id.in_(employee_ids))

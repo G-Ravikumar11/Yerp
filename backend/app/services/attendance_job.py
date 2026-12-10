@@ -82,7 +82,7 @@ def mark_absences(db, client_id, settings, day, holidays):
     for emp in db.query(models.DBEmployee).filter(
             models.DBEmployee.client_id == client_id, models.DBEmployee.id.in_(tracked - seen - on_leave),
             models.DBEmployee.status.notin_(PAYROLL_EXCLUDED_STATUSES)).all():
-        if not _on_books(emp, day) or not clocks_in(emp):
+        if not _on_books(emp, day) or not clocks_in(emp) or getattr(emp, "is_master", False):
             continue
         db.add(models.DBAttendance(client_id=client_id, employee_id=emp.id, date=iso, status="absent",
                                    check_type="system", notes=ABSENT_NOTE))

@@ -55,7 +55,13 @@ def passkey_verify(request: Request, body: dict = None, db: Session = Depends(ge
 @router.get("/api/employee/device")
 def my_phone(request: Request, db: Session = Depends(get_read_db)):
     emp, client_id = _me(request, db)
-    return device_clock.my_status(db, client_id, emp.id)
+    out = device_clock.my_status(db, client_id, emp.id)
+    # Somebody who clocks in anywhere is never held to the phone: their clock shows the plain buttons.
+    from app.services.employee_portal import clocks_anywhere
+    out["anywhere"] = clocks_anywhere(emp)
+    if out["anywhere"]:
+        out["signed_only"] = False
+    return out
 
 
 @router.post("/api/employee/attendance/challenge")
@@ -73,6 +79,28 @@ def _master(request, db):
     client = get_client_user(request, db)
     refuse_colleague(request)
     return client
+
+
+# ---- the Master's own clock ------------------------------------------------------------------------------------------------
+
+@router.get("/api/master/attendance/today")
+def master_today(request: Request, db: Session = Depends(get_read_db)):
+    from app.services import master_clock
+    return master_clock.today(db, _master(request, db))
+
+
+@router.post("/api/master/attendance/clock-in")
+def master_clock_in(request: Request, body: dict = None, db: Session = Depends(get_db)):
+    """The Master clocks in from wherever they are: nothing is checked."""
+    from app.services import master_clock
+    client = _master(request, db)
+    return master_clock.clock_in(db, client, body, request.client.host if request.client else "")
+
+
+@router.post("/api/master/attendance/clock-out")
+def master_clock_out(request: Request, body: dict = None, db: Session = Depends(get_db)):
+    from app.services import master_clock
+    return master_clock.clock_out(db, _master(request, db), body)
 
 
 def _who(client) -> str:

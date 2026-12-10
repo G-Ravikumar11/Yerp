@@ -97,7 +97,7 @@ export function JobLockTab() {
       </section>
       <section>
         <h2 className="mb-2 text-base font-semibold">Who may clock in where</h2>
-        <p className="mb-2 text-[13px] text-muted-foreground">Sites come from each person&rsquo;s assignment (Employees, Access). Tick Anywhere only for field staff with no fixed site.</p>
+        <p className="mb-2 text-[13px] text-muted-foreground">Sites come from each person&rsquo;s assignment (Employees, Access). Tick Anywhere for people who travel or have no fixed site: they just press Clock in and Clock out wherever they are, with no location, approved phone or biometric needed.</p>
         <DataTable label="Staff under Site Lock" rows={d.staff} columns={staff} rowKey={(r) => r.id} empty="No staff yet." />
       </section>
     </div>
