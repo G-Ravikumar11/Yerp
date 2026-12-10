@@ -142,7 +142,7 @@ for _path in PAGES:
 # page is drawn by the app's script, so the files it is drawn with - the scripts and styles, its photos, the logo and icons,
 # and the public figures it reads - stay open too: blocked, Google sees an empty page and keeps an old copy instead. The
 # longer rule wins, so these open their own folders and leave the rest of /next/ and /api/ closed.
-ROBOTS_OPEN = ("/$", "/projects", "/next/jobs", "/next/assets/", "/next/site/", "/next/brand/", "/next/icons/", "/next/favicon",
+ROBOTS_OPEN = ("/$", "/projects", "/privacy", "/delete-account", "/next/jobs", "/next/assets/", "/next/site/", "/next/brand/", "/next/icons/", "/next/favicon",
                "/next/logo.png", "/next/manifest.webmanifest", "/api/public/site")
 
 
@@ -158,7 +158,8 @@ async def sitemap(request: Request):
     # The front page and its projects page. The careers page needs the company's reference in its link, which the front
     # page carries.
     return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-                    '<url><loc>%s/</loc></url><url><loc>%s/projects</loc></url></urlset>' % (base, base),
+                    '<url><loc>%s/</loc></url><url><loc>%s/projects</loc></url>'
+                    '<url><loc>%s/privacy</loc></url></urlset>' % (base, base, base),
                     media_type="application/xml")
 
 
@@ -183,6 +184,9 @@ ROOT_FILES = {
     "/favicon.ico": (os.path.join(FRONTEND_DIST, "favicon.ico"), "image/x-icon"),
     "/favicon.svg": (os.path.join(FRONTEND_DIST, "favicon.svg"), "image/svg+xml"),
     "/favicon-32.png": (os.path.join(FRONTEND_DIST, "favicon-32.png"), "image/png"),
+    # The privacy policy and the account deletion page: the addresses given to Google Play and linked from the app.
+    "/privacy": (os.path.join(FRONTEND_DIST, "privacy.html"), "text/html"),
+    "/delete-account": (os.path.join(FRONTEND_DIST, "delete-account.html"), "text/html"),
 }
 for _path, (_file_path, _type) in ROOT_FILES.items():
     app.add_api_route(_path, _file(_file_path, _type), methods=["GET"], include_in_schema=False)

@@ -171,3 +171,18 @@ def test_the_projects_page_is_served_and_in_the_sitemap(client, monkeypatch, tmp
     assert page.status_code == 200 and "<title>Projects | " in page.text
     assert "/projects</loc>" in client.get("/sitemap.xml").text
     assert "Allow: /projects" in client.get("/robots.txt").text
+
+
+def test_the_privacy_policy_and_account_deletion_pages_are_public(client):
+    """Google Play is given /privacy and /delete-account: each is a page of its own (frontend/public, copied into the build),
+    served at the root, open to search engines, and the policy is in the sitemap."""
+    import os
+    from app.core import static
+    public = os.path.join(os.path.dirname(static.FRONTEND_DIST), "public")
+    for path, name in (("/privacy", "privacy.html"), ("/delete-account", "delete-account.html")):
+        assert static.ROOT_FILES[path][0] == os.path.join(static.FRONTEND_DIST, name)
+        with open(os.path.join(public, name), encoding="utf8") as f:
+            page = f.read()
+        assert "info@yalavartiinfra.com" in page and ('href="/privacy"' in page or 'href="/delete-account"' in page)
+        assert allowed(client.get("/robots.txt").text, path), path
+    assert "/privacy</loc>" in client.get("/sitemap.xml").text
