@@ -152,7 +152,7 @@ automatically; do not run it against production.
 ## Checking a deploy
 
 ```bash
-curl https://your-app.up.railway.app/api/health
+curl https://yalavartiinfra.com/api/health
 ```
 
 `{"status":"ok","database":"ok"}` means the process is up and the database

@@ -2,11 +2,6 @@ name: Build Mobile Apps (Android & iOS)
 
 on:
   workflow_dispatch:
-    inputs:
-      api_base_url:
-        description: 'Backend API Base URL (e.g. https://your-app.up.railway.app)'
-        required: false
-        default: ''
   push:
     branches:
       - main
@@ -55,7 +50,7 @@ jobs:
       - name: Build Web Assets for Mobile
         working-directory: frontend
         env:
-          VITE_API_BASE_URL: ${{ inputs.api_base_url || secrets.VITE_API_BASE_URL || 'https://yerp-production.up.railway.app' }}
+          VITE_API_BASE_URL: https://yalavartiinfra.com  # the company's own domain, never a Railway address
           VITE_WEB_VERSION: ${{ github.run_number }}
         run: npm run build:mobile
 
@@ -222,7 +217,7 @@ jobs:
       - name: Build Web Assets for Mobile
         working-directory: frontend
         env:
-          VITE_API_BASE_URL: ${{ inputs.api_base_url || secrets.VITE_API_BASE_URL || 'https://yerp-production.up.railway.app' }}
+          VITE_API_BASE_URL: https://yalavartiinfra.com  # the company's own domain, never a Railway address
           VITE_WEB_VERSION: ${{ github.run_number }}
         run: npm run build:mobile
 

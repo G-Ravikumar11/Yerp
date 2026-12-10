@@ -30,7 +30,6 @@ frontend (Vite + React)
 2. Go to your repository on GitHub and click the **Actions** tab.
 3. In the sidebar, select **Build Mobile Apps (Android & iOS)**.
 4. Click **Run workflow**:
-   - (Optional) Enter your backend URL into `Backend API Base URL` (e.g. `https://your-yerp.up.railway.app`).
    - Click the green **Run workflow** button.
 5. GitHub will spin up an **Ubuntu runner** for Android and a **macOS runner** for iOS in parallel.
 
@@ -110,14 +109,9 @@ still load, and a download says "Install the latest version of the app to downlo
 
 ## 4. Connecting the Mobile App to Your Backend
 
-When running inside a native mobile wrapper (Android / iOS), the app needs to know where your live API lives:
-
-1. **Via GitHub Repository Secrets (Permanent):**
-   - In GitHub: **Settings** → **Secrets and variables** → **Actions** → **New repository secret**.
-   - Name: `VITE_API_BASE_URL`
-   - Value: `https://your-yerp.up.railway.app` (your Railway backend URL)
-2. **Via Workflow Dispatch Input (Per-Run):**
-   - You can enter the API URL dynamically each time you trigger the workflow manually.
+The app always talks to the company's own domain, **https://yalavartiinfra.com** (set in
+`.github/workflows/mobile-build.yml`). There is no secret or per-run setting for it, and no Railway address is used:
+removing or renaming Railway's own `*.up.railway.app` domain cannot cut the phones off.
 
 ---
 
