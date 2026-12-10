@@ -1,12 +1,10 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Camera, Fingerprint, LogIn, LogOut, Smartphone } from 'lucide-react'
+import { Fingerprint, LogIn, LogOut, Smartphone } from 'lucide-react'
 import { prepareWebPunch, sendWebPunch, type Blocked, type Ready } from '@/api/phone'
 import { staffKeys } from '@/api/staff'
 import { Button } from '@/components/ui'
 import { useAction } from '@/lib/mutate'
-import { selfieDataUrl } from '@/lib/selfie'
-import { toast } from '@/stores/toast'
 import { cn } from '@/lib/utils'
 import { ChangePhoneAsk } from './ChangePhoneAsk'
 
@@ -31,12 +29,11 @@ export function GateNotice({ gate, className }: { gate: Blocked; className?: str
 }
 
 /**
- * The website's clock for an iPhone whose passkey the Master approved. A clock-in needs a selfie (a picture of the person, from
- * the front camera); then the phone's unlock (Face ID, Touch ID or the passcode) confirms it. The one-time code and the
+ * The website's clock for an iPhone whose passkey the Master approved: the phone's unlock (Face ID, Touch ID or the passcode)
+ * confirms each clock-in and clock-out. The one-time code and the
  * position are fetched first, so the passkey prompt is the very next thing after the tap that asks for it.
  */
 export function PasskeyPunch({ working, variant = 'web' }: { working: boolean; variant?: 'web' | 'app' }) {
-  const camera = useRef<HTMLInputElement>(null)
   const [ready, setReady] = useState<Ready | null>(null)
   const refresh = { invalidate: [staffKeys.clock, staffKeys.today, staffKeys.dashboard] }
   const prepare = useAction((a: { which: 'in' | 'out'; selfie: string | null }) => prepareWebPunch(a.which, a.selfie), { success: false, onSuccess: (r) => setReady(r) })
@@ -67,22 +64,10 @@ export function PasskeyPunch({ working, variant = 'web' }: { working: boolean; v
     )
   }
 
-  return (
-    <>
-      <input ref={camera} type="file" accept="image/*" capture="user" hidden aria-label="Selfie for the clock-in"
-        onChange={async (e) => {
-          const f = e.target.files?.[0]
-          e.target.value = ''
-          if (!f) return
-          const selfie = await selfieDataUrl(f)
-          if (!selfie) { toast.error('That picture could not be used. Take the selfie again.'); return }
-          prepare.mutate({ which: 'in', selfie })
-        }} />
-      {app ? (
-        <button type="button" disabled={busy} onClick={() => camera.current?.click()} className={main}><Camera className="mr-1.5 inline size-4" />{prepare.isPending ? 'Getting ready…' : 'Take a selfie to clock in'}</button>
-      ) : (
-        <Button size="lg" loading={prepare.isPending} onClick={() => camera.current?.click()}><LogIn /> Clock in with a selfie</Button>
-      )}
-    </>
+  // No selfie: the iPhone's own Face ID (or passcode), asked for by the passkey, is the check.
+  return app ? (
+    <button type="button" disabled={busy} onClick={() => prepare.mutate({ which: 'in', selfie: null })} className={main}><Fingerprint className="mr-1.5 inline size-4" />{prepare.isPending ? 'Getting ready…' : 'Clock in with Face ID'}</button>
+  ) : (
+    <Button size="lg" loading={prepare.isPending} onClick={() => prepare.mutate({ which: 'in', selfie: null })}><LogIn /> Clock in with Face ID</Button>
   )
 }

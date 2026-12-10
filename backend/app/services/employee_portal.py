@@ -564,6 +564,28 @@ def job_lock_refuse(db, client_id, emp, why, lat=0.0, lng=0.0, accuracy=0.0, dis
     raise HTTPException(status_code=403, detail=why)
 
 
+# WHERE A CLOCK IS PRESSED. Staff clock in and out from the Y ERP app on an Android phone, or from the website on an iPhone
+# (which has no app) with Face ID - never from the website on a computer or an Android phone. People who clock in anywhere
+# are not held to it, and nor is the Master's own clock (services/master_clock.py). An iPhone is told by its browser's own
+# description, which anybody can imitate: the lock that counts is the Face ID passkey, which only an iPhone can set up.
+_IOS_AGENT = ("iphone", "ipad", "ipod")
+WEB_CLOCK_REFUSAL = ("Clocking in and out is not on the website. Use the Y ERP app on your Android phone, or this website on "
+                     "your iPhone with Face ID.")
+
+
+def is_ios_browser(request) -> bool:
+    agent = (request.headers.get("user-agent") or "").lower() if request is not None else ""
+    return any(k in agent for k in _IOS_AGENT)
+
+
+def refuse_web_clock(request, emp) -> None:
+    """403 for a clock-in or clock-out (or its Face ID code) sent from the website on anything but an iPhone."""
+    from app.core.app_limits import channel_of
+    if clocks_anywhere(emp) or channel_of(request) == "app" or is_ios_browser(request):
+        return
+    raise HTTPException(status_code=403, detail=WEB_CLOCK_REFUSAL)
+
+
 # Where a clock-in from anywhere says it was, when the phone gave no place of its own.
 ANYWHERE_LABEL = "Anywhere (travelling)"
 

@@ -57,6 +57,19 @@ for _k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"):
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+# Every test browser says it is an iPhone's Safari: the website clocks staff in on an iPhone only (employee_portal.
+# refuse_web_clock), and the clock tests are written for one. A test about another browser sends its own User-Agent.
+IPHONE_AGENT = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+                "Version/17.5 Mobile/15E148 Safari/604.1")
+_plain_init = TestClient.__init__
+
+
+def _as_iphone(self, *args, headers=None, **kwargs):
+    _plain_init(self, *args, headers={"user-agent": IPHONE_AGENT, **(headers or {})}, **kwargs)
+
+
+TestClient.__init__ = _as_iphone
+
 from app import db as database  # noqa: E402
 import main  # noqa: E402
 from app import models  # noqa: E402

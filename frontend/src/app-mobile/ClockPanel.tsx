@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import { Camera, Coffee, LogIn, LogOut, MapPin } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Coffee, LogIn, LogOut, MapPin } from 'lucide-react'
 import { breakFor, clock, staffKeys, useClock, useToday } from '@/api/staff'
 import { useClockGate } from '@/api/phone'
 import { Skeleton } from '@/components/ui'
 import { GateNotice, PasskeyPunch } from '@/features/staff/PhoneGate'
 import { useAction } from '@/lib/mutate'
-import { selfieDataUrl } from '@/lib/selfie'
 import { cn } from '@/lib/utils'
 import { Sheet } from './ui'
 
@@ -28,16 +27,8 @@ export function ClockPanel() {
   // Who may clock from where: the app's key, the website's passkey, or nothing until the Master approves a phone.
   const gate = useClockGate()
   const refresh = { invalidate: [staffKeys.clock, staffKeys.today, staffKeys.dashboard] }
-  const go = useAction((a: { which: 'in' | 'out'; selfie?: string | null }) => clock(a.which, a.selfie, gate.state === 'plain'), { ...refresh, success: (r, a) => r.message || (a.which === 'in' ? 'Clocked in' : 'Clocked out') })
-  // The optional selfie with the clock-in: switched on here, it opens the front camera when Clock in is pressed. A person
-  // who backs out of the camera has not clocked in, and can switch it off to clock in without.
-  const [selfieOn, setSelfieOn] = useState(() => { try { return localStorage.getItem('yerp.selfie') === '1' } catch { return false } })
-  const camera = useRef<HTMLInputElement>(null)
-  const toggleSelfie = (on: boolean) => {
-    setSelfieOn(on)
-    try { localStorage.setItem('yerp.selfie', on ? '1' : '0') } catch { /* the choice just is not remembered */ }
-  }
-  const clockIn = () => (selfieOn ? camera.current?.click() : go.mutate({ which: 'in' }))
+  const go = useAction((a: { which: 'in' | 'out' }) => clock(a.which, undefined, gate.state === 'plain'), { ...refresh, success: (r, a) => r.message || (a.which === 'in' ? 'Clocked in' : 'Clocked out') })
+  const clockIn = () => go.mutate({ which: 'in' })
   const rest = useAction((which: 'start' | 'stop') => breakFor(which), { invalidate: [staffKeys.clock], success: (r, w) => r.message || (w === 'start' ? 'Break started' : 'Break over') })
 
   // The count moves a little at a time while somebody is working.
@@ -84,20 +75,6 @@ export function ClockPanel() {
       {!done && gate.state === 'blocked' && <GateNotice gate={gate} className="mt-3" />}
       {!done && gate.state === 'plain' && gate.offer && <GateNotice gate={gate.offer} className="mt-3" />}
       {!done && gate.state === 'passkey' && <div className="mt-3 flex gap-2"><PasskeyPunch working={working} variant="app" /></div>}
-      {!done && !c?.clocked_in && gate.state !== 'blocked' && gate.state !== 'passkey' && (
-        <>
-          <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-            <input type="checkbox" checked={selfieOn} onChange={(e) => toggleSelfie(e.target.checked)} className="size-4 accent-[var(--primary)]" />
-            <Camera className="size-3.5 shrink-0" /> Take a selfie with the clock-in
-          </label>
-          <input ref={camera} type="file" accept="image/*" capture="user" hidden aria-label="Selfie for the clock-in"
-            onChange={async (e) => {
-              const f = e.target.files?.[0]
-              e.target.value = ''
-              if (f) go.mutate({ which: 'in', selfie: await selfieDataUrl(f) })
-            }} />
-        </>
-      )}
       {/* A break needs no phone, so it stays when the phone rule has its own buttons, or none, in place of these. */}
       {working && (gate.state === 'blocked' || gate.state === 'passkey') && <div className="mt-3 flex gap-2">{breakButton}</div>}
       {!done && gate.state !== 'blocked' && gate.state !== 'passkey' && (

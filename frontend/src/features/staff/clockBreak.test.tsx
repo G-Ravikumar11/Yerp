@@ -31,7 +31,12 @@ function mount(node: React.ReactNode) {
   return render(<QueryClientProvider client={qc}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>)
 }
 
-beforeEach(() => { sent.length = 0; clock = { clocked_in: true, clock_in: '09:00:00', elapsed_seconds: 60 } })
+// These screens are an iPhone's: the website clocks staff in on an iPhone only.
+beforeEach(() => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)')
+  sent.length = 0
+  clock = { clocked_in: true, clock_in: '09:00:00', elapsed_seconds: 60 }
+})
 
 describe.each([
   ['the phone layout', <ClockPanel />, 'Break'],
@@ -56,7 +61,7 @@ describe.each([
     phone = passkey
     clock = { clocked_in: false }
     mount(node)
-    await screen.findByLabelText('Selfie for the clock-in')
+    await screen.findByRole('button', { name: /Clock in with Face ID/ })
     expect(screen.queryByRole('button', { name: label })).toBeNull()
   })
 })

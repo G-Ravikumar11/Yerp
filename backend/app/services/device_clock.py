@@ -445,8 +445,6 @@ def gate(db, client_id, emp, purpose, body, settings, ip="", device_info="", sel
             refuse(db, client_id, emp, "No passkey answer came with the clock-in.", code, ip, device_info)
         if str(response.get("id") or "") != (dev.credential_id or ""):
             refuse(db, client_id, emp, "This is not the passkey that was approved for you.", code, ip, device_info)
-        if purpose == "in" and not selfie:
-            refuse(db, client_id, emp, "A selfie is needed to clock in from an iPhone.", code, ip, device_info)
         try:
             done = webauthn.verify_authentication_response(
                 credential=response, expected_challenge=b64d(nonce), expected_rp_id=rp_id(), expected_origin=origin(),

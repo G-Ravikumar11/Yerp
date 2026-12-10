@@ -86,3 +86,42 @@ def test_the_masters_record_signs_in_to_nothing_is_never_absent_or_paid(tenant):
 def test_a_member_of_staff_cannot_use_the_masters_clock(tenant, portal):
     staff_on(tenant, portal, [])
     assert portal.post("/api/master/attendance/clock-in", json={}).status_code in (401, 403)
+
+
+# ---- the website clocks in on an iPhone only ------------------------------------------------------------------------------
+
+LAPTOP = {"user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"}
+ANDROID_BROWSER = {"user-agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"}
+
+
+def test_the_website_on_a_laptop_or_an_android_browser_does_not_clock_in(tenant, portal):
+    site = project(tenant, "Tellapur Towers", SITE)
+    staff_on(tenant, portal, [site])
+    for agent in (LAPTOP, ANDROID_BROWSER):
+        res = portal.post("/api/employee/attendance/clock-in", headers=agent,
+                          json={"latitude": SITE[0], "longitude": SITE[1], "accuracy": 20, "device_info": "test"})
+        assert res.status_code == 403 and "not on the website" in res.json()["detail"]
+        assert portal.post("/api/employee/attendance/challenge", headers=agent, json={"purpose": "in"}).status_code == 403
+        assert portal.post("/api/employee/device/passkey/options", headers=agent).status_code == 403
+    # On an iPhone it goes through, and the clock-out too.
+    assert clock_in(portal, SITE).status_code == 200
+    assert portal.post("/api/employee/attendance/clock-out", headers=LAPTOP, json={"latitude": SITE[0], "longitude": SITE[1], "accuracy": 20}).status_code == 403
+    assert portal.post("/api/employee/attendance/clock-out", json={"latitude": SITE[0], "longitude": SITE[1], "accuracy": 20}).status_code == 200
+
+
+def test_a_traveller_and_the_master_still_clock_in_on_any_website(tenant, portal):
+    e = staff_on(tenant, portal, [])
+    assert tenant.put("/api/attendance/job-lock/exempt/%d" % e["id"], json={"exempt": True}).status_code == 200
+    assert portal.post("/api/employee/attendance/clock-in", headers=LAPTOP, json={}).status_code == 200
+    assert tenant.post("/api/master/attendance/clock-in", headers=LAPTOP, json={}).status_code == 200
+
+
+def test_the_app_on_an_android_phone_still_clocks_in(tenant, portal):
+    site = project(tenant, "Tellapur Towers", SITE)
+    e = staff_on(tenant, portal, [site])
+    # Signed in from the app: the session is stamped, whatever the phone's browser calls itself.
+    res = portal.post("/api/employee/auth/login", headers=ANDROID_BROWSER, json={"email": e["email"], "password": "Crew1234", "channel": "app"})
+    assert res.status_code == 200, res.text
+    res = portal.post("/api/employee/attendance/clock-in", headers=ANDROID_BROWSER,
+                      json={"latitude": SITE[0], "longitude": SITE[1], "accuracy": 20, "device_info": "test"})
+    assert res.status_code == 200, res.text

@@ -185,6 +185,8 @@ export function useClockGate(): ClockGate {
   const gate = useStrictGate(me)
   // Somebody who clocks in anywhere is never held to the phone: the plain buttons, even on a registered phone.
   if (me.data?.anywhere) return { state: 'plain' }
+  // The website clocks staff in on an iPhone only (it has no app); a computer or an Android browser shows no clock buttons.
+  if (!Capacitor.isNativePlatform() && !isApplePhone()) return { state: 'blocked', title: 'Clock in from your phone', text: 'Clocking in and out is not on the website. Use the Y ERP app on your Android phone, or this website on your iPhone with Face ID.' }
   if (gate.state !== 'blocked') return gate
   // Only the server saying the switch is on holds anybody back. Until it has answered, wait. If it cannot be asked, the
   // ordinary clock stays: the server still takes an unsigned punch while the switch is off, and refuses it when it is on.

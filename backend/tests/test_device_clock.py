@@ -555,10 +555,10 @@ def test_the_iphone_selfie_is_kept(portal, staff, iphone):
         assert db.query(models.DBClockSelfie).filter(models.DBClockSelfie.attendance_id.in_([a.id for a in att])).count() == 1
 
 
-def test_an_iphone_clock_in_without_a_selfie_is_refused(tenant, portal, staff, iphone):
+def test_an_iphone_clocks_in_with_face_id_alone(tenant, portal, staff, iphone):
+    # The owner's choice (2026-12-10): no selfie on the iPhone, its Face ID (the passkey's unlock) is the check.
     res = portal.post(url("in"), json=iphone.punch(portal, "in", selfie=""))
-    assert res.status_code == 403 and "selfie" in res.json()["detail"]
-    assert any("selfie" in r for r in refusals(tenant))
+    assert res.status_code == 200, res.text
 
 
 def test_an_iphone_assertion_without_the_phones_unlock_is_refused(portal, staff, iphone):

@@ -42,6 +42,7 @@ from app.services.employee_portal import (
     clock_out_check,
     job_lock_check,
     clocks_anywhere,
+    refuse_web_clock,
     ANYWHERE_LABEL,
     same_device_flag,
     minutes_since,
@@ -339,6 +340,7 @@ def employee_clock_in(request: Request, body: dict = None, db: Session = Depends
         raise HTTPException(status_code=403, detail="Account deactivated")
     if not clocks_in(me):
         raise HTTPException(status_code=403, detail="Your role does not clock in.")
+    refuse_web_clock(request, me)           # the website clocks in on an iPhone only
     # Signed by the person's approved phone, or turned away. When it is signed, the position that counts is the one the
     # server saved with the code, never one sent with the punch.
     # Somebody travelling clocks in wherever they are: no approved phone, no location, no site asked for.
@@ -448,6 +450,7 @@ def employee_clock_out(request: Request, body: dict = None, db: Session = Depend
     if att.clock_out:
         raise HTTPException(status_code=400, detail="Already clocked out")
     me = db.query(models.DBEmployee).filter(models.DBEmployee.id == att.employee_id, models.DBEmployee.client_id == client_id).first()
+    refuse_web_clock(request, me)
     settings = attendance_settings_for(db, client_id)
     ip = request.client.host if request.client else ""
     signed = None if clocks_anywhere(me) else device_clock.gate(db, client_id, me, "out", body, settings, ip,

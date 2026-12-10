@@ -33,6 +33,13 @@ def _clocker(request, db):
     return emp, client_id
 
 
+def _iphone_only(request):
+    """A Face ID passkey is set up only from an iPhone's browser: the website clocks in on nothing else."""
+    from app.services.employee_portal import is_ios_browser
+    if not is_ios_browser(request):
+        raise HTTPException(status_code=403, detail="Face ID clock-in is set up from an iPhone. On an Android phone, use the Y ERP app.")
+
+
 @router.post("/api/employee/device/register")
 def register_android_phone(request: Request, body: dict = None, db: Session = Depends(get_db)):
     """The Android app has made a key in the phone and sends the public half. It waits for the Master."""
@@ -43,12 +50,14 @@ def register_android_phone(request: Request, body: dict = None, db: Session = De
 @router.post("/api/employee/device/passkey/options")
 def passkey_options(request: Request, db: Session = Depends(get_db)):
     emp, client_id = _clocker(request, db)
+    _iphone_only(request)
     return device_clock.passkey_registration_options(db, client_id, emp)
 
 
 @router.post("/api/employee/device/passkey/verify")
 def passkey_verify(request: Request, body: dict = None, db: Session = Depends(get_db)):
     emp, client_id = _clocker(request, db)
+    _iphone_only(request)
     return device_clock.register_passkey(db, client_id, emp, body)
 
 
@@ -68,6 +77,8 @@ def my_phone(request: Request, db: Session = Depends(get_read_db)):
 def clock_challenge(request: Request, body: dict = None, db: Session = Depends(get_db)):
     """The one-time code for a clock-in or clock-out, with the phone's position saved against it."""
     emp, client_id = _clocker(request, db)
+    from app.services.employee_portal import refuse_web_clock
+    refuse_web_clock(request, emp)
     ip = request.client.host if request.client else ""
     return device_clock.issue_challenge(db, client_id, emp, body, ip=ip, device_info=(request.headers.get("user-agent") or "")[:200])
 
