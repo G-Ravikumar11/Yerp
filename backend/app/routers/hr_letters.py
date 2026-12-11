@@ -2,7 +2,7 @@
 letterhead from a few particulars, made into a PDF with the authorised signatory's place left empty, and emailed to the
 person from the company's mail. HR and the Master only.
 
-A letter can be emailed as the app made it, or - once somebody has signed it - as the signed copy uploaded back here.
+A letter is emailed only once it is signed: the signed copy is uploaded back here, and that copy is what is sent.
 """
 import base64
 import json
@@ -304,19 +304,20 @@ def signed_pdf(letter_id: int, request: Request, db: Session = Depends(get_read_
 
 @router.post("/api/hr-letters/{letter_id}/send")
 def send_letter(letter_id: int, request: Request, body: Optional[SendIn] = None, db: Session = Depends(get_db)):
-    """Emails the letter to the person from the company's mail, the signed copy if one was uploaded, else the letter as
-    the app makes it. Sent now, not queued, so HR is told at once whether the mail went."""
+    """Emails the signed letter to the person from the company's mail. A letter is never sent unsigned: the copy
+    the app makes has the signatory's place empty, so the signed copy must be uploaded first. Sent now, not queued, so
+    HR is told at once whether the mail went."""
     client = require_hr_or_master(request, db)
     row = _letter_or_404(db, client.id, letter_id, with_signed=True)
+    if not row.signed_pdf:
+        raise HTTPException(status_code=400, detail="Upload the signed letter first. A letter cannot be sent to the "
+                                                    "employee without the signature.")
     to = ((body.email if body else "") or row.email or "").strip()
     if not to or not EMAIL_RE.match(to):
         raise HTTPException(status_code=400, detail="Write the email address to send the letter to.")
     company = _company(db, client)
     label = hr_letter.KINDS.get(row.kind, ("Letter",))[0]
-    if row.signed_pdf:
-        data, file_name = row.signed_pdf, _file_name(row, signed=True)
-    else:
-        data, file_name = _pdf_of(db, client, row), _file_name(row)
+    data, file_name = row.signed_pdf, _file_name(row, signed=True)
 
     co = company.get("name") or "the Company"
     note = ((body.message if body else "") or "").strip()[:2000]
@@ -343,6 +344,6 @@ def send_letter(letter_id: int, request: Request, body: Optional[SendIn] = None,
     row.sent_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     row.sent_to = to
     log_audit(db, client.id, "hr_letter_sent", "hr_letter", row.id, row.number,
-              "to %s%s" % (to, " (signed copy)" if row.signed_pdf else ""), request)
+              "to %s (signed copy)" % to, request)
     db.commit()
     return {"message": "Sent to %s" % to, "sent_at": row.sent_at, "signed": bool(row.signed_name)}

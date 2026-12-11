@@ -1,11 +1,16 @@
 """Offer Letters: HR writes an offer, joining, internship or other letter on the company's letterhead from a name and a
 few particulars, gets it as a PDF with the authorised signatory's place empty, and emails it from the company's mail -
-the signed copy when one has been uploaded."""
+never unsigned: the signed copy must be uploaded before it can be sent."""
 import pytest
 
 from app.documents import form_pdf, hr_letter
 from app.routers import hr_letters as router_module
 from conftest import make_employee
+
+
+def sign(c, letter_id, data=b"%PDF-1.4 signed"):
+    res = c.post("/api/hr-letters/%d/signed" % letter_id, files={"file": ("signed.pdf", data, "application/pdf")})
+    assert res.status_code == 200, res.text
 
 
 def offer(c, **fields):
@@ -67,16 +72,33 @@ def test_changes_by_hand_are_kept_and_a_name_is_needed(tenant):
         .status_code == 400
 
 
-@pytest.mark.skipif(not form_pdf.PDF_AVAILABLE, reason="reportlab not installed")
-def test_the_letter_is_emailed_with_the_pdf_attached(tenant, monkeypatch):
+def test_a_letter_without_the_signature_cannot_be_sent(tenant, monkeypatch):
+    sent = []
+    monkeypatch.setattr(router_module, "send_email_background", lambda *a, **k: (sent.append(a) or (True, "ok")))
+    got = offer(tenant)
+    res = tenant.post("/api/hr-letters/%d/send" % got["id"], json={})
+    assert res.status_code == 400 and "signed" in res.json()["detail"]
+    assert sent == [] and tenant.get("/api/hr-letters/%d" % got["id"]).json()["status"] == "draft"
+    sign(tenant, got["id"])
+    assert tenant.post("/api/hr-letters/%d/send" % got["id"], json={}).status_code == 200
+    # Taking the signed copy away, or changing the letter (which drops it), makes it unsendable again.
+    tenant.delete("/api/hr-letters/%d/signed" % got["id"])
+    assert tenant.post("/api/hr-letters/%d/send" % got["id"], json={}).status_code == 400
+    sign(tenant, got["id"])
+    tenant.put("/api/hr-letters/%d" % got["id"], json={"kind": "offer", "fields": got["fields"], "body": "New words."})
+    assert tenant.post("/api/hr-letters/%d/send" % got["id"], json={}).status_code == 400
+
+
+def test_the_signed_letter_is_emailed_to_the_employee(tenant, monkeypatch):
     sent = []
     monkeypatch.setattr(router_module, "send_email_background",
                         lambda to, subject, text, sender, html, pdf_b64, name, logo, client_id=None:
                         (sent.append((to, subject, name, pdf_b64)) or (True, "ok")))
     got = offer(tenant)
+    sign(tenant, got["id"])
     res = tenant.post("/api/hr-letters/%d/send" % got["id"], json={})
     assert res.status_code == 200, res.text
-    assert sent[0][0] == "ravi@example.com" and sent[0][2] == "Offer_Letter_Ravi_Kumar.pdf"
+    assert sent[0][0] == "ravi@example.com" and sent[0][2] == "Offer_Letter_Ravi_Kumar_signed.pdf"
     letter = tenant.get("/api/hr-letters/%d" % got["id"]).json()
     assert letter["status"] == "sent" and letter["sent_to"] == "ravi@example.com"
 
@@ -101,8 +123,8 @@ def test_the_signed_copy_is_the_one_emailed(tenant, monkeypatch):
 
 def test_a_failed_email_says_so_and_leaves_the_letter_unsent(tenant, monkeypatch):
     monkeypatch.setattr(router_module, "send_email_background", lambda *a, **k: (False, "no mail account"))
-    monkeypatch.setattr(router_module, "_pdf_of", lambda db, client, row: b"%PDF-1.4")
     got = offer(tenant)
+    sign(tenant, got["id"])
     res = tenant.post("/api/hr-letters/%d/send" % got["id"], json={})
     assert res.status_code == 502 and "no mail account" in res.json()["detail"]
     assert tenant.get("/api/hr-letters/%d" % got["id"]).json()["status"] == "draft"
@@ -165,7 +187,7 @@ def test_the_email_names_no_reference_number(tenant, monkeypatch):
     texts = []
     monkeypatch.setattr(router_module, "send_email_background",
                         lambda to, subject, text, *a, **k: (texts.append(text) or (True, "ok")))
-    monkeypatch.setattr(router_module, "_pdf_of", lambda db, client, row: b"%PDF-1.4")
     got = offer(tenant, greeting_name="Ravi")
+    sign(tenant, got["id"])
     assert tenant.post("/api/hr-letters/%d/send" % got["id"], json={}).status_code == 200
     assert "Ref" not in texts[0] and got["number"] not in texts[0] and texts[0].startswith("Dear Ravi,")

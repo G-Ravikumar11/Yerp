@@ -87,7 +87,7 @@ export default function OfferLettersPage() {
                     <td className="px-4 py-2.5">
                       <div className="flex flex-wrap gap-1">
                         {l.status === 'sent' ? <Badge tone="success" dot title={`To ${l.sent_to}`}>Sent {formatDate(l.sent_at)}</Badge> : <Badge dot>Not sent</Badge>}
-                        {l.has_signed && <Badge tone="info">Signed copy</Badge>}
+                        {l.has_signed ? <Badge tone="info">Signed</Badge> : <Badge tone="warning">Needs signature</Badge>}
                       </div>
                     </td>
                     <td className="px-4 py-2.5">
@@ -262,7 +262,7 @@ function LetterEditor({ id, kinds, salutations, startKind, onClose, onSaved }: {
             {id > 0 && existing.data?.has_signed && <p className="mr-auto text-[12px] text-warning">Saving changes removes the signed copy uploaded for this letter.</p>}
             <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
             <Button type="submit" variant="outline" loading={save.isPending && save.variables === false} disabled={!ready || save.isPending}>Save letter</Button>
-            <Button type="button" loading={save.isPending && save.variables === true} disabled={!ready || save.isPending} onClick={() => save.mutate(true)}><Mail /> Save and email</Button>
+            <Button type="button" loading={save.isPending && save.variables === true} disabled={!ready || save.isPending} onClick={() => save.mutate(true)}><Upload /> Save, then sign and email</Button>
           </div>
         </form>
       )}
@@ -288,25 +288,25 @@ function SendLetter({ letter, onClose }: { letter: HrLetter; onClose: () => void
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} title={`Email the letter to ${l.name}`}
       description={`${l.kind_label} for ${l.name}, sent from the company's mail with the letter attached as a PDF.`}>
-      <form onSubmit={(e) => { e.preventDefault(); if (valid) send.mutate() }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (valid && l.has_signed) send.mutate() }}>
         <div className="grid gap-4">
           <Field label="Send to" htmlFor="sl-email"><Input id="sl-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus /></Field>
           <Field label="A note in the email" htmlFor="sl-msg" hint="Optional. Goes in the email above the signature.">
             <Textarea id="sl-msg" rows={3} maxLength={2000} value={message} onChange={(e) => setMessage(e.target.value)} />
           </Field>
           <div className="rounded-lg border border-border bg-muted/30 p-3 text-[13px]">
-            <p className="mb-2 font-medium">What is attached</p>
+            <p className="mb-2 font-medium">Signed letter</p>
             {l.has_signed ? (
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone="info">Signed copy</Badge>
                 <a className="text-primary hover:underline" href={apiUrl(signedPdfUrl(l.id))} target="_blank" rel="noopener">{l.signed_name}</a>
-                <Button type="button" size="sm" variant="ghost" loading={unsign.isPending} onClick={() => unsign.mutate()}><X /> Use the unsigned letter</Button>
+                <Button type="button" size="sm" variant="ghost" loading={unsign.isPending} onClick={() => unsign.mutate()}><X /> Remove and upload again</Button>
               </div>
             ) : (
               <>
                 <p className="text-muted-foreground">
-                  The <a className="text-primary hover:underline" href={apiUrl(letterPdfUrl(l.id))} target="_blank" rel="noopener">letter as made</a>, with the authorised signatory's place empty.
-                  To send it signed, download it, add the signature (a digital signature, or sign and scan it), and upload the signed PDF here.
+                  A letter cannot be sent without the signature. Download the <a className="text-primary hover:underline" href={apiUrl(letterPdfUrl(l.id))} target="_blank" rel="noopener">letter</a>,
+                  add the signatory's digital signature in the empty place, and upload the signed PDF here.
                 </p>
                 <input ref={file} type="file" accept="application/pdf,.pdf" className="hidden"
                   onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = '' }} />
@@ -314,11 +314,12 @@ function SendLetter({ letter, onClose }: { letter: HrLetter; onClose: () => void
               </>
             )}
           </div>
+          {!l.has_signed && <p role="status" className="text-[13px] font-medium text-warning">Upload the signed letter to send it.</p>}
           {l.status === 'sent' && <p className="text-[12px] text-muted-foreground">Already sent to {l.sent_to} on {formatDate(l.sent_at)}. Sending again emails it once more.</p>}
         </div>
         <div className="mt-5 flex items-center justify-end gap-2 border-t border-border pt-4">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" loading={send.isPending} disabled={!valid || upload.isPending}><Mail /> Send email</Button>
+          <Button type="submit" loading={send.isPending} disabled={!valid || !l.has_signed || upload.isPending}><Mail /> Send email</Button>
         </div>
       </form>
     </Modal>

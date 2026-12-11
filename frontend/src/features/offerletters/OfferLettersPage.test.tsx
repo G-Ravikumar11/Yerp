@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const sent: { url: string; body: unknown }[] = []
+let signed = false
 
 const kinds = {
   kinds: [
@@ -24,7 +25,7 @@ const letter = {
 
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
-  get: vi.fn(async (url: string) => (url === '/api/hr-letters/kinds' ? kinds : url === '/api/hr-letters' ? [letter] : url.startsWith('/api/hr-letters/') ? letter : [])),
+  get: vi.fn(async (url: string) => (url === '/api/hr-letters/kinds' ? kinds : url === '/api/hr-letters' ? [{ ...letter, has_signed: signed }] : url.startsWith('/api/hr-letters/') ? { ...letter, has_signed: signed, signed_name: signed ? 'signed.pdf' : '' } : [])),
   post: vi.fn(async (url: string, body: unknown) => {
     sent.push({ url, body })
     if (url === '/api/hr-letters/draft') return { subject: 'Offer of Employment - Site Engineer', body: `Dear ${(body as { fields: { name?: string } }).fields.name ?? ''}`, signatory_title: 'HR Manager' }
@@ -42,7 +43,7 @@ function show() {
   return render(<QueryClientProvider client={qc}><MemoryRouter><OfferLettersPage /></MemoryRouter></QueryClientProvider>)
 }
 
-beforeEach(() => { sent.length = 0 })
+beforeEach(() => { sent.length = 0; signed = false })
 
 describe('Offer Letters', () => {
   it('lists the kinds of letter and the letters made', async () => {
@@ -68,7 +69,17 @@ describe('Offer Letters', () => {
     }))
   })
 
-  it('emails a letter to the address on it', async () => {
+  it('will not send a letter without the signature', async () => {
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: /Email/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Upload the signed letter to send it.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: /Send email/ })).toBeDisabled()
+    expect(sent.find((s) => s.url.endsWith('/send'))).toBeUndefined()
+  })
+
+  it('emails a signed letter to the address on it', async () => {
+    signed = true
     show()
     await userEvent.click(await screen.findByRole('button', { name: /Email/ }))
     const dialog = await screen.findByRole('dialog')
