@@ -92,15 +92,16 @@ def test_the_master_is_on_read_and_write_everywhere():
 
 
 def test_each_roles_preset_lands_on_the_cards_it_should():
-    assert levels("staff") == {"projects": "write", "clients": "none", "subcontractors": "none", "store": "none", "money": "none", "people": "none"}
+    assert levels("staff") == {"projects": "write", "clients": "none", "subcontractors": "none", "store": "none", "money": "none", "people": "none",
+                              "letters": "none"}
     assert levels("accounts")["money"] == "write" and levels("accounts")["subcontractors"] == "read"
     assert levels("purchase")["store"] == "write" and levels("purchase")["money"] == "none"
     assert levels("planning_billing")["clients"] == "write" and levels("planning_billing")["money"] == "none"
-    # HR writes in the People portal and only reads in every other.
+    # HR writes in the People and Offer Letters portals and only reads in every other.
     assert levels("hr") == {"projects": "read", "clients": "read", "subcontractors": "read", "store": "read",
-                            "money": "read", "people": "write"}
+                            "money": "read", "people": "write", "letters": "write"}
     # The MD reads every portal, the People portal included, and writes in none.
-    assert set(levels("md").values()) == {"read"}
+    assert set(v for k, v in levels("md").items() if k != "letters") == {"read"}
     # Whoever signs off the work does not also pay for it.
     assert levels("project_manager")["money"] == "read"
 
@@ -113,7 +114,7 @@ def test_a_card_with_no_view_right_is_no_access_whatever_else_is_held():
 
 def test_the_catalogue_hands_the_cards_to_the_screen(tenant):
     body = tenant.get("/api/hr/levels").json()
-    assert [p["code"] for p in body["portals"]] == ["projects", "clients", "subcontractors", "store", "money", "people"]
+    assert [p["code"] for p in body["portals"]] == ["projects", "clients", "subcontractors", "store", "money", "people", "letters"]
     assert all({"label", "blurb", "read", "write"} <= set(p) for p in body["portals"])
 
 

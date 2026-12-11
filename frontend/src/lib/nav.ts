@@ -229,8 +229,8 @@ const NAV: NavEntry[] = [
       { label: 'Payroll', path: '/people/payroll', perm: 'payroll.manage|people.view' },
     ],
   },
-  // Offer, joining, internship and other letters on the company's letterhead, emailed from the company's mail: HR and the Master.
-  { kind: 'link', id: 'offer-letters', label: 'Offer Letters', icon: FileSignature, path: '/offer-letters', perm: 'people.manage' },
+  // Offer, joining, internship and other letters on the company's letterhead, emailed from the company's mail: HR, the Master, and whoever has the Offer Letters card.
+  { kind: 'link', id: 'offer-letters', label: 'Offer Letters', icon: FileSignature, path: '/offer-letters', perm: 'letters.view|letters.manage' },
   // The company website: the Master (who holds every right), and staff given "Manage website".
   { kind: 'link', id: 'website', label: 'Website', icon: Globe, path: '/website', perm: 'website.manage' },
   { kind: 'link', id: 'settings', label: 'Settings', icon: Settings, path: '/settings', ownerOnly: true },

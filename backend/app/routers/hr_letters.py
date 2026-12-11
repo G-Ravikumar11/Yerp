@@ -28,6 +28,10 @@ from app.services.wallet_ai import require_credit
 
 router = APIRouter()
 
+# Who may: HR and the Master, and anybody the Master has set on the Offer Letters card. Read only opens the screen, the
+# letters and their PDFs; Read & write also makes, changes, signs, deletes and emails them.
+READ = ("letters.view", "letters.manage")
+WRITE = "letters.manage"
 MAX_SIGNED_BYTES = 10 * 1024 * 1024
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MOBILE_RE = re.compile(r"^\+?[\d\s\-()]{7,20}$")
@@ -178,7 +182,7 @@ def _file_name(row, signed=False):
 @router.get("/api/hr-letters/kinds")
 def letter_kinds(request: Request, db: Session = Depends(get_read_db)):
     """The kinds of letter, the particulars each asks for, and the company they will be written for."""
-    client = require_hr_or_master(request, db)
+    client = require_hr_or_master(request, db, READ)
     company = _company(db, client)
     return {"kinds": hr_letter.kinds_for_screen(), "salutations": hr_letter.SALUTATIONS,
             "company": {k: company.get(k, "") for k in ("name", "address", "phone", "email", "website", "gstin")},
@@ -189,7 +193,7 @@ def letter_kinds(request: Request, db: Session = Depends(get_read_db)):
 @router.post("/api/hr-letters/draft")
 def letter_draft(request: Request, body: DraftIn, db: Session = Depends(get_read_db)):
     """The words of a letter from its particulars, for HR to read and change before it is made."""
-    client = require_hr_or_master(request, db)
+    client = require_hr_or_master(request, db, WRITE)
     if body.kind not in hr_letter.KINDS:
         raise HTTPException(status_code=400, detail="Choose a kind of letter.")
     subject, words = hr_letter.draft(body.kind, _clean_fields(body.fields), _company(db, client).get("name"))
@@ -198,7 +202,7 @@ def letter_draft(request: Request, body: DraftIn, db: Session = Depends(get_read
 
 @router.get("/api/hr-letters")
 def list_letters(request: Request, db: Session = Depends(get_read_db)):
-    client = require_hr_or_master(request, db)
+    client = require_hr_or_master(request, db, READ)
     rows = db.query(models.DBHrLetter).options(defer(models.DBHrLetter.signed_pdf), defer(models.DBHrLetter.body)) \
         .filter(models.DBHrLetter.client_id == client.id).order_by(models.DBHrLetter.id.desc()).limit(500).all()
     return [{k: v for k, v in _as_dict(r).items() if k != "body"} for r in rows]
@@ -206,13 +210,13 @@ def list_letters(request: Request, db: Session = Depends(get_read_db)):
 
 @router.get("/api/hr-letters/{letter_id}")
 def get_letter(letter_id: int, request: Request, db: Session = Depends(get_read_db)):
-    client = require_hr_or_master(request, db)
+    client = require_hr_or_master(request, db, READ)
     return _as_dict(_letter_or_404(db, client.id, letter_id))
 
 
 @router.post("/api/hr-letters")
 def create_letter(request: Request, body: LetterIn, db: Session = Depends(get_db)):
-    client = require_hr_or_master(request, db)
+    client = require_hr_or_master(request, db, WRITE)
     company = _company(db, client)
     row = models.DBHrLetter(client_id=client.id)
     _apply(db, client, row, body, company)
@@ -230,7 +234,7 @@ def create_letter(request: Request, body: LetterIn, db: Session = Depends(get_db
 @router.put("/api/hr-letters/{letter_id}")
 def update_letter(letter_id: int, request: Request, body: LetterIn, db: Session = Depends(get_db)):
     """Changes the letter. A signed copy uploaded earlier no longer matches it, so it is dropped."""
-    client = require_hr_or_master(request, db)
+    client = require_hr_or_master(request, db, WRITE)
     row = _letter_or_404(db, client.id, letter_id, with_signed=True)
     if body.kind != row.kind:
         raise HTTPException(status_code=400, detail="A letter keeps its kind. Make a new letter for another kind.")
@@ -245,7 +249,7 @@ def update_letter(letter_id: int, request: Request, body: LetterIn, db: Session 
 
 @router.delete("/api/hr-letters/{letter_id}")
 def delete_letter(letter_id: int, request: Request, db: Session = Depends(get_db)):
-    client = require_hr_or_master(request, db)
+    client = require_hr_or_master(request, db, WRITE)
     row = _letter_or_404(db, client.id, letter_id)
     log_audit(db, client.id, "hr_letter_deleted", "hr_letter", row.id, row.number, row.name, request)
     db.delete(row)
@@ -256,7 +260,7 @@ def delete_letter(letter_id: int, request: Request, db: Session = Depends(get_db
 @router.get("/api/hr-letters/{letter_id}/pdf")
 def letter_pdf(letter_id: int, request: Request, download: bool = False, db: Session = Depends(get_read_db)):
     """The letter as the app makes it, the authorised signatory's place empty."""
-    client = require_hr_or_master(request, db)
+    client = require_hr_or_master(request, db, READ)
     row = _letter_or_404(db, client.id, letter_id)
     data = _pdf_of(db, client, row)
     how = "attachment" if download else "inline"
@@ -268,7 +272,7 @@ def letter_pdf(letter_id: int, request: Request, download: bool = False, db: Ses
 @router.post("/api/hr-letters/{letter_id}/signed")
 async def upload_signed(letter_id: int, request: Request, file: UploadFile = File(...), db: Session = Depends(get_db)):
     """The letter once signed (digitally or on paper and scanned), as a PDF: from now on this copy is the one emailed."""
-    client = require_hr_or_master(request, db)
+    client = require_hr_or_master(request, db, WRITE)
     row = _letter_or_404(db, client.id, letter_id)
     data = await file.read(MAX_SIGNED_BYTES + 1)
     if not data.startswith(b"%PDF-"):
@@ -284,7 +288,7 @@ async def upload_signed(letter_id: int, request: Request, file: UploadFile = Fil
 
 @router.delete("/api/hr-letters/{letter_id}/signed")
 def remove_signed(letter_id: int, request: Request, db: Session = Depends(get_db)):
-    client = require_hr_or_master(request, db)
+    client = require_hr_or_master(request, db, WRITE)
     row = _letter_or_404(db, client.id, letter_id, with_signed=True)
     row.signed_pdf, row.signed_name = None, ""
     db.commit()
@@ -293,7 +297,7 @@ def remove_signed(letter_id: int, request: Request, db: Session = Depends(get_db
 
 @router.get("/api/hr-letters/{letter_id}/signed.pdf")
 def signed_pdf(letter_id: int, request: Request, db: Session = Depends(get_read_db)):
-    client = require_hr_or_master(request, db)
+    client = require_hr_or_master(request, db, READ)
     row = _letter_or_404(db, client.id, letter_id, with_signed=True)
     if not row.signed_pdf:
         raise HTTPException(status_code=404, detail="No signed copy has been uploaded")
@@ -307,7 +311,7 @@ def send_letter(letter_id: int, request: Request, body: Optional[SendIn] = None,
     """Emails the signed letter to the person from the company's mail. A letter is never sent unsigned: the copy
     the app makes has the signatory's place empty, so the signed copy must be uploaded first. Sent now, not queued, so
     HR is told at once whether the mail went."""
-    client = require_hr_or_master(request, db)
+    client = require_hr_or_master(request, db, WRITE)
     row = _letter_or_404(db, client.id, letter_id, with_signed=True)
     if not row.signed_pdf:
         raise HTTPException(status_code=400, detail="Upload the signed letter first. A letter cannot be sent to the "

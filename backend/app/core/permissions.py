@@ -164,6 +164,12 @@ PORTAL_PERMISSIONS = [
     # in it to change: the MD's. Seeing a record is not keeping it, so this one is not HR's alone.
     {"key": "people.view", "group": "People",
      "label": "See the People portal (read only)"},
+    # OFFER LETTERS: offer, joining, internship and the other HR letters. Opening the screen and its letters is one
+    # right, making, changing, signing and emailing them another. HR holds both; the Master can give either to anybody.
+    {"key": "letters.view", "group": "Offer Letters",
+     "label": "Offer Letters portal"},
+    {"key": "letters.manage", "group": "Offer Letters",
+     "label": "Make, sign and email offer letters"},
     {"key": "items.manage", "group": "Contracts",
      "label": "Item master"},
     {"key": "siteprices.view", "group": "Contracts",
@@ -447,6 +453,7 @@ PERMISSION_ROLES = [
         "description": "Looks after people: employees, payroll, hiring, attendance and leave. "
                        "Can see every other portal but change nothing in them.",
         "permissions": ["self.service", "people.view", "people.manage", "payroll.manage", "recruitment.manage",
+                        "letters.view", "letters.manage",
                         "attendance.view_team", "leave.approve",
                         "projects.view", "clients.view", "subcontractors.view", "store.view",
                         "money.view", "bills.view_all"] + _STORE_VIEW,
@@ -793,6 +800,9 @@ PORTALS = [
      "blurb": "Employees, departments, attendance, leave and payroll.",
      "read": ["people.view"],
      "write": ["people.manage", "payroll.manage", "recruitment.manage", "attendance.view_team", "leave.approve"]},
+    {"code": "letters", "label": "Offer Letters Portal",
+     "blurb": "Offer, joining, internship and other HR letters, signed and emailed.",
+     "read": ["letters.view"], "write": ["letters.manage"]},
 ]
 PORTAL_KEYS = {k for pt in PORTALS for k in pt["read"] + pt["write"]}
 

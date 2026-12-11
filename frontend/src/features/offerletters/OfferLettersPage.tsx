@@ -11,6 +11,7 @@ import { apiUrl } from '@/lib/api'
 import { formatDate } from '@/lib/format'
 import { useDebounced } from '@/lib/hooks'
 import { useAction } from '@/lib/mutate'
+import { useSession } from '@/lib/session'
 
 const SIGNATORIES = ['VP - Human Relations', 'HR Manager', 'HR Head', 'Director', 'Managing Director', 'General Manager', 'Project Manager', 'Chief Executive Officer']
 const today = () => new Date().toISOString().slice(0, 10)
@@ -22,6 +23,8 @@ const today = () => new Date().toISOString().slice(0, 10)
  */
 export default function OfferLettersPage() {
   const kinds = useLetterKinds()
+  // Read only (the Offer Letters card set to Read only) opens the letters and their PDFs; Read & write makes and sends them.
+  const canWrite = useSession().can('letters.manage')
   const letters = useLetters()
   const [editing, setEditing] = useState<{ id: number; kind: string } | null>(null)
   const [filter, setFilter] = useState('')
@@ -35,14 +38,14 @@ export default function OfferLettersPage() {
     <>
       <PageHeader eyebrow="People" title="Offer Letters"
         description="Offer, joining, internship and other letters on the company's letterhead. Type the person's name, check the wording, make the PDF, then email it from the company's mail."
-        actions={<Button onClick={() => setEditing({ id: 0, kind: 'offer' })} disabled={!kinds.data}><Plus /> New letter</Button>} />
+        actions={canWrite && <Button onClick={() => setEditing({ id: 0, kind: 'offer' })} disabled={!kinds.data}><Plus /> New letter</Button>} />
 
       {kinds.isPending ? <Skeleton className="h-28 w-full" /> : kinds.data && (
         <>
           <section aria-label="Kinds of letter" className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {kinds.data.kinds.map((k) => (
-              <button key={k.key} type="button" onClick={() => setEditing({ id: 0, kind: k.key })}
-                className="group flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-left shadow-card transition-colors hover:border-primary/40 hover:bg-accent">
+              <button key={k.key} type="button" disabled={!canWrite} onClick={() => setEditing({ id: 0, kind: k.key })}
+                className="group flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-left shadow-card transition-colors enabled:hover:border-primary/40 enabled:hover:bg-accent disabled:cursor-default">
                 <span className="mt-0.5 rounded-lg bg-primary-soft p-2 text-primary [&_svg]:size-4"><FileSignature /></span>
                 <span className="min-w-0">
                   <span className="block text-sm font-semibold">{k.label}</span>
@@ -68,7 +71,7 @@ export default function OfferLettersPage() {
             placeholder="Every kind" options={(kinds.data?.kinds ?? []).map((k) => ({ value: k.key, label: k.label }))} />
         </div>
         {letters.isPending ? <Skeleton className="m-4 h-24" /> : shown.length === 0 ? (
-          <p className="p-6 text-sm text-muted-foreground">No letters yet. Choose a kind of letter above to make one.</p>
+          <p className="p-6 text-sm text-muted-foreground">{canWrite ? 'No letters yet. Choose a kind of letter above to make one.' : 'No letters yet.'}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -93,9 +96,12 @@ export default function OfferLettersPage() {
                     <td className="px-4 py-2.5">
                       <div className="flex justify-end gap-1">
                         <Button size="sm" variant="ghost" asChild><a href={apiUrl(letterPdfUrl(l.id))} target="_blank" rel="noopener" aria-label={`Open the PDF of the letter for ${l.name}`}><FileText /> PDF</a></Button>
+                        {l.has_signed && <Button size="sm" variant="ghost" asChild><a href={apiUrl(signedPdfUrl(l.id))} target="_blank" rel="noopener" aria-label={`Open the signed letter for ${l.name}`}><FileSignature /> Signed</a></Button>}
+                        {canWrite && <>
                         <Button size="sm" variant="ghost" aria-label={`Change the letter for ${l.name}`} onClick={() => setEditing({ id: l.id, kind: l.kind })}><Pencil /></Button>
                         <Button size="sm" variant="outline" onClick={() => setSending(l)}><Mail /> Email</Button>
                         <Button size="sm" variant="ghost" aria-label={`Delete the letter for ${l.name}`} onClick={() => setRemoving(l)}><Trash2 /></Button>
+                        </>}
                       </div>
                     </td>
                   </tr>

@@ -36,6 +36,12 @@ vi.mock('@/lib/api', async (orig) => ({
   del: vi.fn(async () => ({ message: 'ok' })),
 }))
 
+let rights = ['letters.view', 'letters.manage']
+vi.mock('@/lib/session', async (orig) => ({
+  ...(await orig<typeof import('@/lib/session')>()),
+  useSession: () => ({ user: { type: 'employee' }, can: (p: string) => p.split('|').some((r) => rights.includes(r)) }),
+}))
+
 import OfferLettersPage from './OfferLettersPage'
 
 function show() {
@@ -43,7 +49,7 @@ function show() {
   return render(<QueryClientProvider client={qc}><MemoryRouter><OfferLettersPage /></MemoryRouter></QueryClientProvider>)
 }
 
-beforeEach(() => { sent.length = 0; signed = false })
+beforeEach(() => { sent.length = 0; signed = false; rights = ['letters.view', 'letters.manage'] })
 
 describe('Offer Letters', () => {
   it('lists the kinds of letter and the letters made', async () => {
@@ -86,5 +92,18 @@ describe('Offer Letters', () => {
     expect(within(dialog).getByLabelText('Send to')).toHaveValue('ravi@example.com')
     await userEvent.click(within(dialog).getByRole('button', { name: /Send email/ }))
     await waitFor(() => expect(sent).toContainEqual({ url: '/api/hr-letters/4/send', body: { email: 'ravi@example.com', message: '' } }))
+  })
+
+  it('opens the letters read only without the right to change or send them', async () => {
+    rights = ['letters.view']
+    signed = true
+    show()
+    expect(await screen.findByText('Ravi Kumar')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /PDF of the letter for Ravi Kumar/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /signed letter for Ravi Kumar/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /New letter/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Email/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Delete the letter/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Experience Certificate/ })).toBeDisabled()
   })
 })

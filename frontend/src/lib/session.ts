@@ -135,7 +135,8 @@ const asStaff = async (): Promise<SessionUser | null> => {
 }
 
 /** Rights a team member never gets, however much they otherwise can do. */
-const HR_AND_MASTER_ONLY = new Set(['payroll.manage'])
+// Offer letters too: the server lets in the Master and staff given the Offer Letters card, never an invited team member.
+const HR_AND_MASTER_ONLY = new Set(['payroll.manage', 'letters.view', 'letters.manage'])
 
 async function resolveSession(): Promise<SessionUser | null> {
   const order = lastDoor() === 'employee' ? [asStaff, asOwner] : [asOwner, asStaff]

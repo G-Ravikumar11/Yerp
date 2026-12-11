@@ -191,3 +191,38 @@ def test_the_email_names_no_reference_number(tenant, monkeypatch):
     sign(tenant, got["id"])
     assert tenant.post("/api/hr-letters/%d/send" % got["id"], json={}).status_code == 200
     assert "Ref" not in texts[0] and got["number"] not in texts[0] and texts[0].startswith("Dear Ravi,")
+
+
+def _staff(tenant, portal, **extra):
+    import uuid
+    email = "letters-%s@example.com" % uuid.uuid4().hex[:8]
+    emp = make_employee(tenant, email=email, password="EmpPass123", status="active", **extra)
+    return emp, portal.post("/api/employee/auth/login", json={"email": email, "password": "EmpPass123"})
+
+
+def test_hr_reads_and_writes_offer_letters(tenant, portal):
+    from app.core.permissions import PORTALS, ROLE_PERMISSIONS
+    assert {"letters.view", "letters.manage"} <= ROLE_PERMISSIONS["hr"]
+    assert any(p["code"] == "letters" for p in PORTALS)
+    _, login = _staff(tenant, portal, permission_role="hr")
+    assert login.status_code == 200, login.text
+    res = portal.post("/api/hr-letters", json={"kind": "offer", "fields": {"name": "Ravi Kumar"}})
+    assert res.status_code == 200, res.text
+    lid = res.json()["id"]
+    assert portal.get("/api/hr-letters").status_code == 200
+    assert portal.get("/api/hr-letters/%d/pdf" % lid).status_code == 200
+    assert portal.post("/api/hr-letters/%d/signed" % lid,
+                       files={"file": ("s.pdf", b"%PDF-1.4 signed", "application/pdf")}).status_code == 200
+    assert portal.delete("/api/hr-letters/%d" % lid).status_code == 200
+
+
+def test_read_only_offer_letters_open_but_do_not_change(tenant, portal):
+    lid = offer(tenant)["id"]
+    emp, login = _staff(tenant, portal)
+    assert tenant.put("/api/employees/%d" % emp["id"], json={"extra_permissions": "letters.view"}).status_code == 200
+    assert login.status_code == 200
+    assert portal.get("/api/hr-letters").status_code == 200
+    assert portal.get("/api/hr-letters/%d/pdf" % lid).status_code == 200
+    assert portal.post("/api/hr-letters", json={"kind": "offer", "fields": {"name": "X"}}).status_code == 403
+    assert portal.post("/api/hr-letters/%d/send" % lid, json={}).status_code == 403
+    assert portal.delete("/api/hr-letters/%d" % lid).status_code == 403
