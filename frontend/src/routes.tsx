@@ -135,6 +135,7 @@ export const SCREENS: Screen[] = [
   { path: '/people/attendance', Component: page(() => import('@/features/attendance/AttendancePage')) },
   { path: '/people/leave', Component: page(() => import('@/features/leave/LeavePage')) },
   { path: '/people/payroll', Component: page(() => import('@/features/payroll/PayrollPage')) },
+  { path: '/offer-letters', Component: page(() => import('@/features/offerletters/OfferLettersPage')) },
   { path: '/me/timesheet', Component: page(() => import('@/features/staff/TimesheetPage')) },
   { path: '/me/costs', Component: page(() => import('@/features/staff/CostsPage')) },
   { path: '/me/orders', Component: page(() => import('@/features/purchaseorders/PurchaseOrdersPage')) },

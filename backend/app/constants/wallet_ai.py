@@ -13,6 +13,8 @@ DEFAULT_PRICING = [
      "Charged when a quote is emailed to a customer."),
     ("payslip_send",      "Send payslip by email",   "hr",        5,  50,
      "Charged when a payslip is emailed to an employee."),
+    ("letter_send",       "Send HR letter by email", "hr",        5,  50,
+     "Charged when an offer, appointment or other HR letter is emailed."),
     ("payroll_run",       "Payroll run (per payslip)", "hr",      10, 10,
      "Charged for each payslip generated in a payroll run."),
     ("candidate_email",   "Email a candidate",       "hr",        5,  25,

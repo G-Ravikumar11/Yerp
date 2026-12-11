@@ -117,6 +117,7 @@ from app.models.hr import (
     DBClockSelfie,
 )
 from app.models.celebrations import DBSpecialDay, DBCelebrationReaction, DBCelebrationWish, DBAnnouncement, DBAnnouncementMedia
+from app.models.hr_letters import DBHrLetter
 from app.models.invoicing import (
     DBInvoice,
     DBPayment,
