@@ -179,7 +179,7 @@ def test_the_privacy_policy_and_account_deletion_pages_are_public(client):
     import os
     from app.core import static
     public = os.path.join(os.path.dirname(static.FRONTEND_DIST), "public")
-    for path, name in (("/privacy", "privacy.html"), ("/delete-account", "delete-account.html")):
+    for path, name in (("/privacy", "privacy.html"), ("/terms", "terms.html"), ("/delete-account", "delete-account.html")):
         assert static.ROOT_FILES[path][0] == os.path.join(static.FRONTEND_DIST, name)
         with open(os.path.join(public, name), encoding="utf8") as f:
             page = f.read()

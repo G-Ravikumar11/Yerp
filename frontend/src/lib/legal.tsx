@@ -3,9 +3,10 @@ import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { apiUrl } from '@/lib/api'
 
-/** The privacy policy and the account deletion page: plain pages the server serves at the root of the site
+/** The privacy policy, the terms of service and the account deletion page: plain pages the server serves at the root of the site
  *  (frontend/public), the same addresses Google Play is given. */
 export const PRIVACY_PATH = '/privacy'
+export const TERMS_PATH = '/terms'
 export const DELETE_ACCOUNT_PATH = '/delete-account'
 
 /** The page's full address. The website links to its own copy; the phone app, whose pages come from inside the app,
