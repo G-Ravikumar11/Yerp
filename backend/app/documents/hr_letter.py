@@ -2,9 +2,13 @@
 confirmation, salary revision, experience and relieving.
 
 Each kind says which particulars it asks for (KINDS) and writes its own words from them (draft). The words are only a
-starting point: HR may change any of them before the letter is made. The PDF is a letter, not a form - the company's
-letterhead, reference and date, the addressee, the subject, the body, and at the foot "For <company>" with the
-authorised signatory's place left empty for a signature to be put on it, and the signatory's designation beneath.
+starting point: HR may change any of them before the letter is made.
+
+Every letter is set the way the company's own internship offer letter is: the logo at the top, the letter's title
+centred and underlined, the date on the right, the person's name with their mobile and email under it, "Dear <name>",
+the body, "Yours sincerely" with an empty place for the signature above the signatory's name, designation, the company
+and its email, the acceptance line where the letter has one, and the company's details in the foot of every page. Only
+what the application holds about the company is printed.
 """
 import io
 import re
@@ -20,17 +24,17 @@ F = {
     "employee_code": ("employee_code", "Employee ID", "text"),
     "designation": ("designation", "Designation", "text"),
     "department": ("department", "Department", "text"),
-    "location": ("location", "Place of posting", "text"),
+    "location": ("location", "Location", "text"),
     "reporting_to": ("reporting_to", "Reports to", "text"),
     "joining": ("start_date", "Date of joining", "date"),
     "ctc": ("ctc", "Annual CTC (Rs.)", "money"),
     "probation": ("probation_months", "Probation (months)", "number"),
     "notice": ("notice_days", "Notice period (days)", "number"),
     "accept_by": ("accept_by", "Accept by", "date"),
+    "intern_join": ("start_date", "Joining date", "date"),
     "intern_from": ("start_date", "Internship starts", "date"),
     "intern_to": ("end_date", "Internship ends", "date"),
     "stipend": ("stipend", "Monthly stipend (Rs.)", "money"),
-    "college": ("college", "College / institute", "text"),
     "effective": ("effective_date", "With effect from", "date"),
     "revised_ctc": ("ctc", "Revised annual CTC (Rs.)", "money"),
     "last_day": ("end_date", "Last working day", "date"),
@@ -48,11 +52,10 @@ KINDS = {
                      "reporting_to"],
                     True, True, "HR Manager"),
     "internship": ("Internship Offer Letter", "IL",
-                   ["designation", "department", "location", "intern_from", "intern_to", "stipend", "reporting_to",
-                    "college"],
-                   True, True, "HR Manager"),
+                   ["intern_join", "reporting_to", "location", "accept_by"],
+                   True, True, "VP - Human Relations"),
     "internship_certificate": ("Internship Certificate", "IC",
-                               ["designation", "department", "intern_from", "intern_to", "college"],
+                               ["designation", "department", "intern_from", "intern_to"],
                                False, False, "HR Manager"),
     "confirmation": ("Confirmation Letter", "CL",
                      ["employee_code", "designation", "department", "joining", "effective"],
@@ -79,12 +82,13 @@ def kinds_for_screen():
 
 
 def long_date(value):
-    """2026-12-11 -> 11 December 2026; anything else as it was typed."""
+    """2026-07-24 -> 24th July 2026; anything else as it was typed."""
     try:
         d = datetime.strptime((value or "")[:10], "%Y-%m-%d")
     except ValueError:
         return (value or "").strip()
-    return "%d %s %d" % (d.day, d.strftime("%B"), d.year)
+    suffix = "th" if 10 <= d.day % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(d.day % 10, "th")
+    return "%d%s %s %d" % (d.day, suffix, d.strftime("%B"), d.year)
 
 
 def rupees(value):
@@ -105,6 +109,19 @@ def rupees(value):
 def person(f):
     """Mr. Ravi Kumar - how the letter names its addressee."""
     return " ".join(x for x in ((f.get("salutation") or "").strip(), (f.get("name") or "").strip()) if x)
+
+
+def greeting(f):
+    """The name after "Dear": the one HR gave for it (Nihas), else the full name."""
+    return (f.get("greeting_name") or "").strip() or (f.get("name") or "").strip()
+
+
+def acceptance_line(kind, f):
+    """What the person signs under, on a letter with an acceptance slip."""
+    joining = long_date(f.get("start_date")) or BLANK
+    if kind == "appointment":
+        return "I accept the above terms of appointment, and will begin on: %s" % joining
+    return "I accept the above offer, and will begin on: %s" % joining
 
 
 def draft(kind, f, company_name):
@@ -132,7 +149,7 @@ def draft(kind, f, company_name):
     code_note = (" (Employee ID: %s)" % code) if code else ""
 
     if kind == "offer":
-        subject = "Offer of Employment - %s" % role
+        subject = "Offer Letter"
         body = [
             "With reference to your application and the discussions you had with us, we are pleased to offer you the "
             "position of %s%s of %s%s." % (role, in_dept, co, at),
@@ -150,7 +167,7 @@ def draft(kind, f, company_name):
             "We look forward to welcoming you to %s." % co,
         ]
     elif kind == "appointment":
-        subject = "Letter of Appointment - %s" % role
+        subject = "Appointment Letter"
         body = [
             "Further to our offer and your acceptance, we are pleased to appoint you as %s%s of %s with effect from %s, "
             "on the following terms and conditions:" % (role, in_dept, co, d("start_date")),
@@ -178,30 +195,26 @@ def draft(kind, f, company_name):
             "and rewarding career with us." % co,
         ]
     elif kind == "internship":
-        role = v("designation", "Intern")
-        subject = "Internship Offer - %s" % role
-        college = v("college", "")
-        stipend = rupees(f.get("stipend"))
+        # Word for word the company's own internship offer letter, with this person's details put in.
+        subject = "Internship Offer Letter"
         body = [
-            "%sWe are pleased to offer you an internship with %s as %s%s%s, from %s to %s."
-            % (("With reference to your request from %s, " % college) if college else "",
-               co, role, in_dept, at, d("start_date"), d("end_date")),
-            ("You will be paid a stipend of %s per month for the period of the internship." % stipend) if stipend else
-            "This internship is unpaid; no stipend or other payment is due for it.",
-            "During the internship you will%s follow the Company's working hours, rules, safety norms at its sites and "
-            "the confidentiality of its information. The internship does not amount to an offer of employment."
-            % ((" report to %s and" % reports) if reports else ""),
-            "On completing the internship satisfactorily you will be given an internship certificate. Please confirm "
-            "your acceptance by signing and returning a copy of this letter.",
-            "We look forward to having you with us.",
+            "%s is pleased to offer you an internship opportunity." % co,
+            "Your joining date will be %s. During this internship, you will report directly to %s, and this position "
+            "is in %s." % (d("start_date"), v("reporting_to"), v("location")),
+            "An Intern needs to strictly abide by the company code of conduct and non-disclosure policy during the "
+            "internship. The company reserves the right to cancel the internship at any point of time if the candidate "
+            "is found to violate any company policies or improper conduct. Additionally, interns do not receive "
+            "benefits as part of their internship program.",
+            "Please review, sign, and return via email to confirm acceptance, no later than close of business on %s."
+            % d("accept_by"),
+            "Congratulations and welcome to the team!",
         ]
     elif kind == "internship_certificate":
         role = v("designation", "Intern")
         subject = "Internship Certificate"
-        college = v("college", "")
         body = [
-            "This is to certify that %s%s has successfully completed an internship with %s as %s%s from %s to %s."
-            % (who, (" of %s" % college) if college else "", co, role, in_dept, d("start_date"), d("end_date")),
+            "This is to certify that %s has successfully completed an internship with %s as %s%s from %s to %s."
+            % (who, co, role, in_dept, d("start_date"), d("end_date")),
             "During this period %s was found to be sincere, hardworking and eager to learn, and the conduct shown "
             "throughout was good." % who,
             "We wish %s every success in the years ahead." % who,
@@ -246,98 +259,74 @@ def draft(kind, f, company_name):
             "settlement will be made as per the Company's policy.",
             "We thank you for your contribution and wish you success in your future endeavours.",
         ]
-    # A letter for somebody with a role shown as a line reads oddly in the subject: drop the dash and the line.
-    subject = subject.replace(" - %s" % BLANK, "")
     return subject, "\n\n".join(body)
 
 
 # --- the PDF --------------------------------------------------------------------------------------------------------
 
-NAVY = "#1F3A5F"
-GREY = "#555555"
+BLUE = "#3B5B98"
+GREY = "#5F6368"
 
 
 def _p(text):
-    return escape(text or "").replace("\n", "<br/>")
+    """Text for a paragraph: escaped, line breaks kept, and 24th written with the "th" raised as on a typed letter."""
+    out = escape(text or "").replace("\n", "<br/>")
+    return re.sub(r"\b(\d{1,2})(st|nd|rd|th)\b", r"\1<super>\2</super>", out)
 
 
 def pdf_bytes(letter, company):
-    """The letter as PDF bytes. `letter`: kind, number, letter_date, name, salutation, address, subject, body,
-    signatory_title, signatory_name. `company`: name, address, phone, email, gstin, pan, logo_url."""
+    """The letter as PDF bytes. `letter`: kind, letter_date, salutation, name, greeting_name, mobile, email, start_date,
+    subject, body, signatory_title, signatory_name. `company`: name, address, phone, email, website, gstin, logo_url."""
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_RIGHT
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.platypus import (HRFlowable, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table,
-                                    TableStyle)
+    from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer
 
     from app.documents.form_pdf import _picture
 
     kind = letter.get("kind") or "offer"
     _label, _code, _fields, addressed, acceptance, _sig = KINDS.get(kind, KINDS["offer"])
-    base = dict(fontName="Helvetica", fontSize=10.5, leading=15.5, textColor=colors.black)
+    base = dict(fontName="Helvetica", fontSize=10.5, leading=15, textColor=colors.black)
     st = {
-        "body": ParagraphStyle("body", alignment=TA_JUSTIFY, spaceAfter=8, **base),
+        "body": ParagraphStyle("body", alignment=TA_JUSTIFY, spaceAfter=7, **base),
         "plain": ParagraphStyle("plain", **base),
-        "bold": ParagraphStyle("bold", **dict(base, fontName="Helvetica-Bold")),
         "term": ParagraphStyle("term", alignment=TA_JUSTIFY, spaceAfter=6, leftIndent=16, firstLineIndent=-16,
                                **base),
         "right": ParagraphStyle("right", alignment=TA_RIGHT, **base),
-        "title": ParagraphStyle("title", alignment=TA_CENTER, spaceAfter=4,
-                                **dict(base, fontName="Helvetica-Bold", fontSize=13, leading=18)),
-        "co": ParagraphStyle("co", **dict(base, fontName="Helvetica-Bold", fontSize=17, leading=21,
-                                          textColor=colors.HexColor(NAVY))),
-        "co_line": ParagraphStyle("co_line", **dict(base, fontSize=8.6, leading=11.5,
-                                                    textColor=colors.HexColor(GREY))),
+        "centre": ParagraphStyle("centre", alignment=TA_CENTER, **base),
+        "title": ParagraphStyle("title", alignment=TA_CENTER, **dict(base, fontName="Helvetica-Bold", fontSize=11)),
+        "co": ParagraphStyle("co", alignment=TA_CENTER, **dict(base, fontName="Helvetica-Bold", fontSize=17,
+                                                               leading=21, textColor=colors.HexColor(BLUE))),
+        "foot": ParagraphStyle("foot", alignment=TA_CENTER, **dict(base, fontSize=6.6, leading=8.4,
+                                                                   textColor=colors.HexColor("#333333"))),
     }
-    width = A4[0] - 40 * mm
 
-    # Letterhead: the logo, the company's name, its address and how to reach it.
-    lines = [Paragraph(_p(company.get("name", "")).upper(), st["co"])]
-    address = ", ".join(x.strip() for x in (company.get("address") or "").splitlines() if x.strip())
-    if address:
-        lines.append(Paragraph(_p(address), st["co_line"]))
-    reach = " | ".join(x for x in (("Phone: " + company["phone"]) if company.get("phone") else "",
-                                   ("Email: " + company["email"]) if company.get("email") else "") if x)
-    if reach:
-        lines.append(Paragraph(_p(reach), st["co_line"]))
-    ids = " | ".join(x for x in (("GSTIN: " + company["gstin"]) if company.get("gstin") else "",
-                                 ("PAN: " + company["pan"]) if company.get("pan") else "") if x)
-    if ids:
-        lines.append(Paragraph(_p(ids), st["co_line"]))
-    logo = _picture(company.get("logo_url"), 30 * mm, 22 * mm)
-    head = Table([[logo, lines]] if logo else [[lines]], colWidths=[34 * mm, width - 34 * mm] if logo else [width])
-    head.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                              ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0),
-                              ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
-    story = [head, Spacer(1, 3 * mm),
-             HRFlowable(width="100%", thickness=1.6, color=colors.HexColor(NAVY), spaceAfter=1.2),
-             HRFlowable(width="100%", thickness=0.5, color=colors.HexColor(NAVY), spaceAfter=6 * mm)]
+    # The top of the page: the company's logo, centred - its name only when there is no logo on file.
+    logo = _picture(company.get("logo_url"), 55 * mm, 24 * mm)
+    if logo is not None:
+        logo.hAlign = "CENTER"
+        story = [logo]
+    else:
+        story = [Paragraph(_p(company.get("name", "")), st["co"])]
+    story += [Spacer(1, 6 * mm),
+              Paragraph("<u>%s</u>" % _p((letter.get("subject") or _label).upper()), st["title"]),
+              Spacer(1, 3 * mm),
+              Paragraph("Date: %s" % _p(long_date(letter.get("letter_date"))), st["right"]),
+              Spacer(1, 2 * mm)]
 
-    ref = Table([[Paragraph("<b>Ref:</b> %s" % _p(letter.get("number", "")), st["plain"]),
-                  Paragraph("<b>Date:</b> %s" % _p(long_date(letter.get("letter_date"))), st["right"])]],
-                colWidths=[width / 2, width / 2])
-    ref.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
-    story += [ref, Spacer(1, 6 * mm)]
-
-    who = person(letter) or letter.get("name", "")
     if addressed:
         story.append(Paragraph("To,", st["plain"]))
-        story.append(Paragraph(_p(who), st["bold"]))
-        for line in (letter.get("address") or "").splitlines():
-            if line.strip():
-                story.append(Paragraph(_p(line.strip()), st["plain"]))
-        story += [Spacer(1, 5 * mm),
-                  Paragraph("<b>Subject: <u>%s</u></b>" % _p(letter.get("subject", "")), st["plain"]),
-                  Spacer(1, 5 * mm),
-                  Paragraph("Dear %s," % _p(who), st["plain"]), Spacer(1, 3 * mm)]
+        story.append(Paragraph("<b>%s</b>" % _p(person(letter) or letter.get("name", "")), st["plain"]))
+        if (letter.get("mobile") or "").strip():
+            story.append(Paragraph("Mobile: %s" % _p(letter["mobile"].strip()), st["plain"]))
+        if (letter.get("email") or "").strip():
+            story.append(Paragraph("Email: %s" % _p(letter["email"].strip()), st["plain"]))
+        story += [Spacer(1, 6 * mm),
+                  Paragraph("Dear <b>%s</b>," % _p(greeting(letter)), st["plain"]), Spacer(1, 3 * mm)]
     else:
-        story += [Paragraph("<u>%s</u>" % _p((letter.get("subject") or "").upper()), st["title"]),
-                  Spacer(1, 2 * mm),
-                  Paragraph("<b>TO WHOM IT MAY CONCERN</b>", ParagraphStyle("c", parent=st["plain"],
-                                                                         alignment=TA_CENTER)),
-                  Spacer(1, 6 * mm)]
+        story += [Spacer(1, 3 * mm), Paragraph("<b>TO WHOM IT MAY CONCERN</b>", st["centre"]), Spacer(1, 5 * mm)]
 
     for para in re.split(r"\n\s*\n", (letter.get("body") or "").strip()):
         para = para.strip()
@@ -349,53 +338,64 @@ def pdf_bytes(letter, company):
         else:
             story.append(Paragraph(_p(para), st["body"]))
 
-    # The signature: "For <company>", an empty space for the authorised signatory to sign, and the designation.
-    sign = [Spacer(1, 4 * mm)]
-    if addressed:
-        sign.append(Paragraph("Yours sincerely,", st["plain"]))
-    sign.append(Paragraph("For <b>%s</b>" % _p(company.get("name", "")), st["plain"]))
-    sign.append(Spacer(1, 24 * mm))
-    sign.append(Paragraph("<b>Authorised Signatory</b>", st["plain"]))
-    if (letter.get("signatory_name") or "").strip():
-        sign.append(Paragraph(_p(letter["signatory_name"].strip()), st["plain"]))
-    if (letter.get("signatory_title") or "").strip():
-        sign.append(Paragraph(_p(letter["signatory_title"].strip()), st["plain"]))
+    # "Yours sincerely", the empty place for the signature, then who signs: name, designation, company, its email.
+    sign = [Paragraph("Yours sincerely" if addressed else "For %s" % _p(company.get("name", "")), st["plain"]),
+            Spacer(1, 18 * mm)]
+    for line in ((letter.get("signatory_name") or "").strip(), (letter.get("signatory_title") or "").strip(),
+                 company.get("name", "") if addressed else ""):
+        if line:
+            sign.append(Paragraph("<b>%s</b>" % _p(line), st["plain"]))
+    if addressed and company.get("email"):
+        sign.append(Paragraph('<font color="#1155CC"><u>%s</u></font>' % _p(company["email"]), st["plain"]))
     story.append(KeepTogether(sign))
 
     if acceptance:
-        slip = [Spacer(1, 8 * mm),
-                HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#999999"), dash=(3, 2),
-                           spaceAfter=4 * mm),
-                Paragraph("<b>ACCEPTANCE</b>", st["plain"]), Spacer(1, 2 * mm),
-                Paragraph("I, %s, have read and understood the terms of this letter and accept them."
-                          % _p(letter.get("name") or BLANK), st["body"]),
-                Spacer(1, 10 * mm)]
-        marks = Table([[Paragraph("Signature: ____________________", st["plain"]),
-                        Paragraph("Date: ______________", st["plain"]),
-                        Paragraph("Place: ______________", st["plain"])]],
-                      colWidths=[width * 0.44, width * 0.28, width * 0.28])
-        marks.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
-        slip.append(marks)
-        story.append(KeepTogether(slip))
+        story.append(KeepTogether([
+            Spacer(1, 12 * mm),
+            Paragraph(_p(acceptance_line(kind, letter)), st["plain"]),
+            Spacer(1, 6 * mm),
+            Paragraph("______________________/_________ Signature and Date", st["plain"]),
+        ]))
 
-    foot = " | ".join(x for x in (company.get("name", ""), address) if x)
-    # The PDF's own font has no letters outside Latin: anything else prints as ? rather than as black boxes.
-    foot = foot.encode("cp1252", "replace").decode("cp1252")
+    # The foot of every page: a rule, the company's email, website and particulars, and a band of two colours.
+    def clean(text):
+        # The PDF's own font has no letters outside Latin: anything else prints as ? rather than as black boxes.
+        return (text or "").encode("cp1252", "replace").decode("cp1252")
+
+    address = ", ".join(x.strip() for x in (company.get("address") or "").splitlines() if x.strip())
+    particulars = "<b>%s</b>" % _p(clean(company.get("name", "")))
+    if address:
+        particulars += "<br/>" + _p(clean(address))
+    extra = "&nbsp;&nbsp;".join(x for x in (
+        ("<b>Phone</b>: %s" % _p(company["phone"])) if company.get("phone") else "",
+        ("<b>GSTIN</b>: %s" % _p(company["gstin"])) if company.get("gstin") else "") if x)
+    if extra:
+        particulars += "<br/>" + extra
+    page_w = A4[0]
 
     def on_page(canvas, doc):
         canvas.saveState()
-        canvas.setStrokeColor(colors.HexColor(NAVY))
+        canvas.setStrokeColor(colors.HexColor(BLUE))
         canvas.setLineWidth(0.6)
-        canvas.line(20 * mm, 14 * mm, A4[0] - 20 * mm, 14 * mm)
-        canvas.setFont("Helvetica", 7.4)
+        canvas.line(8 * mm, 36 * mm, page_w - 8 * mm, 36 * mm)
+        canvas.setFont("Helvetica", 7.2)
+        canvas.setFillColor(colors.HexColor("#333333"))
+        thirds = (page_w - 16 * mm) / 3.0
+        for i, text in enumerate((company.get("email") or "", company.get("website") or "")):
+            if text:
+                canvas.drawCentredString(8 * mm + thirds * (i + 0.5), 20 * mm, clean(text)[:60])
+        block = Paragraph(particulars, st["foot"])
+        _w, h = block.wrap(thirds, 26 * mm)
+        block.drawOn(canvas, 8 * mm + thirds * 2, 33 * mm - h)
+        canvas.setFillColor(colors.HexColor(BLUE))
+        canvas.rect(0, 0, page_w / 2.0, 5 * mm, stroke=0, fill=1)
         canvas.setFillColor(colors.HexColor(GREY))
-        canvas.drawString(20 * mm, 10 * mm, foot[:150])
-        canvas.drawRightString(A4[0] - 20 * mm, 10 * mm, "Page %d" % doc.page)
+        canvas.rect(page_w / 2.0, 0, page_w / 2.0, 5 * mm, stroke=0, fill=1)
         canvas.restoreState()
 
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=14 * mm,
-                            bottomMargin=20 * mm, title=letter.get("subject", ""), author=company.get("name", ""))
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=25 * mm, rightMargin=25 * mm, topMargin=10 * mm,
+                            bottomMargin=40 * mm, title=letter.get("subject", ""), author=company.get("name", ""))
     doc.build(story, onFirstPage=on_page, onLaterPages=on_page)
     return buf.getvalue()
 

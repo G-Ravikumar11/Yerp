@@ -10,7 +10,7 @@ from conftest import make_employee
 
 def offer(c, **fields):
     body = {"kind": "offer", "fields": {"salutation": "Mr.", "name": "Ravi Kumar", "email": "ravi@example.com",
-                                        "address": "Plot 4, Madhapur\nHyderabad 500081", "designation": "Site Engineer",
+                                        "mobile": "+91 98765 43210", "designation": "Site Engineer",
                                         "department": "Civil", "location": "Gachibowli site", "start_date": "2027-01-04",
                                         "ctc": "600000", "probation_months": "6", "accept_by": "2026-12-20", **fields}}
     res = c.post("/api/hr-letters", json=body)
@@ -27,14 +27,14 @@ def test_every_kind_writes_its_own_words_with_the_name_and_company():
         assert "Asha Rao" in body or kind in ("offer", "appointment", "internship", "confirmation", "increment",
                                               "relieving"), kind
     _, body = hr_letter.draft("offer", {"ctc": "600000", "start_date": "2027-01-04"}, "Co")
-    assert "Rs. 6,00,000/- (Rupees Six Lakh Only)" in body and "4 January 2027" in body
+    assert "Rs. 6,00,000/- (Rupees Six Lakh Only)" in body and "4th January 2027" in body
 
 
 def test_hr_makes_an_offer_letter_on_the_company_letterhead(tenant):
     got = offer(tenant)
     assert got["kind"] == "offer" and got["name"] == "Ravi Kumar" and got["status"] == "draft"
     assert "/HR/OL/" in got["number"] and got["number"].endswith("/001")
-    assert got["subject"] == "Offer of Employment - Site Engineer"
+    assert got["subject"] == "Offer Letter"
     assert "Rs. 6,00,000/-" in got["body"] and got["signatory_title"] == "HR Manager"
     assert offer(tenant)["number"].endswith("/002"), "each letter has its own number"
     listed = tenant.get("/api/hr-letters").json()
@@ -127,6 +127,45 @@ def test_kinds_list_the_particulars_each_letter_asks_for(tenant):
     keys = {k["key"] for k in got["kinds"]}
     assert {"offer", "appointment", "internship", "experience", "relieving"} <= keys
     internship = next(k for k in got["kinds"] if k["key"] == "internship")
-    assert {"start_date", "end_date", "stipend"} <= {f["key"] for f in internship["fields"]}
+    assert [f["key"] for f in internship["fields"]] == ["start_date", "reporting_to", "location", "accept_by"]
     assert "name" in got["company"]
 
+
+
+def test_the_internship_letter_is_the_companys_own_wording_with_the_persons_details():
+    subject, body = hr_letter.draft("internship", {"name": "Kethamreddy Nihas Reddy", "start_date": "2026-07-24",
+                                                   "reporting_to": "Mr. Chandra Mouli", "location": "Hyderabad",
+                                                   "accept_by": "2026-07-24"}, "Yalavarti Infra Projects")
+    assert subject == "Internship Offer Letter"
+    assert body.split("\n\n") == [
+        "Yalavarti Infra Projects is pleased to offer you an internship opportunity.",
+        "Your joining date will be 24th July 2026. During this internship, you will report directly to Mr. Chandra "
+        "Mouli, and this position is in Hyderabad.",
+        "An Intern needs to strictly abide by the company code of conduct and non-disclosure policy during the "
+        "internship. The company reserves the right to cancel the internship at any point of time if the candidate is "
+        "found to violate any company policies or improper conduct. Additionally, interns do not receive benefits as "
+        "part of their internship program.",
+        "Please review, sign, and return via email to confirm acceptance, no later than close of business on 24th July "
+        "2026.",
+        "Congratulations and welcome to the team!",
+    ]
+    assert hr_letter.acceptance_line("internship", {"start_date": "2026-07-24"}) == \
+        "I accept the above offer, and will begin on: 24th July 2026"
+    internship = hr_letter.KINDS["internship"][2]
+    assert "college" not in str(hr_letter.KINDS) and internship == ["intern_join", "reporting_to", "location", "accept_by"]
+
+
+def test_a_mobile_number_is_kept_and_a_wrong_one_refused(tenant):
+    assert offer(tenant)["fields"]["mobile"] == "+91 98765 43210"
+    bad = tenant.post("/api/hr-letters", json={"kind": "offer", "fields": {"name": "X", "mobile": "call me"}})
+    assert bad.status_code == 400 and "mobile" in bad.json()["detail"]
+
+
+def test_the_email_names_no_reference_number(tenant, monkeypatch):
+    texts = []
+    monkeypatch.setattr(router_module, "send_email_background",
+                        lambda to, subject, text, *a, **k: (texts.append(text) or (True, "ok")))
+    monkeypatch.setattr(router_module, "_pdf_of", lambda db, client, row: b"%PDF-1.4")
+    got = offer(tenant, greeting_name="Ravi")
+    assert tenant.post("/api/hr-letters/%d/send" % got["id"], json={}).status_code == 200
+    assert "Ref" not in texts[0] and got["number"] not in texts[0] and texts[0].startswith("Dear Ravi,")

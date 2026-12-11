@@ -12,7 +12,7 @@ import { formatDate } from '@/lib/format'
 import { useDebounced } from '@/lib/hooks'
 import { useAction } from '@/lib/mutate'
 
-const SIGNATORIES = ['HR Manager', 'HR Head', 'Director', 'Managing Director', 'General Manager', 'Project Manager', 'Chief Executive Officer']
+const SIGNATORIES = ['VP - Human Relations', 'HR Manager', 'HR Head', 'Director', 'Managing Director', 'General Manager', 'Project Manager', 'Chief Executive Officer']
 const today = () => new Date().toISOString().slice(0, 10)
 
 /**
@@ -74,16 +74,15 @@ export default function OfferLettersPage() {
             <table className="w-full text-sm">
               <thead className="text-left text-[12px] uppercase tracking-wide text-muted-foreground">
                 <tr className="border-b border-border">
-                  <th className="px-4 py-2 font-medium">Ref</th><th className="px-4 py-2 font-medium">Letter</th><th className="px-4 py-2 font-medium">For</th>
+                  <th className="px-4 py-2 font-medium">Letter</th><th className="px-4 py-2 font-medium">For</th>
                   <th className="px-4 py-2 font-medium">Date</th><th className="px-4 py-2 font-medium">Status</th><th className="px-4 py-2" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {shown.map((l) => (
                   <tr key={l.id}>
-                    <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[12px]">{l.number}</td>
                     <td className="px-4 py-2.5">{l.kind_label}</td>
-                    <td className="px-4 py-2.5"><span className="block font-medium">{l.name}</span><span className="block text-[12px] text-muted-foreground">{l.email || 'No email'}</span></td>
+                    <td className="px-4 py-2.5"><span className="block font-medium">{l.name}</span><span className="block text-[12px] text-muted-foreground">{[l.fields.mobile, l.email].filter(Boolean).join(' · ') || 'No mobile or email'}</span></td>
                     <td className="whitespace-nowrap px-4 py-2.5">{formatDate(l.letter_date)}</td>
                     <td className="px-4 py-2.5">
                       <div className="flex flex-wrap gap-1">
@@ -93,10 +92,10 @@ export default function OfferLettersPage() {
                     </td>
                     <td className="px-4 py-2.5">
                       <div className="flex justify-end gap-1">
-                        <Button size="sm" variant="ghost" asChild><a href={apiUrl(letterPdfUrl(l.id))} target="_blank" rel="noopener" aria-label={`Open the PDF of ${l.number}`}><FileText /> PDF</a></Button>
-                        <Button size="sm" variant="ghost" aria-label={`Change ${l.number}`} onClick={() => setEditing({ id: l.id, kind: l.kind })}><Pencil /></Button>
+                        <Button size="sm" variant="ghost" asChild><a href={apiUrl(letterPdfUrl(l.id))} target="_blank" rel="noopener" aria-label={`Open the PDF of the letter for ${l.name}`}><FileText /> PDF</a></Button>
+                        <Button size="sm" variant="ghost" aria-label={`Change the letter for ${l.name}`} onClick={() => setEditing({ id: l.id, kind: l.kind })}><Pencil /></Button>
                         <Button size="sm" variant="outline" onClick={() => setSending(l)}><Mail /> Email</Button>
-                        <Button size="sm" variant="ghost" aria-label={`Delete ${l.number}`} onClick={() => setRemoving(l)}><Trash2 /></Button>
+                        <Button size="sm" variant="ghost" aria-label={`Delete the letter for ${l.name}`} onClick={() => setRemoving(l)}><Trash2 /></Button>
                       </div>
                     </td>
                   </tr>
@@ -113,7 +112,7 @@ export default function OfferLettersPage() {
           onSaved={(l, send) => { setEditing(null); if (send) setSending(l) }} />
       )}
       {sending && <SendLetter key={sending.id} letter={sending} onClose={() => setSending(null)} />}
-      <ConfirmDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} title={`Delete ${removing?.number ?? 'this letter'}?`}
+      <ConfirmDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} title={removing ? `Delete the ${removing.kind_label.toLowerCase()} for ${removing.name}?` : 'Delete this letter?'}
         description="The letter and any signed copy uploaded for it are deleted. A letter already emailed stays in the person's mailbox."
         confirmLabel="Delete it" tone="danger" onConfirm={() => { if (removing) drop.mutate(removing); setRemoving(null) }} />
     </>
@@ -171,7 +170,7 @@ function LetterEditor({ id, kinds, salutations, startKind, onClose, onSaved }: {
     setEmployeeId(e ? e.id : null)
     if (!e) return
     setFields((f) => ({
-      ...f, name: e.full_name || `${e.first_name} ${e.last_name}`.trim(), email: e.email || e.org_email || '',
+      ...f, name: e.full_name || `${e.first_name} ${e.last_name}`.trim(), email: e.email || e.org_email || '', mobile: e.phone || f.mobile || '',
       designation: e.job_title || f.designation || '', department: e.department_name || f.department || '',
       employee_code: e.employee_id || f.employee_code || '', start_date: e.start_date || f.start_date || '',
       ...(e.end_date ? { end_date: e.end_date } : {}),
@@ -181,14 +180,14 @@ function LetterEditor({ id, kinds, salutations, startKind, onClose, onSaved }: {
   const payload = () => ({ kind, employee_id: employeeId, letter_date: letterDate, fields, subject: words.subject, body: words.body, signatory_title: sig.title, signatory_name: sig.name })
   const save = useAction((send: boolean) => (id ? updateLetter(id, payload()) : createLetter(payload())).then((l) => ({ l, send })), {
     invalidate: [letterKeys.all],
-    success: ({ l }) => (id ? `${l.number} saved` : `${l.number} made`),
+    success: ({ l }) => (id ? `Letter for ${l.name} saved` : `Letter for ${l.name} made`),
     onSuccess: ({ l, send }) => onSaved(l, send),
   })
   const ready = !!(fields.name ?? '').trim() && !!words.body.trim()
   const people = useMemo(() => (employees.data ?? []).map((e) => ({ value: e.id, label: `${e.full_name || e.first_name}${e.job_title ? ` - ${e.job_title}` : ''}` })), [employees.data])
 
   return (
-    <Modal open onOpenChange={(o) => !o && onClose()} size="xl" title={id ? `Change ${existing.data?.number ?? 'letter'}` : `New ${k.label.toLowerCase()}`}
+    <Modal open onOpenChange={(o) => !o && onClose()} size="xl" title={id ? `Change ${k.label.toLowerCase()}` : `New ${k.label.toLowerCase()}`}
       description="Fill in the person's details on the left. The wording on the right is written for you and can be changed before the letter is made.">
       {id > 0 && existing.isPending ? <Skeleton className="h-64" /> : (
         <form onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate(false) }}>
@@ -211,12 +210,17 @@ function LetterEditor({ id, kinds, salutations, startKind, onClose, onSaved }: {
                   <Input id="ol-name" value={fields.name ?? ''} maxLength={200} autoFocus onChange={(e) => set('name', e.target.value)} placeholder="Full name as it should appear" />
                 </Field>
               </div>
-              <Field label="Email" htmlFor="ol-email" hint="Where the letter is emailed.">
-                <Input id="ol-email" type="email" value={fields.email ?? ''} maxLength={200} onChange={(e) => set('email', e.target.value)} placeholder="name@example.com" />
-              </Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Mobile number" htmlFor="ol-mobile" hint={k.addressed ? 'Printed under the name.' : undefined}>
+                  <Input id="ol-mobile" type="tel" inputMode="tel" value={fields.mobile ?? ''} maxLength={20} onChange={(e) => set('mobile', e.target.value)} placeholder="+91 98765 43210" />
+                </Field>
+                <Field label="Email" htmlFor="ol-email" hint={k.addressed ? 'Printed under the name, and where the letter is emailed.' : 'Where the letter is emailed.'}>
+                  <Input id="ol-email" type="email" value={fields.email ?? ''} maxLength={200} onChange={(e) => set('email', e.target.value)} placeholder="name@example.com" />
+                </Field>
+              </div>
               {k.addressed && (
-                <Field label="Address" htmlFor="ol-addr" hint="Optional. Printed under the name.">
-                  <Textarea id="ol-addr" rows={2} value={fields.address ?? ''} maxLength={600} onChange={(e) => set('address', e.target.value)} />
+                <Field label="Name after “Dear”" htmlFor="ol-greet" hint="Optional. How the letter greets them, e.g. Nihas. Leave empty for the full name.">
+                  <Input id="ol-greet" value={fields.greeting_name ?? ''} maxLength={100} onChange={(e) => set('greeting_name', e.target.value)} />
                 </Field>
               )}
               <div className="grid gap-4 sm:grid-cols-2">
@@ -282,7 +286,7 @@ function SendLetter({ letter, onClose }: { letter: HrLetter; onClose: () => void
   const valid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())
 
   return (
-    <Modal open onOpenChange={(o) => !o && onClose()} title={`Email ${l.number}`}
+    <Modal open onOpenChange={(o) => !o && onClose()} title={`Email the letter to ${l.name}`}
       description={`${l.kind_label} for ${l.name}, sent from the company's mail with the letter attached as a PDF.`}>
       <form onSubmit={(e) => { e.preventDefault(); if (valid) send.mutate() }}>
         <div className="grid gap-4">

@@ -30,7 +30,8 @@ router = APIRouter()
 
 MAX_SIGNED_BYTES = 10 * 1024 * 1024
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-FIELD_KEYS = {"salutation", "name", "email", "address"} | {f[0] for f in hr_letter.F.values()}
+MOBILE_RE = re.compile(r"^\+?[\d\s\-()]{7,20}$")
+FIELD_KEYS = {"salutation", "name", "greeting_name", "mobile", "email", "address"} | {f[0] for f in hr_letter.F.values()}
 
 
 class LetterIn(BaseModel):
@@ -74,7 +75,7 @@ def _company(db, client):
         models.DBSettings.key.in_(["phone_number", "email", "company_name"])).all()}
     return {**head, "name": head.get("name") or got.get("company_name") or client.company_name or "",
             "phone": client.phone_number or got.get("phone_number", ""),
-            "email": got.get("email") or client.email or ""}
+            "email": got.get("email") or client.email or "", "website": (client.website or "").strip()}
 
 
 def _letter_or_404(db, client_id, letter_id, with_signed=False):
@@ -138,6 +139,8 @@ def _apply(db, client, row, body: LetterIn, company):
     email = fields.get("email", "")
     if email and not EMAIL_RE.match(email):
         raise HTTPException(status_code=400, detail="That email address does not look right.")
+    if fields.get("mobile") and not MOBILE_RE.match(fields["mobile"]):
+        raise HTTPException(status_code=400, detail="That mobile number does not look right.")
     if body.employee_id:
         emp = db.query(models.DBEmployee.id).filter(models.DBEmployee.id == body.employee_id,
                                                     models.DBEmployee.client_id == client.id).first()
@@ -178,7 +181,7 @@ def letter_kinds(request: Request, db: Session = Depends(get_read_db)):
     client = require_hr_or_master(request, db)
     company = _company(db, client)
     return {"kinds": hr_letter.kinds_for_screen(), "salutations": hr_letter.SALUTATIONS,
-            "company": {k: company.get(k, "") for k in ("name", "address", "phone", "email", "gstin")},
+            "company": {k: company.get(k, "") for k in ("name", "address", "phone", "email", "website", "gstin")},
             "mail_ready": bool(os.getenv("SMTP_HOST", "").strip()) or bool(
                 db.query(models.DBSettings.id).filter(models.DBSettings.key == "GOOGLE_REFRESH_TOKEN").first())}
 
@@ -317,10 +320,10 @@ def send_letter(letter_id: int, request: Request, body: Optional[SendIn] = None,
 
     co = company.get("name") or "the Company"
     note = ((body.message if body else "") or "").strip()[:2000]
-    greeting = "Dear %s," % (hr_letter.person(_fields(row)) or row.name)
+    greeting = "Dear %s," % (hr_letter.greeting(_fields(row)) or row.name)
     text = "\n\n".join(x for x in (
         greeting,
-        "Please find attached your %s (Ref: %s) from %s." % (label.lower(), row.number, co),
+        "Please find attached your %s from %s." % (label.lower(), co),
         note,
         "Regards,\n%s\n%s" % ("HR Department", co),
         " | ".join(x for x in (company.get("phone"), company.get("email")) if x),

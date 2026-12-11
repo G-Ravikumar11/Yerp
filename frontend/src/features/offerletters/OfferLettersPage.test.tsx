@@ -18,7 +18,7 @@ const kinds = {
 }
 const letter = {
   id: 4, number: 'YI/HR/OL/2026/001', kind: 'offer', kind_label: 'Offer Letter', employee_id: null, name: 'Ravi Kumar', email: 'ravi@example.com',
-  letter_date: '2026-12-11', fields: { name: 'Ravi Kumar' }, subject: 'Offer of Employment', body: 'Words', signatory_title: 'HR Manager',
+  letter_date: '2026-12-11', fields: { name: 'Ravi Kumar', mobile: '+91 98765 43210' }, subject: 'Offer of Employment', body: 'Words', signatory_title: 'HR Manager',
   signatory_name: '', status: 'draft', sent_at: '', sent_to: '', signed_name: '', has_signed: false, created_by: '', created_at: '',
 }
 
@@ -48,7 +48,8 @@ describe('Offer Letters', () => {
   it('lists the kinds of letter and the letters made', async () => {
     show()
     expect(await screen.findByRole('button', { name: /Experience Certificate/ })).toBeInTheDocument()
-    expect(screen.getByText('YI/HR/OL/2026/001')).toBeInTheDocument()
+    expect(screen.getByText('Ravi Kumar')).toBeInTheDocument()
+    expect(screen.queryByText('YI/HR/OL/2026/001')).not.toBeInTheDocument()
     expect(screen.getByText('Not sent')).toBeInTheDocument()
   })
 
@@ -58,10 +59,12 @@ describe('Offer Letters', () => {
     const dialog = await screen.findByRole('dialog')
     await userEvent.type(within(dialog).getByLabelText('Name of the employee'), 'Asha Rao')
     await userEvent.type(within(dialog).getByLabelText('Designation'), 'Site Engineer')
+    await userEvent.type(within(dialog).getByLabelText('Mobile number'), '+91 8877442279')
+    expect(within(dialog).queryByLabelText('Address')).not.toBeInTheDocument()
     await waitFor(() => expect((within(dialog).getByLabelText('Wording') as HTMLTextAreaElement).value).toBe('Dear Asha Rao'), { timeout: 3000 })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save letter' }))
     await waitFor(() => expect(sent.find((s) => s.url === '/api/hr-letters')?.body).toMatchObject({
-      kind: 'offer', fields: { name: 'Asha Rao', designation: 'Site Engineer' }, body: 'Dear Asha Rao', signatory_title: 'HR Manager',
+      kind: 'offer', fields: { name: 'Asha Rao', designation: 'Site Engineer', mobile: '+91 8877442279' }, body: 'Dear Asha Rao', signatory_title: 'HR Manager',
     }))
   })
 
