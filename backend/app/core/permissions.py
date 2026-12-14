@@ -272,6 +272,10 @@ PORTAL_PERMISSIONS = [
      "label": "Open work orders"},
     {"key": "boq.create", "group": "Head office", "only_role": "ho_qs",
      "label": "Open project BOQ"},
+    # The client's rates are the selling price, the margin beside a contractor's: shown only to whom the Master allows.
+    # Without it the BOQ reads with its quantities and words, and no rate, amount or value.
+    {"key": "boq.prices", "group": "Head office",
+     "label": "See BOQ prices (the client's rates, amounts and the BOQ value)"},
     # Head office looks after every site, so it sees every order and every
     # bill - not only those it has a hand in, which is all a site sees.
     {"key": "ho.view_all", "group": "Head office",
@@ -543,7 +547,7 @@ PERMISSION_ROLES = [
                        "drafts up to date, and signs work orders and bills on their way up when somebody reports "
                        "to them. Starts nothing new: no vendor codes, work orders, BOQs, projects, tenders, bills "
                        "or variations.",
-        "permissions": list(_HEAD_OFFICE) + ["subcontracts.approve", "bills.approve"],
+        "permissions": list(_HEAD_OFFICE) + ["subcontracts.approve", "bills.approve", "boq.prices"],
     },
     # ONE FOR EACH LEVEL (L1 - L19) that had no access level of its own. Project manager (L5) and HO Coordinator
     # (L3) already exist and are left as they are. Ranks keep the ladder rules: from rank 3 up every portal, and
@@ -669,7 +673,7 @@ PERMISSION_ROLES = [
                        "exceeded - a purchase or subcontract order past it, a budget raised after approval. Sees the "
                        "Master's own menu and front page. Every other approval stays on its usual route.",
         "permissions": ["self.service", "reports.view", "bills.view_all", "ho.view_all", "siteprices.view",
-                        "budget.view", "budget.edit", "budgets.approve", PEOPLE_VIEW, "app.approve", "app.download_pdf",
+                        "budget.view", "budget.edit", "budgets.approve", "boq.prices", PEOPLE_VIEW, "app.approve", "app.download_pdf",
                         "app.download_excel"] + _ALL_PORTALS + _STORE_VIEW,
     },
     # The first presets, before the list followed the departments. Still
@@ -888,7 +892,8 @@ _LAYOUT = {
                "Attendance and leave": ["attendance.view_team", "leave.approve", "biometric.manage", "devices.approve"],
                "Payroll": ["payroll.manage", "payroll.reopen"]},
     "Offer Letters": {"Letters": ["letters.view", "letters.manage"]},
-    "Head office": {"Head office": ["vendors.create", "workorders.create", "boq.create", "ho.view_all"]},
+    "Head office": {"Head office": ["vendors.create", "workorders.create", "boq.create", "ho.view_all"],
+                    "BOQ prices": ["boq.prices"]},
     "Settings & company": {"Company settings": ["settings.company", "settings.approvals", "settings.alerts", "settings.email",
                                                 "settings.holidays"],
                            "Upkeep": ["settings.storage", "settings.errors"],

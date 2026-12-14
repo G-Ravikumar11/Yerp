@@ -7,6 +7,7 @@ import { ApiError } from '@/lib/api'
 import { useAction } from '@/lib/mutate'
 import { formatQty } from '@/lib/format'
 import { formatINR, formatRate } from '@/lib/utils'
+import { useSession } from '@/lib/session'
 
 /**
  * Lines that lost their quantity get it back from a sheet that has it: an earlier Excel download of this BOQ, or the client's own
@@ -19,13 +20,14 @@ export function FillQuantities({ boqId, onClose }: { boqId: number; onClose: () 
   const [plan, setPlan] = useState<FillPlan | null>(null)
   const look = useAction((f: File) => fillQuantities(boqId, f, false), { success: false, onSuccess: (r) => setPlan(r) })
   const fill = useAction(() => fillQuantities(boqId, chosen as File, true), { invalidate: [boqKeys.all], onSuccess: onClose })
-  const columns: TableColumn<QuantityFill>[] = [
+  const prices = useSession().can('boq.prices')
+  const columns: TableColumn<QuantityFill>[] = ([
     { id: 'code', header: 'Item code', width: '8rem', cell: (r) => <span className="font-mono text-[13px]">{r.item_code || '-'}</span> },
     { id: 'desc', header: 'Line', cell: (r) => r.description },
     { id: 'qty', header: 'Quantity put back', align: 'right', width: '10rem', cell: (r) => `${formatQty(r.quantity)} ${r.uom}` },
     { id: 'rate', header: 'Rate', align: 'right', width: '7rem', cell: (r) => formatRate(r.rate) },
     { id: 'amt', header: 'Amount', align: 'right', width: '9rem', cell: (r) => formatINR(r.amount) },
-  ]
+  ] as TableColumn<QuantityFill>[]).filter((c) => prices || (c.id !== 'rate' && c.id !== 'amt'))
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} size="xl" title="Fill missing quantities"
       description="Choose a sheet that has the quantities: an earlier Excel download of this BOQ, or the client's sheet. You see what it would fill before anything is saved."
@@ -35,7 +37,7 @@ export function FillQuantities({ boqId, onClose }: { boqId: number; onClose: () 
           <div className="flex gap-2">
             <Button variant="ghost" onClick={onClose}>Cancel</Button>
             <Button loading={fill.isPending} disabled={!plan?.fills.length} onClick={() => fill.mutate()}>
-              {plan?.fills.length ? `Fill ${plan.fills.length} ${plan.fills.length === 1 ? 'line' : 'lines'} (${formatINR(plan.value)})` : 'Fill'}
+              {plan?.fills.length ? `Fill ${plan.fills.length} ${plan.fills.length === 1 ? 'line' : 'lines'}${prices ? ` (${formatINR(plan.value)})` : ''}` : 'Fill'}
             </Button>
           </div>
         </div>

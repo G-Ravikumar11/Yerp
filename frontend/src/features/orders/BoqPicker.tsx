@@ -627,7 +627,7 @@ export function BoqPicker({
                           <td className="tabular px-2 py-1.5 text-right">
                             {formatQty(l.quantity ?? 0)} {l.uom}
                           </td>
-                          <td className="tabular px-2 py-1.5 text-right text-muted-foreground" title={l.rate === null ? 'Shown to those who see budgets and margins' : undefined}>{l.rate ? formatRate(l.rate) : '-'}</td>
+                          <td className="tabular px-2 py-1.5 text-right text-muted-foreground" title={l.rate === null ? 'Shown only to those the Master shows the BOQ prices' : undefined}>{l.rate ? formatRate(l.rate) : '-'}</td>
                           <td className="tabular px-2 py-1.5 text-right">
                             {l.budgeted ? (
                               <span title="Labour + plant & other per unit x the BOQ quantity, from the Budgeting tab">

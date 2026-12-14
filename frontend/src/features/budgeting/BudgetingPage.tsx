@@ -23,6 +23,9 @@ const headingRow = (h: Budget['headings'][number], lines: number): Row => ({ key
 /** Our own cost for every line of the client's BOQ - material, labour and the rest - against what the BOQ pays, and the profit between them. */
 export default function BudgetingPage() {
   const { can, masterOr } = useSession()
+  // The BOQ's rate is the client's price, and beside our cost it is the profit: the rate, the BOQ amount, the profit and the
+  // margin are shown only to whom the Master shows the BOQ's prices. The cost columns are everybody's who budgets.
+  const prices = can('boq.prices')
   const [params, setParams] = useSearchParams()
   // The budget filled in Excel, uploaded back: the Master only.
   const [uploading, setUploading] = useState(false)
@@ -59,7 +62,7 @@ export default function BudgetingPage() {
   const allOpen = headings.length > 0 && headings.every((h) => open[h.key])
   const setAll = (value: boolean) => setOpen(Object.fromEntries(headings.map((h) => [h.key, value])))
   const none = <span aria-hidden="true" />
-  const cols: TableColumn<Row>[] = [
+  const cols: TableColumn<Row>[] = ([
     { id: 'no', header: 'Item', cell: (r) => (r.heading ? <strong>{r.item_no}</strong> : r.item_no || '-'), width: '4.5rem', sort: (r) => r.item_no },
     { id: 'what', header: 'Description', cell: (r) => (r.heading
       ? (
@@ -80,7 +83,7 @@ export default function BudgetingPage() {
     { id: 'profit', header: 'Profit', align: 'right', cell: (r) => (r.heading ? none : r.profit === null ? '-' : <span className={r.profit < 0 ? 'text-danger' : 'text-success'}>{formatINR(r.profit)}</span>), sort: (r) => r.profit ?? -Infinity },
     { id: 'margin', header: 'Margin', align: 'right', cell: (r) => (r.heading ? none : r.margin === null ? '-' : <span className={r.margin < 0 ? 'text-danger' : ''}>{pct(r.margin)}</span>), hideBelow: 'sm', sort: (r) => r.margin ?? -Infinity },
     ...(edit ? [{ id: 'edit', header: '', width: '3rem', cell: (r: Row) => (r.heading ? none : <Pencil className="size-4 text-muted-foreground" aria-label={`Budget ${r.description}`} />) }] : []),
-  ]
+  ] as TableColumn<Row>[]).filter((c) => prices || !['rate', 'rev', 'profit', 'margin'].includes(c.id))
 
   return (
     <div>
@@ -99,16 +102,16 @@ export default function BudgetingPage() {
       )}
       {view === 'budget' && (job === 0 || q.isPending || b?.boq) && (<>
         <StatGrid>
-          <Stat label="BOQ value" value={compactINR(t?.boq_value)} sub={t ? `${plural(t.lines, 'line')}, ${t.lines_budgeted} budgeted${t.lines_over_given ? `, ${t.lines_over_given} given past budget` : ''}` : undefined} loading={q.isPending && job > 0} />
+          {prices && <Stat label="BOQ value" value={compactINR(t?.boq_value)} sub={t ? `${plural(t.lines, 'line')}, ${t.lines_budgeted} budgeted${t.lines_over_given ? `, ${t.lines_over_given} given past budget` : ''}` : undefined} loading={q.isPending && job > 0} />}
           <Stat label="Material" value={compactINR(t?.material)} loading={q.isPending && job > 0} />
           <Stat label="Labour" value={compactINR(t?.labour)} loading={q.isPending && job > 0} />
           <Stat label="Plant & other" value={compactINR(t?.other)} loading={q.isPending && job > 0} />
           <Stat label="Overheads and contingency" value={compactINR((t?.overheads ?? 0) + (t?.contingency ?? 0))} loading={q.isPending && job > 0} />
           <Stat label="Our cost" value={compactINR(t?.cost)} loading={q.isPending && job > 0} />
-          <Stat label="Profit" value={t && t.lines_budgeted ? compactINR(t.profit) : '-'} tone={t && t.lines_budgeted ? (t.profit < 0 ? 'danger' : 'success') : undefined}
+          {prices && <><Stat label="Profit" value={t && t.lines_budgeted ? compactINR(t.profit) : '-'} tone={t && t.lines_budgeted ? (t.profit < 0 ? 'danger' : 'success') : undefined}
             sub={t && t.margin !== null ? `${pct(t.margin)} on the budgeted lines` : 'Budget a line to see it'} loading={q.isPending && job > 0} />
           <Stat label="Whole BOQ at this margin" value={t?.projected_profit != null ? compactINR(t.projected_profit) : '-'}
-            sub={t && t.unbudgeted_value > 0 ? `${compactINR(t.unbudgeted_value)} of BOQ still unbudgeted` : undefined} loading={q.isPending && job > 0} />
+            sub={t && t.unbudgeted_value > 0 ? `${compactINR(t.unbudgeted_value)} of BOQ still unbudgeted` : undefined} loading={q.isPending && job > 0} /></>}
         </StatGrid>
         {b && (t?.wastage_mismatches ?? 0) > 0 && (
           <div role="alert" className="mt-4 rounded-md border border-warning/40 bg-warning-soft p-3 text-sm">
@@ -127,10 +130,10 @@ export default function BudgetingPage() {
           <Tabs label="Show" value={show} onChange={setShow} items={[
             { value: 'all', label: `All lines (${b?.rows.length ?? 0})` },
             { value: 'todo', label: `Not budgeted (${t ? t.lines - t.lines_budgeted : 0})` },
-            { value: 'loss', label: `Losing money (${t?.losing ?? 0})` },
+            ...(prices ? [{ value: 'loss' as const, label: `Losing money (${t?.losing ?? 0})` }] : []),
           ]} />
           {show === 'all' && headings.length > 0 && <Button variant="outline" size="sm" onClick={() => setAll(!allOpen)}>{allOpen ? 'Fold all sections' : 'Open all sections'}</Button>}
-          {b && b.sections.length > 1 && <p className="text-xs text-muted-foreground">{b.sections.map((s) => `${s.group || 'Other'}: ${s.margin === null ? '-' : pct(s.margin)}`).join('  ·  ')}</p>}
+          {prices && b && b.sections.length > 1 && <p className="text-xs text-muted-foreground">{b.sections.map((s) => `${s.group || 'Other'}: ${s.margin === null ? '-' : pct(s.margin)}`).join('  ·  ')}</p>}
         </div>
         <DataTable label="Budget by BOQ line" rows={rows} columns={cols} rowKey={(r) => r.key} loading={q.isPending && job > 0}
           empty={show === 'all' ? 'The BOQ has no priced lines.' : show === 'todo' ? 'Every line is budgeted.' : 'No budgeted line is losing money.'}

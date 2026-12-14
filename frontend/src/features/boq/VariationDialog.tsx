@@ -46,6 +46,8 @@ const TONE = { DRAFT: 'neutral', SUBMITTED: 'warning', APPROVED: 'success', CANC
  */
 export function VariationDialog({ boqId, id, lines, open, onOpenChange }: { boqId: number; id: number | null; lines: BoqLine[]; open: boolean; onOpenChange: (o: boolean) => void }) {
   const { can } = useSession()
+  // Without the BOQ's prices a quantity change goes at the BOQ's own rate, unseen; the rate and amount are left off.
+  const prices = can('boq.prices')
   const existing = useBoqVariation(open && id ? id : 0)
   const v = id ? existing.data : undefined
   const [reason, setReason] = useState('')
@@ -69,7 +71,7 @@ export function VariationDialog({ boqId, id, lines, open, onOpenChange }: { boqI
   const byKey = useMemo(() => new Map(priced.map((l) => [l.key, l])), [priced])
 
   const columns = useMemo<Column<Row>[]>(
-    () => [
+    () => ([
       { id: 'kind', header: 'What', type: 'select', width: 116, options: KINDS, countsAsData: false },
       { id: 'boq_key', header: 'BOQ line', hint: 'For a quantity change', type: 'select', width: 190, options: priced.map((l) => ({ value: l.key, label: `${l.item_code ? l.item_code + ' - ' : ''}${l.description}`.slice(0, 60) })), readOnly: (r) => r.kind === 'extra' },
       { id: 'section_key', header: 'Under section', hint: 'For an extra item', type: 'select', width: 130, options: [{ value: '', label: 'At the end' }, ...sections.map((s) => ({ value: s.key, label: `${s.group_code} ${s.description}`.trim().slice(0, 40) }))], readOnly: (r) => r.kind === 'quantity', countsAsData: false },
@@ -90,8 +92,8 @@ export function VariationDialog({ boqId, id, lines, open, onOpenChange }: { boqI
         format: (x) => (typeof x === 'number' ? formatINR(x) : ''),
         summary: 'sum',
       },
-    ],
-    [priced, sections, byKey],
+    ] as Column<Row>[]).filter((c) => prices || (c.id !== 'rate' && c.id !== 'amount')),
+    [priced, sections, byKey, prices],
   )
 
   const payload = (): VariationInput[] =>
@@ -146,7 +148,7 @@ export function VariationDialog({ boqId, id, lines, open, onOpenChange }: { boqI
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
             <span className="tabular text-sm">
               {v && <Badge tone={TONE[v.status]} className="mr-2">{v.status === 'SUBMITTED' && v.waiting_on ? `with ${v.waiting_on}` : v.status.toLowerCase()}</Badge>}
-              Adds <strong>{formatINR(v && !draft ? v.value : total)}</strong>
+              {prices && <>Adds <strong>{formatINR(v && !draft ? v.value : total)}</strong></>}
             </span>
             <div className="flex flex-wrap items-center gap-2">
               {id && draft && (

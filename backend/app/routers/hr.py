@@ -453,6 +453,8 @@ def get_employees(request: Request, q: str = "", status: str = "", db: Session =
 # The Master, MD and HOD access levels are given by the Master alone: HR neither sees them nor can give them.
 MASTER_ONLY_ROLES = frozenset({"owner", "md", "hod"})
 MASTER_ONLY_RIGHTS = PERMISSION_KEYS - set().union(*(r for code, r in ROLE_PERMISSIONS.items() if code not in MASTER_ONLY_ROLES))
+# Who sees the client's prices is the Master's to say, though the HO Coordinator level carries it.
+MASTER_ONLY_RIGHTS = MASTER_ONLY_RIGHTS | {"boq.prices"}
 
 
 def _roles_for(request):

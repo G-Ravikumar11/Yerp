@@ -50,7 +50,8 @@ export default function BoqListPage() {
     },
     { id: 'rev', header: 'Revision', cell: (b) => <Badge tone={b.status === 'OPEN' ? 'warning' : 'success'}>{b.revision}</Badge> },
     { id: 'items', header: 'Priced lines', align: 'right', hideBelow: 'md', cell: (b) => b.items },
-    { id: 'total', header: 'Value', align: 'right', sort: (b) => b.total, cell: (b) => <span className="font-semibold">{formatINR(b.total)}</span> },
+    // The value is the client's price: shown only to whom the Master shows the BOQ's prices.
+    ...(can('boq.prices') ? [{ id: 'total', header: 'Value', align: 'right' as const, sort: (b: BoqHead) => b.total, cell: (b: BoqHead) => <span className="font-semibold">{formatINR(b.total)}</span> }] : []),
     { id: 'master-del', header: '', align: 'right', width: '3.5rem', cell: (r) => <MasterDelete kind="boq" id={r.id} label={String(r.number)} noun="BOQ" /> },
   ]
 

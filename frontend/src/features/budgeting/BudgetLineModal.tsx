@@ -9,6 +9,7 @@ import { useDebounced } from '@/lib/hooks'
 import { toast } from '@/stores/toast'
 import { pasteBudget, type PasteField } from './budgetPaste'
 import { formatINR, cn, formatRate } from '@/lib/utils'
+import { useSession } from '@/lib/session'
 
 const blank = (kind: CostKind): BudgetItem => ({ kind, description: '', uom: '', coefficient: 1, rate: 0, item_code: '', wastage_percent: 0 })
 const own = (i: BudgetItem) => (i.kind === 'MATERIAL' ? i.wastage_percent ?? 0 : 0)
@@ -19,6 +20,8 @@ const percent = (v: number) => `${Math.round(v * 1000) / 1000}%`
 
 /** What one BOQ line costs us: the materials, the labour and the rest that go into one unit of it, against the client's rate. */
 export function BudgetLineModal({ job, row, overhead, contingency, onClose }: { job: number; row: BudgetRow; overhead: number; contingency: number; onClose: () => void }) {
+  // The client's rate and what it leaves are shown only to whom the Master shows the BOQ's prices.
+  const prices = useSession().can('boq.prices')
   const [items, setItems] = useState<BudgetItem[]>(() => (row.items.length ? row.items.map((i) => ({ ...i, wastage_percent: i.wastage_percent ?? 0 })) : [blank('MATERIAL'), blank('LABOUR')]))
   const [search, setSearch] = useState('')
   const q = useDebounced(search)
@@ -84,14 +87,16 @@ export function BudgetLineModal({ job, row, overhead, contingency, onClose }: { 
   const grid = 'md:grid-cols-[8rem_1fr_5rem_6rem_7rem_5.5rem_7rem_2rem]'
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} size="xl" title={`Budget: ${row.item_no ? row.item_no + ' ' : ''}${row.description}`}
-      description={`${row.quantity} ${row.uom} at the client's ${formatRate(row.rate)} per ${row.uom || 'unit'} = ${formatINR(row.revenue)}. Enter what ONE ${row.uom || 'unit'} costs us.`}
+      description={prices ? `${row.quantity} ${row.uom} at the client's ${formatRate(row.rate)} per ${row.uom || 'unit'} = ${formatINR(row.revenue)}. Enter what ONE ${row.uom || 'unit'} costs us.` : `${row.quantity} ${row.uom}. Enter what ONE ${row.uom || 'unit'} costs us.`}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button loading={save.isPending} onClick={() => save.mutate()}>{used ? 'Save' : 'Remove from budget'}</Button></>}>
       <datalist id="budget-materials">{options.map((o) => <option key={o.code} value={`${o.name} (${o.code})`} />)}</datalist>
       <dl className="mb-4 grid grid-cols-2 gap-3 rounded-md border border-border bg-primary-soft/40 p-3 text-sm sm:grid-cols-4">
         <Sum label="BOQ quantity" value={`${row.quantity} ${row.uom}`} />
-        <Sum label={`BOQ rate per ${row.uom || 'unit'}`} value={formatRate(row.rate)} strong />
-        <Sum label="BOQ amount (client pays)" value={row.rate_only ? 'Rate only' : formatINR(row.revenue)} strong />
-        <Sum label="Our cost vs BOQ rate" value={used && row.rate ? pct((perUnit / row.rate) * 100) + ' of the rate' : '-'} />
+        {prices && <>
+          <Sum label={`BOQ rate per ${row.uom || 'unit'}`} value={formatRate(row.rate)} strong />
+          <Sum label="BOQ amount (client pays)" value={row.rate_only ? 'Rate only' : formatINR(row.revenue)} strong />
+          <Sum label="Our cost vs BOQ rate" value={used && row.rate ? pct((perUnit / row.rate) * 100) + ' of the rate' : '-'} />
+        </>}
       </dl>
       {mismatches.length > 0 && (
         <div role="alert" className="mb-4 rounded-md border border-warning/40 bg-warning-soft p-3 text-sm">
@@ -152,10 +157,12 @@ export function BudgetLineModal({ job, row, overhead, contingency, onClose }: { 
         <Sum label="Labour per unit" value={formatINR(unit('LABOUR'))} />
         <Sum label="Plant & other per unit" value={formatINR(unit('OTHER'))} />
         <Sum label="Our cost per unit" value={formatINR(perUnit)} strong />
-        <Sum label="Client pays per unit" value={formatRate(row.rate)} />
+        {prices && <Sum label="Client pays per unit" value={formatRate(row.rate)} />}
         <Sum label={`Cost for ${row.quantity} ${row.uom}${overhead || contingency ? ' with overheads' : ''}`} value={formatINR(cost)} />
-        <Sum label="Profit on this line" value={used ? formatINR(profit) : '-'} strong tone={used ? (profit < 0 ? 'danger' : 'success') : undefined} />
-        <Sum label="Margin" value={used && row.revenue ? pct((profit / row.revenue) * 100) : '-'} tone={used ? (profit < 0 ? 'danger' : 'success') : undefined} />
+        {prices && <>
+          <Sum label="Profit on this line" value={used ? formatINR(profit) : '-'} strong tone={used ? (profit < 0 ? 'danger' : 'success') : undefined} />
+          <Sum label="Margin" value={used && row.revenue ? pct((profit / row.revenue) * 100) : '-'} tone={used ? (profit < 0 ? 'danger' : 'success') : undefined} />
+        </>}
       </dl>
       {!row.quantity && <Field label="" hint="This line has no quantity in the BOQ yet, so its cost and profit show as nothing until it has one." className="mt-2"><span /></Field>}
     </Modal>

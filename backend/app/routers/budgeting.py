@@ -20,6 +20,31 @@ from app.services.projects import job_or_404
 router = APIRouter()
 
 
+# The budget is the cost; the BOQ's rate is the client's price, and beside the cost it is the profit. Whoever budgets
+# without boq.prices sees the cost of every line and none of the BOQ's money: rate, value, profit and margin come back
+# empty (see routers/boq.py, where the BOQ itself follows the same right).
+_SELLING = frozenset({"rate", "revenue", "profit", "margin", "boq_value", "budgeted_value", "unbudgeted_value",
+                      "projected_profit", "losing"})
+
+
+def _priced(request, db, view):
+    from app.core.auth import session_can
+    if session_can(request, db, "boq.prices"):
+        return {**view, "prices_hidden": False}
+
+    def strip(x):
+        if isinstance(x, dict):
+            return {k: (None if k in _SELLING else strip(v)) for k, v in x.items()}
+        if isinstance(x, list):
+            return [strip(v) for v in x]
+        return x
+    # The materials under a line carry their own `rate` - the budget's, a cost - and are left as they are.
+    out = {**strip({k: v for k, v in view.items() if k != "rows"}),
+           "rows": [{**{k: (None if k in _SELLING else v) for k, v in r.items()}} for r in view.get("rows", [])],
+           "prices_hidden": True}
+    return out
+
+
 class BudgetItemIn(BaseModel):
     kind: str = "MATERIAL"
     description: str = ""
@@ -61,7 +86,7 @@ def job_budget_control(job_id: int, request: Request, db: Session = Depends(get_
 @router.get("/api/jobs/{job_id}/budget")
 def job_budget(job_id: int, request: Request, db: Session = Depends(get_read_db)):
     client = require_items_access(request, db, ("budget.view", "budget.edit"))
-    return budget_view(db, client.id, job_or_404(db, client.id, job_id))
+    return _priced(request, db, budget_view(db, client.id, job_or_404(db, client.id, job_id)))
 
 
 @router.put("/api/jobs/{job_id}/budget")
@@ -72,7 +97,7 @@ def job_budget_settings(job_id: int, body: BudgetSettingsIn, request: Request, d
     log_audit(db, client.id, "budget_settings", "job", job.id, job.number or "",
               "overheads %s%%, contingency %s%%" % (body.overhead_percent, body.contingency_percent), request)
     db.commit()
-    return budget_view(db, client.id, job)
+    return _priced(request, db, budget_view(db, client.id, job))
 
 
 @router.put("/api/jobs/{job_id}/budget/lines/{key}")
@@ -107,7 +132,7 @@ def job_budget_line(job_id: int, key: str, body: BudgetLineIn, request: Request,
         if md is not None and md.id != actor_id:
             notify_employee(db, client.id, md.id, title, what, link="/next/projects/budgeting?job=%d" % job.id)
     db.commit()
-    return budget_view(db, client.id, job)
+    return _priced(request, db, budget_view(db, client.id, job))
 
 
 @router.post("/api/jobs/{job_id}/budget/lines/{key}/wastage")
@@ -169,7 +194,10 @@ def job_earned_value_export(job_id: int, request: Request, db: Session = Depends
 def job_budget_export(job_id: int, request: Request, db: Session = Depends(get_read_db)):
     client = require_items_access(request, db, ("budget.view", "budget.edit"))
     job = job_or_404(db, client.id, job_id)
-    b = budget_view(db, client.id, job)
+    b = _priced(request, db, budget_view(db, client.id, job))
+    blank = lambda v: "" if v is None else v                  # a price this person is not shown is a blank cell
+    b["rows"] = [{k: blank(v) if k in _SELLING else v for k, v in r.items()} for r in b["rows"]]
+    b["total"] = {k: blank(v) if k in _SELLING else v for k, v in b["total"].items()}
     t = b["total"]
     preamble = [
         ("PROJECT BUDGET AGAINST BOQ", client.company_name or ""),
@@ -234,4 +262,4 @@ async def job_budget_upload(job_id: int, request: Request, file: UploadFile = Fi
               "%d lines added from Excel by %s; %d already budgeted left as they were, %d left empty, %d skipped with a problem"
               % (out["added"], who, c["kept"], c["empty"], c["error"]), request)
     db.commit()
-    return {**out, "budget": budget_view(db, client.id, job)}
+    return {**out, "budget": _priced(request, db, budget_view(db, client.id, job))}

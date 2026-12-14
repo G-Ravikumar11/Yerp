@@ -59,6 +59,38 @@ from app.services.boq import (
     bv_write_lines,
 )
 from app.services.boq_outline import line_materials, order_outline, rate_suggestions
+
+
+# THE CLIENT'S PRICES. The rates on a BOQ are what the client pays - beside a contractor's rate, the margin - so they are
+# shown only to whoever holds boq.prices: the Master, the MD and the HO Coordinator unless the Master gives it to somebody
+# else. Without it a BOQ reads with its lines, quantities and words, and every rate, amount and value comes back empty.
+PRICE_FIELDS = frozenset({"rate", "amount", "subtotal", "total", "gst", "total_with_gst", "value", "difference",
+                          "approved_value", "pending_value", "margin_percent"})
+
+
+def sees_prices(request, db) -> bool:
+    return session_can(request, db, "boq.prices")
+
+
+def priced_for(request, db, data, extra=()):
+    """`data` as this person may read it: unchanged for whoever sees the prices, else with every price emptied (and the
+    `extra` keys too) and `prices_hidden` set, so the screen leaves those columns out rather than showing noughts."""
+    if sees_prices(request, db):
+        if isinstance(data, dict):
+            data.setdefault("prices_hidden", False)
+        return data
+    fields = PRICE_FIELDS | set(extra)
+
+    def strip(x):
+        if isinstance(x, dict):
+            return {k: (None if k in fields else strip(v)) for k, v in x.items()}
+        if isinstance(x, list):
+            return [strip(v) for v in x]
+        return x
+    out = strip(data)
+    if isinstance(out, dict):
+        out["prices_hidden"] = True
+    return out
 from app.services.crm import estimate_or_404
 from app.services.projects import job_or_404
 from app.services.subcontract_billing import past_tense, sub_bill_step_name
@@ -118,7 +150,7 @@ def boq_materials(request: Request, db: Session = Depends(get_read_db)):
 def boq_list(request: Request, db: Session = Depends(get_db)):
     client = require_erp_read(request, db)
     rows = db.query(models.DBBoq).filter(models.DBBoq.client_id == client.id).order_by(models.DBBoq.id.desc()).all()
-    return {"boqs": boq_heads(db, rows)}
+    return priced_for(request, db, {"boqs": boq_heads(db, rows)})
 
 
 @router.post("/api/boqs")
@@ -136,7 +168,7 @@ def boq_create(body: ProjectBoqIn, request: Request, db: Session = Depends(get_d
     log_audit(db, client.id, "boq_created", "boq", boq.id, boq.number, job.name, request)
     boq_link_orders(db, boq)
     db.commit()
-    return {"boq": boq_head(db, boq), "message": "%s opened for %s." % (boq.number, job.name)}
+    return priced_for(request, db, {"boq": boq_head(db, boq), "message": "%s opened for %s." % (boq.number, job.name)})
 
 
 @router.get("/api/boqs/{boq_id}")
@@ -145,8 +177,8 @@ def boq_get(boq_id: int, request: Request, rev: Optional[int] = None, db: Sessio
     boq = boq_or_404(db, client.id, boq_id)
     revision = boq_revision_of(db, boq, rev)
     lines, total = boq_lines_with_subtotals(db, revision)
-    return fast_json({"boq": boq_head(db, boq, revision), "revisions": boq_revisions_list(db, boq), "lines": lines, "total": total,
-                      "editable": revision.status == "OPEN" and revision.rev_no == boq.current_rev})
+    return fast_json(priced_for(request, db, {"boq": boq_head(db, boq, revision), "revisions": boq_revisions_list(db, boq), "lines": lines,
+                                              "total": total, "editable": revision.status == "OPEN" and revision.rev_no == boq.current_rev}))
 
 
 @router.get("/api/boqs/{boq_id}/summary")
@@ -156,7 +188,7 @@ def boq_get_summary(boq_id: int, request: Request, rev: Optional[int] = None, gs
     client = require_erp_read(request, db)
     boq = boq_or_404(db, client.id, boq_id)
     revision = boq_revision_of(db, boq, rev)
-    return fast_json({"boq": boq_head(db, boq, revision), **boq_summary(db, revision, gst)})
+    return fast_json(priced_for(request, db, {"boq": boq_head(db, boq, revision), **boq_summary(db, revision, gst)}))
 
 
 @router.put("/api/boqs/{boq_id}/lines")
@@ -169,6 +201,12 @@ def boq_set_lines(boq_id: int, body: ProjectBoqLinesIn, request: Request, db: Se
         raise HTTPException(409, "%s is issued and cannot be changed. Start a new revision to change it." % (rev.label or "R%d" % rev.rev_no))
     if len(body.lines) > 5000:
         raise HTTPException(400, "A BOQ of more than 5,000 lines is split by section before it is saved.")
+    if not sees_prices(request, db):
+        # They were never shown the rates, so what came back for them is not theirs to change: each line keeps its own.
+        stored = {l.key: l.rate or 0.0 for l in db.query(models.DBBoqLine).filter(models.DBBoqLine.revision_id == rev.id).all()}
+        for line in body.lines:
+            if line.key and line.key in stored:
+                line.rate = stored[line.key]
     lost = boq_quantities_lost(db, rev, body.lines)
     if lost and not body.drop_quantities:
         more = " and %d more" % (len(lost) - 5) if len(lost) > 5 else ""
@@ -180,9 +218,10 @@ def boq_set_lines(boq_id: int, body: ProjectBoqLinesIn, request: Request, db: Se
     log_audit(db, client.id, "boq_saved", "boq", boq.id, boq.number, "%d lines" % len(kept), request)
     db.commit()
     lines, total = boq_lines_with_subtotals(db, rev)
-    return {"boq": boq_head(db, boq, rev), "lines": lines, "total": total,
-            "message": "%d line%s saved, %s%s." % (len(kept), "" if len(kept) == 1 else "s", inr(total),
-                                                     (" - %d item code%s given" % (issued, "" if issued == 1 else "s")) if issued else "")}
+    shown = sees_prices(request, db)
+    return priced_for(request, db, {"boq": boq_head(db, boq, rev), "lines": lines, "total": total,
+            "message": "%d line%s saved%s%s." % (len(kept), "" if len(kept) == 1 else "s", (", " + inr(total)) if shown else "",
+                                                   (" - %d item code%s given" % (issued, "" if issued == 1 else "s")) if issued else "")})
 
 
 @router.post("/api/boqs/{boq_id}/revisions")
@@ -209,7 +248,7 @@ def boq_new_revision(boq_id: int, body: dict, request: Request, db: Session = De
     boq.current_rev = nxt.rev_no
     log_audit(db, client.id, "boq_revised", "boq", boq.id, boq.number, nxt.label, request)
     db.commit()
-    return {"boq": boq_head(db, boq, nxt), "message": "%s issued. %s is open for changes." % (cur.label or "R%d" % cur.rev_no, nxt.label)}
+    return priced_for(request, db, {"boq": boq_head(db, boq, nxt), "message": "%s issued. %s is open for changes." % (cur.label or "R%d" % cur.rev_no, nxt.label)})
 
 
 @router.get("/api/boqs/{boq_id}/changes")
@@ -222,12 +261,15 @@ def boq_changes(boq_id: int, request: Request, frm: int = 0, to: Optional[int] =
     old, new = get(a), get(b)
     label = lambda l: ("%s %s" % (l.group_code or "", (l.description or "").split("\n")[0][:70])).strip()
     out = []
+    fields = (("quantity", "quantity"), ("rate", "rate"), ("description", "description"), ("uom", "unit"))
+    if not sees_prices(request, db):
+        fields = tuple(f for f in fields if f[0] != "rate")      # a change of rate is a price: not said to whom they are hidden
     for k, l in new.items():
         if k not in old:
             out.append({"change": "added", "line": label(l), "amount": money(l.amount)})
             continue
         o, diffs = old[k], []
-        for field, name in (("quantity", "quantity"), ("rate", "rate"), ("description", "description"), ("uom", "unit")):
+        for field, name in fields:
             if (getattr(o, field) or "") != (getattr(l, field) or ""):
                 diffs.append("%s %s -> %s" % (name, getattr(o, field), getattr(l, field)))
         if diffs:
@@ -235,8 +277,8 @@ def boq_changes(boq_id: int, request: Request, frm: int = 0, to: Optional[int] =
     for k, l in old.items():
         if k not in new:
             out.append({"change": "removed", "line": label(l), "amount": -money(l.amount)})
-    return {"from": a.label or "R%d" % a.rev_no, "to": b.label or "R%d" % b.rev_no, "changes": out,
-            "difference": money(sum(c["amount"] for c in out))}
+    return priced_for(request, db, {"from": a.label or "R%d" % a.rev_no, "to": b.label or "R%d" % b.rev_no, "changes": out,
+                                    "difference": money(sum(c["amount"] for c in out))})
 
 
 @router.post("/api/boqs/{boq_id}/import")
@@ -325,8 +367,9 @@ async def boq_fill_quantities(boq_id: int, request: Request, file: UploadFile = 
             l.quantity, l.amount = q, boq_amount(l.kind, q, l.rate, False)
         log_audit(db, client.id, "boq_quantities_filled", "boq", boq.id, boq.number, "%d lines, %s, from %s" % (len(fills), inr(out["value"]), file.filename or "a sheet"), request)
         db.commit()
-        out["message"] = "%d line%s given back %s quantity, %s." % (len(fills), "" if len(fills) == 1 else "s", "its" if len(fills) == 1 else "their", inr(out["value"]))
-    return out
+        out["message"] = "%d line%s given back %s quantity%s." % (len(fills), "" if len(fills) == 1 else "s", "its" if len(fills) == 1 else "their",
+                                                              (", " + inr(out["value"])) if sees_prices(request, db) else "")
+    return priced_for(request, db, out)
 
 
 @router.post("/api/boqs/from-estimate/{estimate_id}")
@@ -410,7 +453,7 @@ def boq_available(boq_id: int, request: Request, order_id: Optional[int] = None,
     suggest = rate_suggestions(db, client.id, boq.job_id, {l.key for l in lines if l.kind in BOQ_PRICED})
     # The client's rate is the selling price: beside a contractor rate it is the margin, so only those who see the budget
     # get it. Everybody building an order sees what the budget allows a contractor, or that a line is not budgeted.
-    sees_rates = session_can(request, db, "budget.view") or session_can(request, db, "budget.edit")
+    sees_rates = sees_prices(request, db)
     costs = unit_costs(db, client.id, boq.job_id) if boq.job_id else {}
     per_unit = {k: (c["LABOUR"] + c["OTHER"]) for k, c in costs.items() if c}
     units = {l.key: l.uom for l in lines if l.kind in BOQ_PRICED}
@@ -443,7 +486,10 @@ def boq_tracker(boq_id: int, request: Request, db: Session = Depends(get_db)):
     """Per BOQ line: the client's quantity and rate, what the contractors have been given (and at what rate), what they have
     executed and billed, what the client has been billed, and the flags worth looking at."""
     client = require_items_access(request, db, ("reports.view",))
-    return fast_json(boq_tracker_data(db, client, boq_or_404(db, client.id, boq_id)))
+    data = boq_tracker_data(db, client, boq_or_404(db, client.id, boq_id))
+    if not sees_prices(request, db) and isinstance(data.get("totals"), dict):
+        data["totals"]["client_billed"] = None                  # money here; a quantity on each line
+    return fast_json(priced_for(request, db, data))
 
 
 @router.get("/api/boqs/{boq_id}/export.xlsx")
@@ -454,6 +500,12 @@ def boq_export(boq_id: int, request: Request, rev: Optional[int] = None, db: Ses
     lines, total = boq_lines_with_subtotals(db, revision)
     head = boq_head(db, boq, revision)
     summary = boq_summary(db, revision)
+    if not sees_prices(request, db):
+        # The sheet without the client's prices: lines, quantities and words; the rate, amount and totals are left blank.
+        for l in lines:
+            l["rate"], l["amount"], l["subtotal"] = "", "", ""
+        total = ""
+        summary = {**summary, "gst": "", "total_with_gst": ""}
     rows = []
     for l in lines:
         if l["kind"] == "section":
@@ -480,10 +532,10 @@ def bv_list(request: Request, boq_id: int = 0, db: Session = Depends(get_db)):
     if boq_id:
         q = q.filter(models.DBBoqVariation.boq_id == boq_id)
     rows = [bv_dict(db, v) for v in q.order_by(models.DBBoqVariation.id.desc()).limit(300).all()]
-    return {"variations": rows, "summary": {
+    return priced_for(request, db, {"variations": rows, "summary": {
         "raised": len(rows), "awaiting_approval": len([r for r in rows if r["status"] == "SUBMITTED"]),
         "approved_value": money(sum(r["value"] for r in rows if r["status"] == "APPROVED")),
-        "pending_value": money(sum(r["value"] for r in rows if r["status"] in ("DRAFT", "SUBMITTED")))}}
+        "pending_value": money(sum(r["value"] for r in rows if r["status"] in ("DRAFT", "SUBMITTED")))}})
 
 
 @router.get("/api/boq-variations/suggest/{boq_id}")
@@ -498,7 +550,7 @@ def bv_suggest(boq_id: int, request: Request, db: Session = Depends(get_db)):
             extra = qty3(done - r["quantity"])
             out.append({"kind": "quantity", "boq_key": r["key"], "description": r["description"], "uom": r["uom"],
                         "old_qty": r["quantity"], "change_qty": extra, "rate": r["rate"], "amount": money(extra * r["rate"])})
-    return {"lines": out, "value": money(sum(l["amount"] for l in out))}
+    return priced_for(request, db, {"lines": out, "value": money(sum(l["amount"] for l in out))})
 
 
 @router.post("/api/boq-variations")
@@ -516,13 +568,14 @@ def bv_create(body: BoqVariationIn, request: Request, db: Session = Depends(get_
     bv_write_lines(db, boq, vo, body.lines)
     log_audit(db, client.id, "boq_variation_raised", "boq", boq.id, boq.number, "%s %s" % (number, inr(vo.value)), request)
     db.commit()
-    return {"variation": bv_dict(db, vo, detail=True), "message": "%s drawn up - %s." % (number, inr(vo.value))}
+    return priced_for(request, db, {"variation": bv_dict(db, vo, detail=True),
+                                    "message": "%s drawn up%s." % (number, (" - " + inr(vo.value)) if sees_prices(request, db) else "")})
 
 
 @router.get("/api/boq-variations/{vid}")
 def bv_get(vid: int, request: Request, db: Session = Depends(get_db)):
     client = require_erp_read(request, db)
-    return bv_dict(db, boq_variation_or_404(db, client.id, vid), detail=True)
+    return priced_for(request, db, bv_dict(db, boq_variation_or_404(db, client.id, vid), detail=True))
 
 
 @router.put("/api/boq-variations/{vid}")
@@ -534,9 +587,18 @@ def bv_update(vid: int, body: BoqVariationIn, request: Request, db: Session = De
     boq = boq_or_404(db, client.id, vo.boq_id)
     vo.reason = (body.reason or "").strip()
     vo.basis_rev = boq.current_rev
+    if not sees_prices(request, db):
+        # Their screen had no rate to send back: each line keeps the rate it was given by whoever could see it.
+        had = {(l.kind, l.boq_key or "", "" if l.kind == "quantity" else (l.description or "").strip()): l.rate
+               for l in db.query(models.DBBoqVariationLine).filter(models.DBBoqVariationLine.variation_id == vo.id).all()}
+        for line in body.lines:
+            if line.rate is None:
+                desc = "" if (line.kind or "quantity") == "quantity" else (line.description or "").strip()
+                line.rate = had.get((line.kind or "quantity", line.boq_key or "", desc), None)
     bv_write_lines(db, boq, vo, body.lines)
     db.commit()
-    return {"variation": bv_dict(db, vo, detail=True), "message": "%s saved - %s." % (vo.number, inr(vo.value))}
+    return priced_for(request, db, {"variation": bv_dict(db, vo, detail=True),
+                                    "message": "%s saved%s." % (vo.number, (" - " + inr(vo.value)) if sees_prices(request, db) else "")})
 
 
 @router.delete("/api/boq-variations/{vid}")
@@ -590,8 +652,8 @@ def act_on_boq_variation(vid: int, action: str, request: Request, body: dict = N
                        "%s of change to %s. Signed by %s and now with you." % (inr(vo.value), boq.number, actor_name),
                        view="boq-view", ref_type="boq_variation", ref_id=vo.id, severity="action")
                 db.refresh(vo)
-            return {"ok": True, "variation": bv_dict(db, vo, detail=True),
-                    "message": "Signed. %s now waits with %s." % (vo.number, sub_bill_step_name(db, step))}
+            return priced_for(request, db, {"ok": True, "variation": bv_dict(db, vo, detail=True),
+                    "message": "Signed. %s now waits with %s." % (vo.number, sub_bill_step_name(db, step))})
         bv_apply(db, client, boq, vo)
         vo.approved_by_name = actor_name if actor_id else owner_label(db, client.id)
         vo.approved_at = now
@@ -611,5 +673,5 @@ def act_on_boq_variation(vid: int, action: str, request: Request, body: dict = N
                             "%s - %s." % (vo.number, inr(vo.value)), link="/next/approvals")
         db.commit()
     db.refresh(vo)
-    return {"ok": True, "variation": bv_dict(db, vo, detail=True),
-            "message": "%s is now %s%s." % (vo.number, vo.status.lower(), (" - the BOQ is " + (boq_revision_of(db, boq).label or "")) if move == "APPROVE" else "")}
+    return priced_for(request, db, {"ok": True, "variation": bv_dict(db, vo, detail=True),
+            "message": "%s is now %s%s." % (vo.number, vo.status.lower(), (" - the BOQ is " + (boq_revision_of(db, boq).label or "")) if move == "APPROVE" else "")})

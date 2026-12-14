@@ -91,6 +91,9 @@ const MATERIALS = ['M10', 'M20', 'M25', 'M30', 'M40', 'M60', 'Fe500', 'Fe550/550
 export default function BoqPage() {
   const id = Number(useParams().id)
   const { can } = useSession()
+  // The client's prices (rate, amount, the BOQ's value) only to whom the Master shows them: the server sends them empty
+  // to anybody else, and their columns are left off here rather than shown as noughts.
+  const prices = can('boq.prices')
   const [params] = useSearchParams()
   const [tab, setTab] = useState<Tab>(params.get('tab') === 'variations' ? 'variations' : 'boq')
   const [varying, setVarying] = useState<{ id: number | null } | null>(null)
@@ -185,7 +188,7 @@ export default function BoqPage() {
   }, [rows, known.data])
 
   const columns = useMemo<Column<Row>[]>(
-    () => [
+    () => ([
       { id: 'item_no', header: 'Item No.', hint: 'The client’s numbering: I, 2, 2.1, 2.1.1. The programme is drawn from the BOQ in this tree.', width: 84, mono: true, pin: true, placeholder: '2.1' },
       { id: 'group_code', header: 'Group code', hint: 'Pick one, or type your own', type: 'select', freeText: true, customLabel: 'Customize...', width: 190, pin: true, options: groupOptions },
       { id: 'item_code', header: 'Item code', hint: 'Type this work\u2019s item code (any pattern, e.g. CIV-RCC-25). It is kept everywhere. Blank: one is given on save.', width: 150, mono: true, placeholder: 'Type the code' },
@@ -197,8 +200,8 @@ export default function BoqPage() {
       { id: 'rate_only', header: 'R/o', hint: 'Rate only: the rate is agreed, the quantity is not. The line comes to nothing and is in no total; any quantity on it is kept, and comes back when R/o is taken off.', type: 'checkbox', width: 64, readOnly: locked, countsAsData: false },
       { id: 'amount', header: 'Amount', type: 'number', width: 140, readOnly: true, get: (r) => amountOf(r), format: (v) => (typeof v === 'number' ? formatINR(v) : ''), summary: 'sum' },
       { id: 'remarks', header: 'Remarks', hint: 'Any note about the line', width: 260, placeholder: 'Remarks' },
-    ],
-    [groupOptions, materialOptions],
+    ] as Column<Row>[]).filter((c) => prices || (c.id !== 'rate' && c.id !== 'amount')),
+    [groupOptions, materialOptions, prices],
   )
   const matches = (text: string) => matchRows(rows, text)
   const hits = useMemo(() => matchRows(rows, find), [find, rows])
@@ -257,7 +260,7 @@ export default function BoqPage() {
       />
 
       <StatGrid className="mb-5">
-        <Stat label="BOQ value" value={compactINR(book.data?.total)} loading={book.isPending} />
+        {prices && <Stat label="BOQ value" value={compactINR(book.data?.total)} loading={book.isPending} />}
         <Stat label="Priced lines" value={head?.items ?? 0} loading={book.isPending} />
         <Stat label="Revision" value={head?.revision ?? '-'} loading={book.isPending} />
         <Stat label="Without an item code" value={noCode} tone={noCode ? 'warning' : undefined} loading={book.isPending} />
@@ -270,7 +273,7 @@ export default function BoqPage() {
           onChange={setTab}
           items={[
             { value: 'boq', label: 'BOQ' },
-            { value: 'summary', label: 'Summary' },
+            ...(prices ? [{ value: 'summary' as const, label: 'Summary' }] : []),
             { value: 'tracker', label: 'Tracker' },
             { value: 'variations', label: 'Extra items & changes', count: variations.data?.summary.raised },
             { value: 'revisions', label: 'Revisions', count: book.data?.revisions.length },
@@ -375,22 +378,22 @@ export default function BoqPage() {
         open={losing.length > 0}
         onOpenChange={(o) => !o && setLosing([])}
         title={`${losing.length} ${losing.length === 1 ? 'line loses its' : 'lines lose their'} quantity`}
-        description={`Saving now takes ${formatINR(losing.reduce((n, l) => n + l.amount, 0))} off the BOQ value: ${losing.slice(0, 6).map((l) => `${l.description} (${formatQty(l.quantity)} ${l.uom})`).join('; ')}${losing.length > 6 ? ` and ${losing.length - 6} more` : ''}. A line made R/o keeps its quantity and gets it back when R/o is taken off. Save anyway?`}
+        description={`Saving now takes ${prices ? `${formatINR(losing.reduce((n, l) => n + (l.amount ?? 0), 0))} off the BOQ value` : 'their quantity off the BOQ'}: ${losing.slice(0, 6).map((l) => `${l.description} (${formatQty(l.quantity)} ${l.uom})`).join('; ')}${losing.length > 6 ? ` and ${losing.length - 6} more` : ''}. A line made R/o keeps its quantity and gets it back when R/o is taken off. Save anyway?`}
         confirmLabel="Save anyway"
         onConfirm={() => save.mutate(true)}
       />
       {filling && <FillQuantities boqId={id} onClose={() => setFilling(false)} />}
 
-      {tab === 'summary' && <SummaryView summary={summary.data} loading={summary.isPending} gst={gst} onGst={setGst} />}
+      {tab === 'summary' && prices && <SummaryView summary={summary.data} loading={summary.isPending} gst={gst} onGst={setGst} />}
 
-      {tab === 'tracker' && <TrackerView rows={tracker.data?.rows ?? []} flags={tracker.data?.flags} totals={tracker.data?.totals} loading={tracker.isPending} denied={tracker.isError} />}
+      {tab === 'tracker' && <TrackerView rows={tracker.data?.rows ?? []} flags={tracker.data?.flags} totals={tracker.data?.totals} loading={tracker.isPending} denied={tracker.isError} prices={prices} />}
 
       {tab === 'variations' && (
         <div className="grid gap-4">
           <StatGrid>
             <Stat label="Awaiting approval" value={variations.data?.summary.awaiting_approval ?? 0} tone={variations.data?.summary.awaiting_approval ? 'warning' : undefined} loading={variations.isPending} />
-            <Stat label="Approved, added to the BOQ" value={compactINR(variations.data?.summary.approved_value)} loading={variations.isPending} />
-            <Stat label="Raised, not yet approved" value={compactINR(variations.data?.summary.pending_value)} loading={variations.isPending} />
+            {prices && <Stat label="Approved, added to the BOQ" value={compactINR(variations.data?.summary.approved_value)} loading={variations.isPending} />}
+            {prices && <Stat label="Raised, not yet approved" value={compactINR(variations.data?.summary.pending_value)} loading={variations.isPending} />}
           </StatGrid>
           <div>
             {can('workorders.manage') && viewing === undefined && (
@@ -410,7 +413,7 @@ export default function BoqPage() {
               { id: 'no', header: 'No.', width: '9rem', cell: (x) => <span className="font-mono text-[13px] font-semibold">{x.number.slice(x.number.lastIndexOf('/') + 1)}</span> },
               { id: 'why', header: 'Why', cell: (x) => <div className="max-w-sm truncate" title={x.reason}>{x.reason || '-'}</div> },
               { id: 'basis', header: 'Against', hideBelow: 'md', cell: (x) => x.basis_rev },
-              { id: 'val', header: 'Adds', align: 'right', cell: (x) => <span className={cn('font-semibold', x.value < 0 && 'text-danger')}>{formatINR(x.value)}</span> },
+              ...(prices ? [{ id: 'val', header: 'Adds', align: 'right' as const, cell: (x: (typeof variations.data & {})['variations'][number]) => <span className={cn('font-semibold', x.value < 0 && 'text-danger')}>{formatINR(x.value)}</span> }] : []),
               { id: 'st', header: 'Status', cell: (x) => <div><Badge tone={x.status === 'APPROVED' ? 'success' : x.status === 'SUBMITTED' ? 'warning' : x.status === 'CANCELLED' ? 'danger' : 'neutral'}>{x.status.toLowerCase()}</Badge>{x.status === 'SUBMITTED' && x.waiting_on && <div className="mt-1 text-xs text-muted-foreground">with {x.waiting_on}</div>}{x.applied_rev && <div className="mt-1 text-xs text-muted-foreground">made {x.applied_rev}</div>}</div> },
             ]}
           />
@@ -461,7 +464,7 @@ export default function BoqPage() {
                 { id: 'what', header: 'Change', width: '7rem', cell: (c) => <Badge tone={c.change === 'added' ? 'success' : c.change === 'removed' ? 'danger' : 'warning'}>{c.change}</Badge> },
                 { id: 'line', header: 'Line', cell: (c) => c.line },
                 { id: 'detail', header: 'Detail', hideBelow: 'md', cell: (c) => c.detail ?? '' },
-                { id: 'amt', header: 'Value', align: 'right', cell: (c) => formatINR(c.amount) },
+                ...(prices ? [{ id: 'amt', header: 'Value', align: 'right' as const, cell: (c: (typeof changes.data & {})['changes'][number]) => formatINR(c.amount) }] : []),
               ]}
             />
           </div>
@@ -558,9 +561,9 @@ function SummaryView({ summary, loading, gst, onGst }: { summary?: BoqSummary; l
   )
 }
 
-function TrackerView({ rows, flags, totals, loading, denied }: { rows: TrackerRow[]; flags?: Record<BoqFlag, number>; totals?: { value: number; given_cost: number; client_billed: number; contractor_billed: number }; loading: boolean; denied: boolean }) {
+function TrackerView({ rows, flags, totals, loading, denied, prices }: { rows: TrackerRow[]; flags?: Record<BoqFlag, number>; totals?: { value: number; given_cost: number; client_billed: number; contractor_billed: number }; loading: boolean; denied: boolean; prices: boolean }) {
   if (denied) return <p className="rounded-lg border border-border px-4 py-8 text-center text-sm text-muted-foreground">The tracker shows the contractor rates against ours, so it is for those who see the reports.</p>
-  const columns: TableColumn<TrackerRow>[] = [
+  const columns: TableColumn<TrackerRow>[] = ([
     { id: 'group', header: 'Group', width: '6rem', cell: (r) => <span className={cn('font-mono text-xs', r.kind === 'section' && 'font-semibold')}>{r.group_code}</span> },
     { id: 'code', header: 'Item code', width: '7rem', cell: (r) => <span className="whitespace-nowrap font-mono text-xs">{r.item_code ?? ''}</span> },
     { id: 'd', header: 'Description', cell: (r) => (r.kind === 'section' ? <span className="font-semibold">{r.description}</span> : <div className="max-w-sm truncate" title={r.description}>{r.description}</div>) },
@@ -575,7 +578,7 @@ function TrackerView({ rows, flags, totals, loading, denied }: { rows: TrackerRo
     { id: 'gb', header: 'Contractors billed', align: 'right', hideBelow: 'xl', cell: (r) => (r.kind === 'section' ? '' : formatQty(r.contractor_billed ?? 0)) },
     { id: 'cb', header: 'Client billed', align: 'right', hideBelow: 'xl', cell: (r) => (r.kind === 'section' ? '' : formatQty(r.client_billed ?? 0)) },
     { id: 'flags', header: 'Look at', cell: (r) => <div className="flex flex-wrap gap-1">{(r.flags ?? []).map((f) => <Badge key={f} tone={f === 'no_contractor' ? 'neutral' : 'danger'}>{FLAG_TEXT[f]}</Badge>)}</div> },
-  ]
+  ] as TableColumn<TrackerRow>[]).filter((c) => prices || (c.id !== 'rate' && c.id !== 'margin'))
   return (
     <div className="grid gap-4">
       <StatGrid>
