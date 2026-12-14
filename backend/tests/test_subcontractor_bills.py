@@ -406,3 +406,17 @@ def test_every_tax_on_a_contractor_bill_is_on_the_measured_value(tenant):
     expected = round(work - 500 + b["gst_amount"] - b["retention_amount"] - b["tds_amount"]
                      - (b["advance_recovery"] or 0) - (b["other_deductions"] or 0) - (b["labour_cess_amount"] or 0))
     assert b["net_payable"] == expected
+
+
+def test_the_register_can_be_narrowed_to_one_project(tenant):
+    """The RA Bills page's project dropdown: one project's bills and its figures alone."""
+    order = live_order(tenant, pay_advance=False)
+    item = book(tenant, order["id"])["lines"][0]["item_id"]
+    tenant.post("/api/sub-mb/%d/entries" % order["id"], json={"item_id": item, "quantity": 10})
+    bill = tenant.post("/api/sub-bills", json={"order_id": order["id"]}).json()["bill"]
+    mine = tenant.get("/api/sub-bills?job_id=%d" % order["job_id"]).json()
+    assert [b["id"] for b in mine["bills"]] == [bill["id"]]
+    assert mine["summary"]["claimed"] == bill["this_bill"] > 0
+    other = tenant.get("/api/sub-bills?job_id=%d" % (order["job_id"] + 9999)).json()
+    assert other["bills"] == [] and other["summary"]["claimed"] == 0 and other["summary"]["retention_held"] == 0
+    assert tenant.get("/api/sub-bills.xlsx?job_id=%d" % order["job_id"]).status_code == 200

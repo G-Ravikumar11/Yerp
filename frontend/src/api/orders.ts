@@ -227,8 +227,13 @@ export const orderKeys = {
 }
 
 /** Screens that pick an order to work on ask for the list afresh each time: one approved or amended a minute ago must be there. */
-export function useOrders() {
-  return useQuery({ queryKey: orderKeys.list, queryFn: () => get<{ orders: Order[]; summary: OrderSummary }>('/api/wo/orders'), refetchOnMount: 'always' })
+/** One project's orders when `jobId` is given, every one otherwise. */
+export function useOrders(jobId = 0) {
+  return useQuery({
+    queryKey: jobId ? [...orderKeys.list, jobId] : orderKeys.list,
+    queryFn: () => get<{ orders: Order[]; summary: OrderSummary }>(`/api/wo/orders${jobId ? `?job_id=${jobId}` : ''}`),
+    refetchOnMount: 'always',
+  })
 }
 
 export function useOrder(id: number) {

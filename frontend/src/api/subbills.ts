@@ -144,12 +144,17 @@ export interface BillEdit {
 
 export const billKeys = {
   all: ['subbills'] as const,
-  list: (orderId: number) => ['subbills', 'list', orderId] as const,
+  list: (orderId: number, jobId = 0) => ['subbills', 'list', orderId, jobId] as const,
   one: (id: number) => ['subbills', 'one', id] as const,
 }
 
-export function useSubBills(orderId: number) {
-  return useQuery({ queryKey: billKeys.list(orderId), queryFn: () => get<{ bills: SubBill[]; summary: BillSummary }>(`/api/sub-bills${orderId ? `?order_id=${orderId}` : ''}`) })
+/** The bills of one work order, of one project's work orders, or every one. */
+export function useSubBills(orderId: number, jobId = 0) {
+  const q = new URLSearchParams()
+  if (orderId) q.set('order_id', String(orderId))
+  if (jobId) q.set('job_id', String(jobId))
+  const qs = q.toString()
+  return useQuery({ queryKey: billKeys.list(orderId, jobId), queryFn: () => get<{ bills: SubBill[]; summary: BillSummary }>(`/api/sub-bills${qs ? `?${qs}` : ''}`) })
 }
 
 export function useSubBill(id: number) {

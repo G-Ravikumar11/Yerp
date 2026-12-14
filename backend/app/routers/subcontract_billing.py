@@ -851,11 +851,13 @@ def release_sub_hold(hold_id: int, request: Request, body: dict = None, db: Sess
 
 
 @router.get("/api/sub-bills")
-def list_sub_bills(request: Request, order_id: int = 0, db: Session = Depends(get_db)):
+def list_sub_bills(request: Request, order_id: int = 0, job_id: int = 0, db: Session = Depends(get_db)):
     client = require_erp_read(request, db)
     q = db.query(models.DBSubBill).filter(models.DBSubBill.client_id == client.id)
     if order_id:
         q = q.filter(models.DBSubBill.order_id == order_id)
+    if job_id:      # one project's bills, and its figures alone
+        q = q.filter(models.DBSubBill.job_id == job_id)
     viewer = STAFF_VIEWER.get()
     if viewer:
         q = q.filter(models.DBSubBill.id.in_(list(sub_bill_visible_ids(db, client.id, viewer)) or [0]))
@@ -872,7 +874,7 @@ def list_sub_bills(request: Request, order_id: int = 0, db: Session = Depends(ge
     seen_orders = {e.order_id for e in every}
     released = money(sum(r.amount or 0 for r in _live_releases(db, client.id, "contractor")
                          if (not order_id or r.sub_order_id == order_id)
-                         and (not viewer or r.sub_order_id in seen_orders)))
+                         and (not (viewer or job_id) or r.sub_order_id in seen_orders)))
     return {
         "bills": rows,
         "summary": {
@@ -1311,11 +1313,11 @@ def act_on_sub_bill(bill_id: int, action: str, request: Request, body: dict = No
 
 
 @router.get("/api/sub-bills.xlsx")
-def sub_bills_register_xlsx(request: Request, order_id: int = 0, db: Session = Depends(get_db)):
+def sub_bills_register_xlsx(request: Request, order_id: int = 0, job_id: int = 0, db: Session = Depends(get_db)):
     """Every contractor bill as the register the office reconciles - with its PDF
     twin beside it, like every other register. The screen only offered to
     print the page."""
-    bills = list_sub_bills(request, order_id, db)["bills"]
+    bills = list_sub_bills(request, order_id, job_id, db)["bills"]
     headers = ["Bill No", "Status", "Sub Contractor", "Work Order", "Project", "Period To", "This Bill",
                "Retention", "Advance Recovered", "GST", "TDS", "Labour Cess", "Net Payable",
                "Certified By", "Paid On", "Paid Ref"]

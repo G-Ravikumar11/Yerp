@@ -11,6 +11,7 @@ import { useOrders } from '@/api/orders'
 import { useSession } from '@/lib/session'
 import { DeleteOrderDialog } from '@/features/deleteorder/DeleteOrderDialog'
 import { BulkBar, BulkDeleteDialog } from '@/components/data/BulkDelete'
+import { ProjectPicker } from '@/components/data/ProjectPicker'
 import { DeleteButton } from '@/features/deleteorder/DeleteButton'
 import { formatDate } from '@/lib/format'
 import { compactINR, formatINR } from '@/lib/utils'
@@ -23,9 +24,18 @@ export default function RaBillsPage() {
   const [clearing, setClearing] = useState(false)
   const [params, setParams] = useSearchParams()
   const orderId = Number(params.get('order')) || 0
+  // The project chosen at the top narrows the work orders offered, the bills and the figures.
+  const jobId = Number(params.get('project')) || 0
   const orders = useOrders()
-  const bills = useSubBills(orderId)
-  const usable = (orders.data?.orders ?? []).filter((o) => o.status !== 'DRAFT' && o.status !== 'PROVISIONAL')
+  const bills = useSubBills(orderId, jobId)
+  const usable = (orders.data?.orders ?? []).filter((o) => o.status !== 'DRAFT' && o.status !== 'PROVISIONAL' && (!jobId || o.job_id === jobId))
+  const choose = (job: number, order: number) => {
+    const next: Record<string, string> = {}
+    if (job) next.project = String(job)
+    if (order) next.order = String(order)
+    setPicked(new Set())
+    setParams(next)
+  }
   const chosen = usable.find((o) => o.id === orderId)
 
   const rows = bills.data?.bills ?? []
@@ -34,7 +44,7 @@ export default function RaBillsPage() {
     search: (b) => [b.number, b.contractor, b.vendor_code, b.project, b.status, b.net_payable, b.work_name].join(' '),
     status: (b) => b.status,
     date: (b) => b.bill_date,
-    facets: { project: { label: 'Projects', get: (b) => b.project }, contractor: { label: 'Contractors', get: (b) => b.contractor } },
+    facets: { contractor: { label: 'Contractors', get: (b) => b.contractor } },
   })
 
   const s = bills.data?.summary
@@ -88,7 +98,7 @@ export default function RaBillsPage() {
         actions={
           <>
             <Button variant="outline" asChild>
-              <a href={`/api/sub-bills.xlsx${orderId ? `?order_id=${orderId}` : ''}`}>
+              <a href={`/api/sub-bills.xlsx?${new URLSearchParams({ ...(orderId ? { order_id: String(orderId) } : {}), ...(jobId ? { job_id: String(jobId) } : {}) })}`}>
                 <Download /> Register
               </a>
             </Button>
@@ -101,15 +111,22 @@ export default function RaBillsPage() {
         }
       />
 
-      <div className="mb-6 max-w-2xl">
-        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Work order</span>
-        <Select
-          aria-label="Work order"
-          value={orderId || ''}
-          onChange={(e) => setParams(e.target.value ? { order: e.target.value } : {})}
-          placeholder="All work orders"
-          options={usable.map((o) => ({ value: o.id, label: `${o.wo_number} - ${o.contractor || 'no contractor'} · ${o.project}` }))}
-        />
+      <div className="mb-6 grid max-w-4xl gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div>
+          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Project</span>
+          {/* A work order on another project would show nothing, so changing the project lets it go. */}
+          <ProjectPicker id="ra-project" value={jobId} onChange={(j) => choose(j, j && chosen?.job_id !== j ? 0 : orderId)} allowAll className="w-full" />
+        </div>
+        <div>
+          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Work order</span>
+          <Select
+            aria-label="Work order"
+            value={orderId || ''}
+            onChange={(e) => choose(jobId, Number(e.target.value) || 0)}
+            placeholder={jobId ? 'All work orders on this project' : 'All work orders'}
+            options={usable.map((o) => ({ value: o.id, label: `${o.wo_number} - ${o.contractor || 'no contractor'} · ${o.project}` }))}
+          />
+        </div>
       </div>
 
       <StatGrid className="xl:grid-cols-6">

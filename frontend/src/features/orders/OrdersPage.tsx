@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Download, Plus } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { DataTable, type TableColumn } from '@/components/data/DataTable'
@@ -13,12 +13,16 @@ import { formatDate } from '@/lib/format'
 import { DeleteOrderDialog } from '@/features/deleteorder/DeleteOrderDialog'
 import { DeleteButton } from '@/features/deleteorder/DeleteButton'
 import { BulkBar, BulkDeleteDialog } from '@/components/data/BulkDelete'
+import { ProjectPicker } from '@/components/data/ProjectPicker'
 import { NewOrderModal } from './NewOrderModal'
 
 export default function OrdersPage() {
   const nav = useNavigate()
   const { can, isOwner } = useSession()
-  const orders = useOrders()
+  // The project chosen at the top: its orders and its figures alone; none chosen, every project.
+  const [params, setParams] = useSearchParams()
+  const jobId = Number(params.get('project')) || 0
+  const orders = useOrders(jobId)
   const [creating, setCreating] = useState(false)
   // Work orders are opened at head office, by HO QS (and the Master).
   const opens = can('workorders.create')
@@ -31,7 +35,7 @@ export default function OrdersPage() {
     search: (o) => [o.wo_number, o.contractor, o.vendor_code, o.project, o.subject, o.work_type, o.department, o.status, o.net_order_value].join(' '),
     status: (o) => o.status,
     date: (o) => o.created_at,
-    facets: { project: { label: 'Projects', get: (o) => o.project }, contractor: { label: 'Contractors', get: (o) => o.contractor }, trade: { label: 'Departments', get: (o) => o.department } },
+    facets: { contractor: { label: 'Contractors', get: (o) => o.contractor }, trade: { label: 'Departments', get: (o) => o.department } },
   })
 
   const s = orders.data?.summary
@@ -79,7 +83,7 @@ export default function OrdersPage() {
         actions={
           <>
             <Button variant="outline" asChild>
-              <a href="/api/wo/orders.xlsx">
+              <a href={`/api/wo/orders.xlsx${jobId ? `?job_id=${jobId}` : ''}`}>
                 <Download /> Excel
               </a>
             </Button>
@@ -91,6 +95,11 @@ export default function OrdersPage() {
           </>
         }
       />
+
+      <div className="mb-6 max-w-md">
+        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Project</span>
+        <ProjectPicker id="wo-project" value={jobId} onChange={(j) => { setPicked(new Set()); setParams(j ? { project: String(j) } : {}) }} allowAll className="w-full" />
+      </div>
 
       <StatGrid>
         <Stat label="Orders" value={s?.total ?? 0} loading={orders.isPending} />
@@ -111,7 +120,7 @@ export default function OrdersPage() {
         rowKey={(o) => o.id}
         loading={orders.isPending}
         onRowClick={(o) => nav(`/subcontractors/work-orders/${o.id}`)}
-        empty={filters.active ? 'Nothing matches those filters.' : opens ? 'No work orders yet. Start one with New work order.' : 'No work orders yet. HO QS opens them.'}
+        empty={filters.active ? 'Nothing matches those filters.' : jobId ? 'No work orders on this project yet.' : opens ? 'No work orders yet. Start one with New work order.' : 'No work orders yet. HO QS opens them.'}
       />
 
       <NewOrderModal open={creating} onOpenChange={setCreating} />
