@@ -18,7 +18,8 @@ import { NewOrderModal } from './NewOrderModal'
 
 export default function OrdersPage() {
   const nav = useNavigate()
-  const { can, isOwner } = useSession()
+  const { can, masterOr } = useSession()
+  const canDelete = masterOr('records.delete')  // the Master, or whoever the Master gave "Delete records"
   // The project chosen at the top: its orders and its figures alone; none chosen, every project.
   const [params, setParams] = useSearchParams()
   const jobId = Number(params.get('project')) || 0
@@ -71,7 +72,7 @@ export default function OrdersPage() {
     { id: 'value', header: 'Net value', align: 'right', sort: (o) => o.net_order_value, cell: (o) => formatINR(o.net_order_value) },
     { id: 'start', header: 'Starts', sort: (o) => o.commencement_date, cell: (o) => formatDate(o.commencement_date) || '-', hideBelow: 'xl' },
     { id: 'status', header: 'Status', sort: (o) => o.status, cell: (o) => <StatusBadge status={o.status} /> },
-    { id: 'del', header: '', align: 'right', width: '3.5rem', cell: (o) => (isOwner ? <DeleteButton label={o.wo_number} onClick={() => setDeleting(o)} /> : null) },
+    { id: 'del', header: '', align: 'right', width: '3.5rem', cell: (o) => (canDelete ? <DeleteButton label={o.wo_number} onClick={() => setDeleting(o)} /> : null) },
   ]
 
   return (
@@ -111,10 +112,10 @@ export default function OrdersPage() {
 
       <FilterBar filters={filters} placeholder="Search by number, contractor, project, work..." />
 
-      {isOwner && <BulkBar count={picked.size} noun="work order" shown={filters.filtered.length} onClear={() => setPicked(new Set())} onDelete={() => setClearing(true)} />}
+      {canDelete && <BulkBar count={picked.size} noun="work order" shown={filters.filtered.length} onClear={() => setPicked(new Set())} onDelete={() => setClearing(true)} />}
       <DataTable
         label="Work orders"
-        selection={isOwner ? { selected: picked, onChange: setPicked } : undefined}
+        selection={canDelete ? { selected: picked, onChange: setPicked } : undefined}
         rows={filters.filtered}
         columns={columns}
         rowKey={(o) => o.id}

@@ -39,6 +39,8 @@ from app.core.auth import (
     wo_actor,
 )
 from app.core.auth import is_colleague, refuse_colleague
+from app.core.auth import holds_master_or, master_or  # noqa: F401
+from app.core.permissions import employee_can
 from app.services.document_authors import raised_line
 from app.services import approval_steps
 from app.core.config import logger
@@ -162,8 +164,8 @@ def wo_access_get(order_id: int, request: Request, db: Session = Depends(get_db)
     order = wo_or_404(db, client.id, order_id)
     # Whoever made it or the Master - not head office, which sees every order but did not make this one.
     me = session_employee(request, db)
-    if me and order.submitted_by != me.id:
-        raise HTTPException(403, "Only the Master, or whoever made the order, decides who sees it.")
+    if me and order.submitted_by != me.id and not employee_can(me, "workorders.share"):
+        raise HTTPException(403, "Only the Master, whoever made the order, or whoever the Master gave \"Choose who sees any work order\" decides who sees it.")
     shared = {r[0] for r in db.query(models.DBOrderAccess.employee_id).filter(models.DBOrderAccess.order_id == order.id).all()}
     route = {r.approver_id for r in wo_chain_rows(db, order.id) if r.approver_id}
     people = []
@@ -181,8 +183,8 @@ def wo_access_put(order_id: int, body: dict, request: Request, db: Session = Dep
     order = wo_or_404(db, client.id, order_id)
     # Whoever made it or the Master - not head office, which sees every order but did not make this one.
     me = session_employee(request, db)
-    if me and order.submitted_by != me.id:
-        raise HTTPException(403, "Only the Master, or whoever made the order, decides who sees it.")
+    if me and order.submitted_by != me.id and not employee_can(me, "workorders.share"):
+        raise HTTPException(403, "Only the Master, whoever made the order, or whoever the Master gave \"Choose who sees any work order\" decides who sees it.")
     want = {int(i) for i in (body.get("employee_ids") or []) if str(i).isdigit() or isinstance(i, int)}
     valid = {r[0] for r in db.query(models.DBEmployee.id).filter(models.DBEmployee.client_id == client.id, models.DBEmployee.id.in_(list(want) or [0])).all()}
     db.query(models.DBOrderAccess).filter(models.DBOrderAccess.order_id == order.id).delete(synchronize_session=False)
@@ -1182,7 +1184,7 @@ def wo_terms_library(request: Request, db: Session = Depends(get_read_db)):
 def wo_save_terms_library(body: TermsIn, request: Request, db: Session = Depends(get_db)):
     """The company's own general conditions, printed on every work order
     that has none of its own. Saving an empty list goes back to the standard."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.company')
     clauses = [{"clause_category": (t.clause_category or "").strip()[:80],
                 "clause_text": (t.clause_text or "").strip()[:4000]}
                for t in body.terms if (t.clause_text or "").strip()][:80]
@@ -1355,8 +1357,7 @@ def wo_return_bank_guarantee(order_id: int, body: WoActionIn, request: Request, 
 
 @router.get("/api/wo/orders/{order_id}/delete-preview")
 def wo_delete_preview(order_id: int, request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'records.delete')
     order = wo_or_404(db, client.id, order_id)
     rep = wo_delete_report(db, client, order)
     return {"numbers": rep["numbers"], "counts": rep["counts"], "blockers": [], "warnings": rep["warnings"],
@@ -1376,8 +1377,7 @@ def wo_delete_order(order_id: int, request: Request, db: Session = Depends(get_d
 
 @router.get("/api/wo/contractors/{con_id}/delete-preview")
 def vendor_delete_preview(con_id: int, request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'records.delete')
     con = _vendor_or_404(db, client, con_id)
     ids, bills, paid, logins = _vendor_report(db, client, con)
     warnings = ["%s has %s paid against it - those payments are deleted too." % (con.company_name, inr(paid))] if paid > 0 else []
@@ -1388,8 +1388,7 @@ def vendor_delete_preview(con_id: int, request: Request, db: Session = Depends(g
 @router.delete("/api/wo/contractors/{con_id}")
 def vendor_delete(con_id: int, request: Request, db: Session = Depends(get_db)):
     """A vendor goes with every work order, bill, measurement, payment and portal login that is theirs."""
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'records.delete')
     con = _vendor_or_404(db, client, con_id)
     name = con.company_name
     ids, _, _, _ = _vendor_report(db, client, con)
@@ -1417,8 +1416,7 @@ def vendor_delete(con_id: int, request: Request, db: Session = Depends(get_db)):
 
 @router.get("/api/work-orders/delete-all-preview")
 def work_orders_delete_all_preview(request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'records.delete')
     return {"phrase": WIPE_PHRASE,
             "subcontract": db.query(models.DBSubcontractOrder).filter(
                 models.DBSubcontractOrder.client_id == client.id).count(),
@@ -1432,8 +1430,7 @@ def work_orders_delete_all(request: Request, body: dict = None, db: Session = De
     """Every work order - given to contractors and received from clients - with everything attached
     to each. The owner's alone, and only with the phrase typed out: there is no undoing it,
     so a backup is taken first (Settings, Alerts & data)."""
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'records.delete')
     if ((body or {}).get("confirm") or "").strip() != WIPE_PHRASE:
         raise HTTPException(400, "Type %s to confirm." % WIPE_PHRASE)
     scope = (body or {}).get("scope") or "all"

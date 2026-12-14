@@ -8,9 +8,9 @@ import { useSession } from '@/lib/session'
  * missing the owner is told, on every page, until it is filled in.
  */
 export function CompanyNotice() {
-  const { isOwner } = useSession()
+  const { masterOr } = useSession()
   const { data } = useIdentity()
-  if (!isOwner || !data || data.missing.length === 0) return null
+  if (!masterOr('settings.company') || !data || data.missing.length === 0) return null
   return (
     <div role="note" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
       <p className="flex items-start gap-2">

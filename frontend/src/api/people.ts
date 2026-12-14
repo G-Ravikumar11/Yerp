@@ -97,6 +97,11 @@ interface Permission {
   only_role?: string
   /** A right broad enough to be ticked only knowingly (the Store administrator): shown where it is switched on. */
   warning?: string
+  /** Where the Access screen shows it: the part of the menu (Projects, Money...) and a heading within it. */
+  area?: string
+  section?: string
+  /** Set for HR: a right only the Master gives, shown but not switchable. */
+  master_only?: boolean
 }
 
 interface PermissionRole {
@@ -130,7 +135,11 @@ export interface HrCatalogue {
   roles: { code: string; label: string; level: string; reports_to: string | null; department: string; access?: string }[]
   permission_roles: PermissionRole[]
   permissions: Permission[]
+  /** The areas of the Access screen, in the menu's order. */
+  areas?: string[]
 }
+
+export type { Permission }
 
 export const peopleKeys = { all: ['people'] as const }
 
@@ -203,7 +212,7 @@ export const useAllSites = () => useQuery(allSitesQuery())
 export const departmentsQuery = () => ({ queryKey: k('departments'), queryFn: () => get<Department[]>('/api/departments') })
 export const useDepartments = () => useQuery(departmentsQuery())
 /** Levels, roles, access levels and portals. They are fixed in the code, so they are read once and kept, and live outside the People keys: a save there does not read them again. */
-export const hrCatalogueQuery = () => ({ queryKey: ['hr-catalogue', 'v4'], queryFn: () => get<HrCatalogue>('/api/hr/levels'), staleTime: Infinity, gcTime: Infinity })
+export const hrCatalogueQuery = () => ({ queryKey: ['hr-catalogue', 'v5'], queryFn: () => get<HrCatalogue>('/api/hr/levels'), staleTime: Infinity, gcTime: Infinity })
 export const useHrCatalogue = () => useQuery(hrCatalogueQuery())
 export const hrStatsQuery = () => ({ queryKey: k('stats'), queryFn: () => get<{ total_employees: number; active: number; onboarding: number; offboarding: number; terminated: number; departments: number }>('/api/hr/stats') })
 export const useHrStats = () => useQuery(hrStatsQuery())

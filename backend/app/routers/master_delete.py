@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_client_user, require_items_access, require_owner, require_people_admin
+from app.core.auth import holds_master_or, master_or  # noqa: F401
 from app.core.config import logger
 from app.db import get_db, get_read_db
 from app.services import purge
@@ -26,15 +27,13 @@ def _actor(request, db, kind=None):
         client = require_items_access(request, db, "people.manage")
         require_people_admin(request, db)
     else:
-        client = get_client_user(request, db)
-        require_owner(request, db)
+        client = master_or(request, db, 'records.delete')
     return client
 
 
 @router.get("/api/master/kinds")
 def kinds(request: Request, db: Session = Depends(get_read_db)):
-    get_client_user(request, db)
-    require_owner(request, db)
+    master_or(request, db, 'records.delete')
     return {"kinds": {k: v[2] for k, v in purge.KINDS.items()}}
 
 

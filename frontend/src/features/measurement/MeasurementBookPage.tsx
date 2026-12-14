@@ -58,7 +58,7 @@ const WHY: Record<string, string> = {
 }
 
 export default function MeasurementBookPage() {
-  const { can } = useSession()
+  const { can, masterOr } = useSession()
   const [params, setParams] = useSearchParams()
   const orders = useOrders()
   const all = orders.data?.orders ?? []
@@ -146,9 +146,8 @@ export default function MeasurementBookPage() {
     setTimeout(() => quick.current?.focus(), 250)
     setParams((p) => { p.delete('add'); return p }, { replace: true })
   }, [record, chosen, setParams])
-  // Billing staff and the owner hold work back; only the owner puts it back.
+  // Billing staff and the owner hold work back; only the Master, or whoever the Master gives "Release measurement holds", puts it back.
   const canHold = can('billing.manage') && measurable
-  const { isOwner } = useSession()
 
   const nav = useNavigate()
   // Bill just the ticked entries: a bill drawn for them alone, the rest left for a later one.
@@ -298,7 +297,7 @@ export default function MeasurementBookPage() {
       width: '3rem',
       cell: (e) => (
         <div className="flex justify-end gap-1">
-          {e.kind === 'hold' && (e.held_remaining ?? 0) > 0 && isOwner && (
+          {e.kind === 'hold' && (e.held_remaining ?? 0) > 0 && masterOr('holds.release') && (
             <Button variant="ghost" size="icon-sm" aria-label="Release this hold" title="Release this hold" onClick={(ev) => { ev.stopPropagation(); setReleasing(e) }}>
               <LockOpen />
             </Button>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, ChevronDown, FolderOpen, HardHat, UserRound, Users, Wallet, Warehouse, type LucideIcon } from 'lucide-react'
+import { Check, ChevronDown, FolderOpen, HardHat, Search, UserRound, Users, Wallet, Warehouse, type LucideIcon } from 'lucide-react'
 import { Button, Field, Select, Skeleton } from '@/components/ui'
 import { setAccess, showEmployeeChange, useHrCatalogue, type EmployeeDetail, type Portal } from '@/api/people'
 import { useJobOptions } from '@/api/clientOrders'
@@ -17,7 +17,7 @@ function Toggle({ on, disabled, label, onChange }: { on: boolean; disabled?: boo
   )
 }
 
-import { levelOf, withLevel, type Level } from './portals'
+import { layoutRights, levelOf, withLevel, type Level } from './portals'
 
 const LEVELS: { code: Level; label: string }[] = [{ code: 'none', label: 'No Access' }, { code: 'read', label: 'Read Only' }, { code: 'write', label: 'Read & Write' }]
 const LEVEL_LABEL = Object.fromEntries(LEVELS.map((l) => [l.code, l.label])) as Record<Level, string>
@@ -91,6 +91,7 @@ export function EmployeeAccess({ e }: { e: EmployeeDetail }) {
   const [sites, setSites] = useState(e.all_sites ? [] : e.site_ids)
   useEffect(() => { setRole(e.permission_role); setGranted(e.permissions); setSites(e.all_sites ? [] : e.site_ids) }, [e.permission_role, e.permissions, e.site_ids, e.all_sites])
   const [editing, setEditing] = useState(false)
+  const [query, setQuery] = useState('')
   const qc = useQueryClient()
   // The server answers with the saved profile: shown at once, the lists refreshed behind it.
   const save = useAction(() => setAccess(e.id, { permission_role: role, permissions: granted, site_ids: sites }), { success: 'Access updated', onSuccess: (r) => { showEmployeeChange(qc, { saved: r }); setEditing(false) } })
@@ -119,25 +120,11 @@ export function EmployeeAccess({ e }: { e: EmployeeDetail }) {
   )
   const portalsDiffer = portals.filter((pt) => !pt.locked && levelOf(pt, heldSet) !== levelOf(pt, fromRole)).length
   const wasAssigned = (p: (typeof perms)[number]) => e.permissions.includes(p.key) && !reserved(p)
+  const areas = cat.data.areas ?? []
+  // What is saved for them first, within each heading: ordered by what is saved, not by the switches as they are flipped,
+  // so a switch does not jump away from under the cursor.
   const assigned = perms.filter(wasAssigned)
   const unassigned = perms.filter((p) => !wasAssigned(p))
-  // Each right under the portal it belongs to: the portal card that holds it, or else the portal its group works in.
-  // Rights that are no portal's (everybody's own, head office, the phone app) keep their group's name.
-  const byKey = new Map<string, string>()
-  for (const pt of portals) for (const k of [...pt.read, ...pt.write]) byKey.set(k, pt.label)
-  const label = (code: string) => portals.find((pt) => pt.code === code)?.label ?? code
-  const GROUP_PORTAL: Record<string, string> = {
-    Portals: 'projects', Site: 'projects', Costs: 'money', Sales: 'money', Accounts: 'money', People: 'people',
-    Contracts: 'subcontractors', Subcontractors: 'subcontractors', 'Planning & Billing': 'clients', Purchase: 'store', Stores: 'store', 'Store module': 'store',
-  }
-  const sectionOf = (p: (typeof perms)[number]) => byKey.get(p.key) ?? (GROUP_PORTAL[p.group] ? label(GROUP_PORTAL[p.group]) : p.group || 'Other')
-  const order = [...portals.map((pt) => pt.label), 'Everyone', 'Head office', 'Website', 'Phone app']
-  const groupsOf = (list: typeof perms) => {
-    const m = new Map<string, typeof perms>()
-    for (const p of list) { const s = sectionOf(p); m.set(s, [...(m.get(s) ?? []), p]) }
-    const rank = (s: string) => (order.indexOf(s) < 0 ? order.length : order.indexOf(s))
-    return [...m.entries()].sort((a, b) => rank(a[0]) - rank(b[0]))
-  }
 
   if (!editing) {
     return (
@@ -154,21 +141,24 @@ export function EmployeeAccess({ e }: { e: EmployeeDetail }) {
           <h3 className="mb-2 text-base font-semibold">Portal access</h3>
           {portalCards(true)}
         </section>
-        <details>
-          <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">Individual rights ({held.length})</summary>
-          <div className="mt-3">
-            {held.length === 0 ? <p className="text-[13px] text-muted-foreground">No permissions.</p> : (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {groupsOf(held).map(([group, items]) => (
-                  <div key={group} className={card}>
-                    <p className="mb-1 text-sm font-semibold">{group}</p>
-                    <ul className="space-y-0.5 text-[13px] text-muted-foreground">{items.map((p) => <li key={p.key}>{p.label}</li>)}</ul>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </details>
+        <section>
+          <h3 className="mb-2 text-base font-semibold">Every action they can do <span className="font-normal text-muted-foreground">({held.length})</span></h3>
+          {held.length === 0 ? <p className="text-[13px] text-muted-foreground">No permissions.</p> : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {layoutRights(held, areas).map(({ area, sections }) => (
+                <div key={area} className={card}>
+                  <p className="mb-1.5 text-sm font-semibold">{area}</p>
+                  {sections.map(({ section, rights }) => (
+                    <div key={section} className="mb-2 last:mb-0">
+                      <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{section}</p>
+                      <ul className="space-y-0.5 text-[13px]">{rights.map((r) => <li key={r.key}>{r.label}</li>)}</ul>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
     )
   }
@@ -199,34 +189,58 @@ export function EmployeeAccess({ e }: { e: EmployeeDetail }) {
         {portalCards(false)}
       </section>
 
-      <details>
-        <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">Individual rights{changed > 0 ? ` (${changed} different from the role)` : ''}</summary>
-        <div className="mt-3">
-        {/* One section per portal, its heading above its rights. Within it, what is saved for them comes first - ordered by
-            what is saved, not by the switches as they are flipped, so a card does not jump away from under the cursor. */}
-        {groupsOf([...assigned, ...unassigned]).map(([section, list]) => (
-          <div key={section} className="mb-6 border-b border-border pb-6 last:mb-0 last:border-b-0 last:pb-0">
-            <p className="mb-3 text-sm font-semibold">{section} <span className="font-normal text-muted-foreground">({list.filter((p) => !reserved(p) && isOn(p.key)).length} of {list.length})</span></p>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {list.map((p) => {
-                const locked = reserved(p)
-                const diff = !locked && isOn(p.key) !== fromRole.has(p.key)
-                return (
-                  <div key={p.key} className={card + ' flex items-center justify-between gap-3 !py-3' + (diff ? ' border-[var(--primary)]' : '')}>
-                    <div className="min-w-0">
-                      <p className="text-[13px] leading-snug">{p.label}</p>
-                      <p className="text-[11px] text-muted-foreground">{locked ? `${cat.data!.permission_roles.find((r) => r.code === p.only_role)?.label ?? p.only_role} only` : diff ? (isOn(p.key) ? 'Added for them' : 'Removed for them') : wasAssigned(p) ? 'Assigned' : 'Not assigned'}</p>
-                      {p.warning && !locked && isOn(p.key) && <p role="alert" className="mt-1 text-[11px] text-danger">{p.warning}</p>}
-                    </div>
-                    <Toggle on={!locked && isOn(p.key)} disabled={locked} label={p.label} onChange={(v) => setGranted((g) => v ? [...g, p.key] : g.filter((k) => k !== p.key))} />
-                  </div>
-                )
-              })}
-            </div>
+      <section>
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold">Every action</h3>
+            <p className="text-[13px] text-muted-foreground">Each thing that can be done in the app, under the part of the menu it is in. {changed > 0 ? `${changed} different from the role.` : 'Same as the role.'}</p>
           </div>
-        ))}
+          <label className="flex h-9 w-full items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm sm:w-72">
+            <Search className="size-4 shrink-0 text-muted-foreground" />
+            <input value={query} onChange={(ev) => setQuery(ev.target.value)} placeholder="Find an action" aria-label="Find an action" className="min-w-0 flex-1 bg-transparent outline-none" />
+          </label>
         </div>
-      </details>
+        {layoutRights([...assigned, ...unassigned], areas, query).map(({ area, sections }) => {
+          const switchable = sections.flatMap((x) => x.rights).filter((r) => !reserved(r) && !r.master_only)
+          const onCount = sections.flatMap((x) => x.rights).filter((r) => !reserved(r) && isOn(r.key)).length
+          const all = (v: boolean) => setGranted((g) => { const keys = new Set(switchable.map((r) => r.key)); return v ? [...new Set([...g, ...keys])] : g.filter((k) => !keys.has(k)) })
+          return (
+            <div key={area} className="mb-6 border-b border-border pb-6 last:mb-0 last:border-b-0 last:pb-0">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <p className="text-sm font-semibold">{area} <span className="font-normal text-muted-foreground">({onCount} of {sections.reduce((n, x) => n + x.rights.length, 0)})</span></p>
+                {switchable.length > 1 && (
+                  <span className="flex gap-1">
+                    <Button size="sm" variant="ghost" onClick={() => all(true)}>All on</Button>
+                    <Button size="sm" variant="ghost" onClick={() => all(false)}>All off</Button>
+                  </span>
+                )}
+              </div>
+              {sections.map(({ section, rights }) => (
+                <div key={section} className="mb-4 last:mb-0">
+                  <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{section}</p>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {rights.map((p) => {
+                      const locked = reserved(p)
+                      const fixed = locked || !!p.master_only
+                      const diff = !locked && isOn(p.key) !== fromRole.has(p.key)
+                      return (
+                        <div key={p.key} className={card + ' flex items-center justify-between gap-3 !py-3' + (diff ? ' border-[var(--primary)]' : '')}>
+                          <div className="min-w-0">
+                            <p className="text-[13px] leading-snug">{p.label}</p>
+                            <p className="text-[11px] text-muted-foreground">{locked ? `${cat.data!.permission_roles.find((r) => r.code === p.only_role)?.label ?? p.only_role} only` : p.master_only ? 'Only the Master gives this' : diff ? (isOn(p.key) ? 'Added for them' : 'Removed for them') : wasAssigned(p) ? 'Assigned' : 'Not assigned'}</p>
+                            {p.warning && !locked && isOn(p.key) && <p role="alert" className="mt-1 text-[11px] text-danger">{p.warning}</p>}
+                          </div>
+                          <Toggle on={!locked && isOn(p.key)} disabled={fixed} label={p.label} onChange={(v) => setGranted((g) => v ? [...g, p.key] : g.filter((k) => k !== p.key))} />
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        })}
+      </section>
 
       <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
         {save.error && <p role="alert" className="mr-auto text-[13px] text-danger">{save.error.message}</p>}

@@ -289,6 +289,52 @@ PORTAL_PERMISSIONS = [
      "label": "Download PDFs in the app"},
     {"key": "app.download_excel", "group": "Phone app",
      "label": "Download Excel reports in the app"},
+    # WHAT USED TO BE THE MASTER'S ALONE (14 Dec 2026). The owner asked for a switch for every action in the app: each of
+    # these was done by the Master's own login only. None is in any access level but the Master's, so the Master gives
+    # them person by person, and HR cannot hand them out (hr.MASTER_ONLY_RIGHTS). Each check is auth.master_or().
+    {"key": "jobs.lock", "group": "Project control",
+     "label": "Job Lock: lock and unlock a project"},
+    {"key": "budget.upload", "group": "Project control",
+     "label": "Upload a project budget from Excel"},
+    {"key": "records.delete", "group": "Project control",
+     "label": "Delete records for good (projects, work orders, bills, contractors, any record)",
+     "warning": "Deleting takes the record and everything about it away for good."},
+    {"key": "workorders.share", "group": "Subcontractors",
+     "label": "Choose who sees any work order (not only their own)"},
+    {"key": "holds.release", "group": "Subcontractors",
+     "label": "Release measurement holds"},
+    {"key": "retention.release_early", "group": "Client billing",
+     "label": "Release the client's retention early (before the defects period ends)"},
+    {"key": "store.free_issue.approve", "group": "Stores",
+     "label": "Approve free-issue material past its allowance"},
+    {"key": "journals.approve", "group": "Accounts",
+     "label": "Approve, send back and cancel journals"},
+    {"key": "books.lock", "group": "Accounts",
+     "label": "Close and reopen the money books"},
+    {"key": "money.void_cleared", "group": "Accounts",
+     "label": "Void an entry the bank has already cleared"},
+    {"key": "payroll.reopen", "group": "People",
+     "label": "Reopen a locked payroll month"},
+    {"key": "biometric.manage", "group": "People",
+     "label": "Biometric machine set-up"},
+    {"key": "devices.approve", "group": "People",
+     "label": "Approve, refuse and remove phones for clock-in"},
+    {"key": "settings.company", "group": "Settings",
+     "label": "Company details, logo, GSTIN, tax rates, themes, signatories and order terms"},
+    {"key": "settings.approvals", "group": "Settings",
+     "label": "Approval rules and payment approval settings"},
+    {"key": "settings.alerts", "group": "Settings",
+     "label": "Alert settings"},
+    {"key": "settings.email", "group": "Settings",
+     "label": "Company email (Gmail) connection"},
+    {"key": "settings.holidays", "group": "Settings",
+     "label": "Company holiday calendar"},
+    {"key": "settings.storage", "group": "Settings",
+     "label": "File storage report and clean-up"},
+    {"key": "settings.errors", "group": "Settings",
+     "label": "Error log and set-up check"},
+    {"key": "ai.use", "group": "Settings",
+     "label": "AI assistant and AI writing tools (spends the wallet)"},
     # THE COMPANY WEBSITE. Its words and pictures are kept here (Settings -> Website) and shown at yalavartiinfra.com.
     # Part of no access level but the Master's: it is given person by person, by the Master, to whoever runs the site.
     {"key": "website.manage", "group": "Website",
@@ -806,6 +852,58 @@ PORTALS = [
      "read": ["letters.view"], "write": ["letters.manage"]},
 ]
 PORTAL_KEYS = {k for pt in PORTALS for k in pt["read"] + pt["write"]}
+
+# HOW THE ACCESS SCREEN LAYS THE RIGHTS OUT: every right under an area (the parts of the menu, in the menu's order) and a
+# heading within it, so the Master finds each action where the screen that does it lives. Every right has a place here;
+# tests/test_access_layout.py fails for one that has none.
+ACCESS_AREAS = ["Everyone", "Projects", "Clients", "Subcontractors", "Store & Supplies", "Money", "People", "Offer Letters",
+                "Head office", "Settings & company", "Phone app", "Website"]
+_LAYOUT = {
+    "Everyone": {"Own work": ["self.service", "bills.submit"]},
+    "Projects": {"Portal": ["projects.view"],
+                 "Site work": ["site.record", "site.signoff", "diary.reports", "sites.all"],
+                 "Budgets": ["budget.view", "budget.edit", "budget.upload", "budgets.approve"],
+                 "Project control": ["jobs.lock", "records.delete"],
+                 "Reports": ["reports.view"]},
+    "Clients": {"Portal": ["clients.view"],
+                "Customers": ["customers.manage"],
+                "Tenders, measurement & billing": ["billing.manage", "retention.release_early"],
+                "Site item prices": ["siteprices.view", "siteprices.edit", "siteprices.finalize"],
+                "Work order approval": ["workorders.approve"]},
+    "Subcontractors": {"Portal": ["subcontractors.view"],
+                       "Contractors": ["contractors.register", "contractors.edit", "contractors.portal", "compliance.manage",
+                                       "worktypes.approve"],
+                       "Work orders": ["workorders.manage", "subcontracts.approve", "workorders.view_site", "workorders.share"],
+                       "Measurement book": ["mb.record", "mb.delete", "holds.release"],
+                       "Money owed to contractors": ["backcharges.manage", "retention.prepare", "retention.certify"]},
+    "Store & Supplies": {"Portal": ["store.view"],
+                         "Buying and stock": ["items.manage", "purchase.manage", "stores.manage", "stores.receive",
+                                              "store.free_issue.approve"]},
+    "Money": {"Portal": ["money.view", "bills.view_all"],
+              "Bills and payments": ["bills.approve", "bills.pay", "payments.approve", "payments.approve_high"],
+              "Invoices and quotes": ["invoices.manage"],
+              "Accounts": ["accounts.manage", "journals.approve", "books.lock", "money.void_cleared"]},
+    "People": {"Portal": ["people.view"],
+               "Employees and access": ["people.manage", "recruitment.manage"],
+               "Attendance and leave": ["attendance.view_team", "leave.approve", "biometric.manage", "devices.approve"],
+               "Payroll": ["payroll.manage", "payroll.reopen"]},
+    "Offer Letters": {"Letters": ["letters.view", "letters.manage"]},
+    "Head office": {"Head office": ["vendors.create", "workorders.create", "boq.create", "ho.view_all"]},
+    "Settings & company": {"Company settings": ["settings.company", "settings.approvals", "settings.alerts", "settings.email",
+                                                "settings.holidays"],
+                           "Upkeep": ["settings.storage", "settings.errors"],
+                           "Tools": ["ai.use"]},
+    "Phone app": {"Phone app": ["app.site_edit", "app.approve", "app.download_pdf", "app.download_excel"]},
+    "Website": {"Website": ["website.manage"]},
+}
+_STORE_SECTION = {"masters": "Store masters", "enquiry": "Enquiries and supplier quotes", "inward": "Receiving",
+                  "outward": "Issues and returns", "control": "Stock control", "reports": "Store reports"}
+ACCESS_PLACE = {k: (area, section) for area, sections in _LAYOUT.items() for section, keys in sections.items() for k in keys}
+for _p in PORTAL_PERMISSIONS:
+    if _p["key"] not in ACCESS_PLACE and _p["key"].startswith("store."):
+        _slice = _p["key"].split(".")[1]
+        ACCESS_PLACE[_p["key"]] = ("Store & Supplies", _STORE_SECTION.get(_slice, "Store extras"))
+    _p["area"], _p["section"] = ACCESS_PLACE.get(_p["key"], ("Other", _p["group"]))
 
 
 def portal_level(held, portal) -> str:

@@ -19,6 +19,7 @@ from app.core.audit import log_audit
 from app.core.public_url import public_url
 from app.core.queries import by_id, prime
 from app.core.auth import get_employee_user, is_master_session, require_owner, require_payroll_editor, require_people_admin
+from app.core.auth import holds_master_or, master_or  # noqa: F401
 from app.core.currency import esc, inr, money, money_text
 from app.core.dates import _parse_date
 from app.core.notifications import default_from_email, send_email_background
@@ -304,7 +305,7 @@ def lock_payroll_month(request: Request, body: dict = None, db: Session = Depend
 def reopen_payroll_month(request: Request, body: dict = None, db: Session = Depends(get_db)):
     """Locked -> Paid, so it can be corrected. The Master only, and a reason is required; both are kept in the audit log."""
     client = require_payroll_editor(request, db)
-    require_owner(request, db)
+    master_or(request, db, 'payroll.reopen')
     month = _month_from(body)
     row = payroll_month.reopen(db, client.id, month, _actor(request, db), (body or {}).get("reopen_reason"))
     log_audit(db, client.id, "payroll_month_reopened", "payroll_month", row.id, month,

@@ -22,7 +22,7 @@ const headingRow = (h: Budget['headings'][number], lines: number): Row => ({ key
 
 /** Our own cost for every line of the client's BOQ - material, labour and the rest - against what the BOQ pays, and the profit between them. */
 export default function BudgetingPage() {
-  const { can, isOwner } = useSession()
+  const { can, masterOr } = useSession()
   const [params, setParams] = useSearchParams()
   // The budget filled in Excel, uploaded back: the Master only.
   const [uploading, setUploading] = useState(false)
@@ -87,7 +87,7 @@ export default function BudgetingPage() {
       <PageHeader eyebrow="Projects" title="Budgeting" description="Price each line of the client's BOQ with our own cost - material, labour and the rest - and see the profit before the work is bought."
         actions={<>
           <Button variant="outline" disabled={!b?.boq} onClick={() => window.open(budgetFileUrl(job), '_blank')}><Download /> Excel</Button>
-          {isOwner && <Button variant="outline" disabled={!b?.boq} onClick={() => setUploading(true)}><Upload /> Upload Excel</Button>}
+          {masterOr('budget.upload') && <Button variant="outline" disabled={!b?.boq} onClick={() => setUploading(true)}><Upload /> Upload Excel</Button>}
         </>} />
       {uploading && job > 0 && <BudgetUploadModal job={job} onClose={() => setUploading(false)} />}
       <div className="mb-4 flex flex-wrap items-end gap-4"><ProjectPicker value={job} onChange={setJob} id="bud-job" /></div>

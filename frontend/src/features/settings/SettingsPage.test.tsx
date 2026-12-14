@@ -8,6 +8,12 @@ for (const [file, name] of [['./CompanyTab', 'Company tab'], ['./DocumentsTab', 
   vi.doMock(file, () => ({ default: () => <p>{name}</p> }))
 }
 
+// Who is signed in: the Master unless a test says otherwise.
+let who: { user: { type: string }; held: string[] } = { user: { type: 'owner' }, held: [] }
+vi.mock('@/lib/session', () => ({
+  useSession: () => ({ user: who.user, masterOr: (p: string) => who.user.type === 'owner' || p.split('|').some((x) => who.held.includes(x)) }),
+}))
+
 import SettingsPage from './SettingsPage'
 
 const Where = () => { const l = useLocation(); return <p data-testid="where">{l.pathname + l.search}</p> }
@@ -25,6 +31,13 @@ describe('Settings', () => {
     mount('/settings')
     expect(screen.getByRole('tab', { name: 'Company' })).toBeTruthy()
     expect(screen.queryByRole('tab', { name: 'Website' })).toBeNull()
+  })
+
+  it('shows a member of staff only the tabs of the settings the Master gave them', () => {
+    who = { user: { type: 'employee' }, held: ['settings.company'] }
+    mount('/settings')
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Company', 'Documents'])
+    who = { user: { type: 'owner' }, held: [] }
   })
 
   it('sends an old link to its Website tab to the Website page, with what it asked for', async () => {

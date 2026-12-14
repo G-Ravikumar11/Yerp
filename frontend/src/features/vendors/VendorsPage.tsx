@@ -21,7 +21,8 @@ const REG: Record<Registration, { word: string; tone: 'success' | 'warning' | 'd
 }
 
 export default function VendorsPage() {
-  const { can, isOwner } = useSession()
+  const { can, masterOr } = useSession()
+  const canDelete = masterOr('records.delete')  // the Master, or whoever the Master gave "Delete records"
   const [deleting, setDeleting] = useState<Vendor | null>(null)
   const [picked, setPicked] = useState<Set<string | number>>(new Set())
   const [clearing, setClearing] = useState(false)
@@ -138,7 +139,7 @@ export default function VendorsPage() {
           <Button size="sm" variant="outline" asChild>
             <a href={`/api/wo/contractors/${v.id}/registration.xlsx`}>Excel</a>
           </Button>
-          {isOwner && <DeleteButton label={v.company_name} onClick={() => setDeleting(v)} />}
+          {canDelete && <DeleteButton label={v.company_name} onClick={() => setDeleting(v)} />}
         </div>
       ),
     },
@@ -178,10 +179,10 @@ export default function VendorsPage() {
 
       <FilterBar filters={filters} placeholder="Search by name, vendor code, work, GSTIN..." />
 
-      {isOwner && <BulkBar count={picked.size} noun="vendor" shown={filters.filtered.length} onClear={() => setPicked(new Set())} onDelete={() => setClearing(true)} />}
+      {canDelete && <BulkBar count={picked.size} noun="vendor" shown={filters.filtered.length} onClear={() => setPicked(new Set())} onDelete={() => setClearing(true)} />}
       <DataTable
         label="Sub contractors"
-        selection={isOwner ? { selected: picked, onChange: setPicked } : undefined}
+        selection={canDelete ? { selected: picked, onChange: setPicked } : undefined}
         rows={filters.filtered}
         columns={columns}
         rowKey={(v) => v.id}

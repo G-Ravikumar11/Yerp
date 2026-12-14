@@ -42,8 +42,12 @@ def s3(x) -> str:
 
 
 def is_master(actor) -> bool:
-    """The Master (the account holder) - not a member of staff, whatever their rights."""
-    return actor.master
+    """The Master (the account holder), or a member of staff the Master gave "Approve free-issue material past its
+    allowance". A colleague signed in as the company is neither."""
+    if actor.master:
+        return True
+    from app.core.permissions import employee_can
+    return actor.employee is not None and employee_can(actor.employee, "store.free_issue.approve")
 
 
 def _base_uom(db, item) -> str:

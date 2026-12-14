@@ -16,6 +16,7 @@ from app.core.audit import log_audit, log_login
 from app.core import app_limits
 from app.core.permissions import is_no_access
 from app.core.auth import current_role, end_every_session, get_client_user, set_session_lifetime
+from app.core.auth import require_items_access
 from app.core.config import LOGIN_PER_MINUTE, logger
 from app.core.notifications import default_from_email, send_email_background
 from app.core.oauth import oauth
@@ -211,19 +212,19 @@ def client_onboard(body: ClientOnboard, request: Request, db: Session = Depends(
 @router.post("/api/client/logo")
 def upload_logo(request: Request, db: Session = Depends(get_db)):
 
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.company')
     return {"logo_url": client.logo_url or ""}
 
 
 @router.get("/api/client/logo")
 def get_logo(request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.company')
     return {"logo_url": client.logo_url or ""}
 
 
 @router.put("/api/client/logo")
 def save_logo(body: LogoUpdate, request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.company')
     if not identity_core.is_logo_link(body.logo_url):      # the link to the logo already kept is not a new one
         client.logo_url = body.logo_url
     db.commit()

@@ -16,6 +16,8 @@ from app.db import get_db, get_read_db
 from app.constants.settings import OLD_ALERT_DAYS, SETTINGS_ON_THE_COMPANY, THEME_FONTS
 from app.core.audit import log_audit
 from app.core.auth import current_member, get_client_user, get_employee_user, require_erp_read, require_owner
+from app.core.auth import holds_master_or, master_or  # noqa: F401
+from app.core.auth import require_items_access
 from app.core.currency import DEFAULT_CURRENCY
 from app.core.files import file_bytes
 from app.core.gst import state_from_gstin
@@ -49,7 +51,7 @@ router = APIRouter()
 
 @router.get("/api/settings")
 def get_settings(request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.company')
     settings = db.query(models.DBSettings).filter(models.DBSettings.client_id == client.id).all()
     out = {s.key: s.value for s in settings}
     # The company's own details, where Settings has none of its own: the form
@@ -68,7 +70,7 @@ def get_settings(request: Request, db: Session = Depends(get_read_db)):
 
 @router.post("/api/settings")
 def save_settings(request: Request, body: dict = None, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.company')
     # The box on the Company details form is headed GSTIN but was stored as
     # an "ABN" setting nothing read - bills and e-invoices take the company's
     # GSTIN, set only on the GST screen. What is typed there is that GSTIN.
@@ -107,7 +109,7 @@ def save_settings(request: Request, body: dict = None, db: Session = Depends(get
 
 @router.get("/api/audit-logs")
 def get_audit_logs(request: Request, limit: int = 100, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.errors')
     logs = db.query(models.DBAuditLog).filter(
         models.DBAuditLog.client_id == client.id
     ).order_by(models.DBAuditLog.created_at.desc()).limit(limit).all()
@@ -121,7 +123,8 @@ def get_audit_logs(request: Request, limit: int = 100, db: Session = Depends(get
 
 @router.get("/api/tax-rates")
 def list_tax_rates(request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    # Read by anybody who enters a bill; changed only with settings.company (PUT below).
+    client = require_items_access(request, db, None)
     seed_default_tax_rates(db, client.id)
     rows = db.query(models.DBTaxRate).filter(
         models.DBTaxRate.client_id == client.id
@@ -136,7 +139,7 @@ def replace_tax_rates(body: TaxRatesIn, request: Request, db: Session = Depends(
     Validated in full before anything is written, so a bad row cannot leave the
     tenant with half a list.
     """
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.company')
     if not body.tax_rates:
         raise HTTPException(status_code=400, detail="Keep at least one tax rate")
     if len(body.tax_rates) > 40:
@@ -177,7 +180,7 @@ def replace_tax_rates(body: TaxRatesIn, request: Request, db: Session = Depends(
 
 @router.get("/api/branding-themes")
 def list_branding_themes(request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.company')
     ensure_default_theme(db, client.id)
     rows = db.query(models.DBBrandingTheme).filter(
         models.DBBrandingTheme.client_id == client.id
@@ -190,14 +193,14 @@ def list_branding_themes(request: Request, db: Session = Depends(get_db)):
 @router.get("/api/branding-themes/default")
 def get_default_branding_theme(request: Request, db: Session = Depends(get_db)):
     """What the PDF renderer asks for. Always answers with a theme."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.company')
     return theme_to_dict(default_theme_for(db, client.id))
 
 
 @router.post("/api/branding-themes")
 def create_branding_theme(request: Request, body: dict = None,
                           db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.company')
     body = body or {}
     ensure_default_theme(db, client.id)
 
@@ -225,7 +228,7 @@ def create_branding_theme(request: Request, body: dict = None,
 @router.put("/api/branding-themes/{theme_id}")
 def update_branding_theme(theme_id: int, request: Request, body: dict = None,
                           db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.company')
     theme = db.query(models.DBBrandingTheme).filter(
         models.DBBrandingTheme.id == theme_id,
         models.DBBrandingTheme.client_id == client.id).first()
@@ -254,7 +257,7 @@ def update_branding_theme(theme_id: int, request: Request, body: dict = None,
 @router.post("/api/branding-themes/{theme_id}/default")
 def set_default_branding_theme(theme_id: int, request: Request,
                                db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.company')
     theme = db.query(models.DBBrandingTheme).filter(
         models.DBBrandingTheme.id == theme_id,
         models.DBBrandingTheme.client_id == client.id).first()
@@ -271,7 +274,7 @@ def set_default_branding_theme(theme_id: int, request: Request,
 @router.delete("/api/branding-themes/{theme_id}")
 def delete_branding_theme(theme_id: int, request: Request,
                           db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.company')
     theme = db.query(models.DBBrandingTheme).filter(
         models.DBBrandingTheme.id == theme_id,
         models.DBBrandingTheme.client_id == client.id).first()
@@ -300,8 +303,7 @@ def delete_branding_theme(theme_id: int, request: Request,
 
 @router.get("/api/storage")
 def storage_report(request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'settings.storage')
     kinds = {}
     for kind, n, size in db.query(models.DBFile.kind, sqlfunc.count(models.DBFile.id),
                                   sqlfunc.coalesce(sqlfunc.sum(models.DBFile.size), 0)).filter(
@@ -324,8 +326,7 @@ def storage_report(request: Request, db: Session = Depends(get_read_db)):
 @router.post("/api/storage/clean")
 def storage_clean(body: dict, request: Request, db: Session = Depends(get_db)):
     """Clear what the owner chose from the storage report. Irreversible, so only what the report listed."""
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'settings.storage')
     keys = set(body.get("keys") or [])
     freed, removed = 0, {}
     if "orphan_files" in keys:
@@ -395,7 +396,7 @@ from app.services.site_reports import SITE_REPORT_LABELS, save_site_report_setti
 
 @router.get("/api/alerts/settings")
 def get_notification_settings(request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.alerts')
     cfg = notify_settings(db, client.id)
     return {"emails": cfg["emails"], "whatsapp": cfg["whatsapp"], "channels": cfg["channels"],
             "kinds": NOTIFY_KINDS, "whatsapp_ready": cfg["whatsapp_ready"],
@@ -406,7 +407,7 @@ def get_notification_settings(request: Request, db: Session = Depends(get_read_d
 
 @router.put("/api/alerts/settings")
 def save_notification_settings(body: NotificationSettingsIn, request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.alerts')
     if body.emails is not None:
         bad = [e for e in body.emails if e.strip() and not validate_email_address(e.strip())]
         if bad:
@@ -435,7 +436,7 @@ def save_notification_settings(body: NotificationSettingsIn, request: Request, d
 
 @router.post("/api/alerts/test")
 def test_notification(request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.alerts')
     cfg = notify_settings(db, client.id)
     saved = cfg["channels"]
     _put_setting(db, client.id, "notify_channels", json.dumps(dict(saved, daily_digest=["email", "whatsapp"])))
@@ -561,6 +562,5 @@ def company_identity_api(request: Request, db: Session = Depends(get_read_db)):
 def setup_check_api(request: Request, db: Session = Depends(get_read_db)):
     """What the business's controls rely on that is not yet set, with the screen that puts each right. The Master's."""
     from app.services.setup_check import setup_check
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'settings.errors')
     return setup_check(db, client)

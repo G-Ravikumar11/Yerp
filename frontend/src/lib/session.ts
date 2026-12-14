@@ -186,6 +186,9 @@ export function useSession() {
     // Only an answer of "nobody" is signed out. No answer at all (no signal) is not.
     isAnonymous: q.isSuccess && !user,
     isOwner: user?.type === 'owner' && user.teamRole === 'owner',
+    /** The Master, or a member of staff the Master gave this right: what used to be the Master's alone (Job Lock, deleting,
+     *  the settings...). Never a colleague signed in as the company, as the server says. */
+    masterOr: (permission: string) => (user?.type === 'owner' ? user.teamRole === 'owner' : !!user && permission.split('|').some((p) => user.permissions.includes(p))),
     /** The Master, or a staff login that holds HR's right: the people's ID numbers, their documents, payroll and the salary structure. */
     isHrOrMaster: user?.type === 'owner' ? user.teamRole === 'owner' : !!user?.permissions.includes('people.manage'),
     /** HO QS or HO Coordinator. */

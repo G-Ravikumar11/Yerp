@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.core.audit import log_audit
 from app.core.auth import require_items_access, require_owner, wo_actor
+from app.core.auth import holds_master_or, master_or  # noqa: F401
 from app.core.currency import inr
 from app.core.notifications import notify
 from app.db import get_db, get_read_db
@@ -23,6 +24,10 @@ def _lookups(db, client_id):
 
 
 def _master_name(request, db, client):
+    """The Master, or the member of staff the Master gave journals to."""
+    if not request.session.get("client_id"):
+        from app.core.auth import actor_label
+        return actor_label(request, db, client)
     return client.contact_name or client.company_name or "Master"
 
 
@@ -39,12 +44,12 @@ def list_journals(request: Request, status: str = "", job_id: int = 0, db: Sessi
     accounts, jobs = _lookups(db, client.id)
     return {"journals": [jv.journal_dict(db, j, lines.get(j.id, []), accounts, jobs) for j in js],
             "ledgers": [{"key": k, "label": tally.LABELS.get(k, k)} for k in tally.LEDGERS],
-            "can_approve": _is_master(request, db)}
+            "can_approve": _is_master(request, db)}  # the Master, or whoever holds journals.approve
 
 
 def _is_master(request, db):
     try:
-        require_owner(request, db)
+        master_or(request, db, 'journals.approve')
         return True
     except HTTPException:
         return False
@@ -73,7 +78,7 @@ def get_journal(jid: int, request: Request, db: Session = Depends(get_read_db)):
 
 def decide_journal(jid, approve, note, request, db):
     """Only the Master approves or sends back a journal - on this page or from the approvals inbox."""
-    require_owner(request, db)
+    master_or(request, db, 'journals.approve')
     client = require_items_access(request, db, READ)
     j = jv.journal_or_404(db, client.id, jid)
     who = _master_name(request, db, client)
@@ -101,7 +106,7 @@ def cancel_journal(jid: int, request: Request, body: dict = Body(default={}), db
     client, _, who = wo_actor(request, db, WRITE)
     j = jv.journal_or_404(db, client.id, jid)
     if j.status == jv.LIVE:
-        require_owner(request, db)
+        master_or(request, db, 'journals.approve')
         who = _master_name(request, db, client)
     jv.cancel(db, j, who, (body or {}).get("reason", ""))
     log_audit(db, client.id, "journal_cancelled", "journal", j.id, j.number, j.decision_note, request=request, user_name=who)

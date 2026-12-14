@@ -68,7 +68,7 @@ const MOVE_LABEL: Record<string, string> = { SUBMIT: 'Submit for approval', APPR
 
 function OrderEditor({ order, reseed }: { order: Order; reseed: () => void }) {
   const nav = useNavigate()
-  const { can, isOwner, user } = useSession()
+  const { can, isOwner, user, masterOr } = useSession()
   const [deleting, setDeleting] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [emailing, setEmailing] = useState(false)
@@ -226,12 +226,12 @@ function OrderEditor({ order, reseed }: { order: Order; reseed: () => void }) {
                 {label('AMEND')}
               </Button>
             )}
-            {(isOwner || (user?.employeeId && user.employeeId === order.submitted_by)) && (
+            {(masterOr('workorders.share') || (user?.employeeId && user.employeeId === order.submitted_by)) && (
               <Button variant="outline" onClick={() => setSharing(true)}>
                 <Share2 /> Who can see it
               </Button>
             )}
-            {isOwner && (
+            {masterOr('records.delete') && (
               <Button variant="ghost" className="text-danger hover:bg-danger-soft hover:text-danger" onClick={() => setDeleting(true)}>
                 <Trash2 /> Delete
               </Button>

@@ -22,6 +22,7 @@ from app.core.auth import (
     session_person,
 )
 from app.core.auth import is_colleague, refuse_colleague
+from app.core.auth import holds_master_or, master_or  # noqa: F401
 from app.core.currency import inr, money, qty3, unit_rate
 from app.core.files import drop_files_of, file_counts
 from app.core.serials import allocate_po_number, next_sequence_number
@@ -350,8 +351,7 @@ def erp_wo_decide(wo_id: int, body: WoDecisionIn, request: Request, db: Session 
 
 @router.get("/api/erp/work-orders/{wo_id}/delete-preview")
 def erp_delete_work_order_preview(wo_id: int, request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'records.delete')
     wo = work_order_or_404(db, client.id, wo_id)
     rep = erp_wo_delete_report(db, client, wo)
     return {"numbers": [wo.number], "counts": rep["counts"], "blockers": [], "warnings": rep["warnings"],
@@ -363,8 +363,7 @@ def erp_delete_work_order(wo_id: int, request: Request, db: Session = Depends(ge
     """The owner's alone. Takes the order and everything that hangs off it - its
     measurements, RA bills, variations and budget - away from every screen. An
     order with money received against it is refused."""
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'records.delete')
     wo = work_order_or_404(db, client.id, wo_id)
     rep = erp_wo_delete_report(db, client, wo)
     drop = lambda q: q.delete(synchronize_session=False)

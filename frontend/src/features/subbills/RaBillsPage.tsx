@@ -18,7 +18,8 @@ import { compactINR, formatINR } from '@/lib/utils'
 
 export default function RaBillsPage() {
   const nav = useNavigate()
-  const { can, isOwner } = useSession()
+  const { can, masterOr } = useSession()
+  const canDelete = masterOr('records.delete')  // the Master, or whoever the Master gave "Delete records"
   const [deleting, setDeleting] = useState<SubBill | null>(null)
   const [picked, setPicked] = useState<Set<string | number>>(new Set())
   const [clearing, setClearing] = useState(false)
@@ -86,7 +87,7 @@ export default function RaBillsPage() {
         </div>
       ),
     },
-    { id: 'del', header: '', align: 'right', width: '3.5rem', cell: (b) => (isOwner ? <DeleteButton label={b.number} onClick={() => setDeleting(b)} /> : null) },
+    { id: 'del', header: '', align: 'right', width: '3.5rem', cell: (b) => (canDelete ? <DeleteButton label={b.number} onClick={() => setDeleting(b)} /> : null) },
   ]
 
   return (
@@ -139,10 +140,10 @@ export default function RaBillsPage() {
       </StatGrid>
 
       <FilterBar filters={filters} placeholder="Search by bill, contractor, project..." />
-      {isOwner && <BulkBar count={picked.size} noun="bill" shown={filters.filtered.length} onClear={() => setPicked(new Set())} onDelete={() => setClearing(true)} />}
+      {canDelete && <BulkBar count={picked.size} noun="bill" shown={filters.filtered.length} onClear={() => setPicked(new Set())} onDelete={() => setClearing(true)} />}
       <DataTable
         label="RA bills"
-        selection={isOwner ? { selected: picked, onChange: setPicked } : undefined}
+        selection={canDelete ? { selected: picked, onChange: setPicked } : undefined}
         rows={filters.filtered}
         columns={columns}
         rowKey={(b) => b.id}

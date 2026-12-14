@@ -33,10 +33,10 @@ export const useSetupCheck = (enabled: boolean) =>
  * the Master on the Command Center while anything is left, and gone once everything is set.
  */
 export function SetupCheck() {
-  const { isOwner } = useSession()
-  const q = useSetupCheck(isOwner)
+  const { masterOr } = useSession()
+  const q = useSetupCheck(masterOr('settings.errors'))
   const [showAll, setShowAll] = useState(false)
-  if (!isOwner || !q.data || q.data.to_do === 0) return null
+  if (!masterOr('settings.errors') || !q.data || q.data.to_do === 0) return null
   const items = showAll ? q.data.items : q.data.items.filter((i) => !i.ok)
   return (
     <Card className="mb-5 border-warning/40" aria-labelledby="setup-check-title">

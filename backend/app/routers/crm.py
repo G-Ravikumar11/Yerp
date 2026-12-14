@@ -94,7 +94,7 @@ router = APIRouter()
 
 @router.get("/api/contacts/search")
 def search_contacts(request: Request, q: str = "", db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, ('customers.manage', 'invoices.manage'))
     query = db.query(models.DBContact).filter(models.DBContact.client_id == client.id)
     if q:
         from sqlalchemy import or_
@@ -108,14 +108,14 @@ def search_contacts(request: Request, q: str = "", db: Session = Depends(get_rea
 
 @router.get("/api/contacts")
 def list_contacts(request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, ('customers.manage', 'invoices.manage'))
     contacts = db.query(models.DBContact).filter(models.DBContact.client_id == client.id).all()
     return [contact_dict(c) for c in contacts]
 
 
 @router.post("/api/contacts")
 def create_contact(request: Request, body: dict = None, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'customers.manage')
     if not body or not body.get("name"):
         raise HTTPException(status_code=400, detail="Name required")
     existing = db.query(models.DBContact).filter(models.DBContact.name == body["name"], models.DBContact.client_id == client.id).first()
@@ -137,7 +137,7 @@ def create_contact(request: Request, body: dict = None, db: Session = Depends(ge
 
 @router.put("/api/contacts/{contact_id}")
 def update_contact(contact_id: int, request: Request, body: dict = None, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'customers.manage')
     contact = db.query(models.DBContact).filter(models.DBContact.id == contact_id, models.DBContact.client_id == client.id).first()
     if not contact:
         raise HTTPException(status_code=404, detail="Contact not found")
@@ -153,7 +153,7 @@ def update_contact(contact_id: int, request: Request, body: dict = None, db: Ses
 
 @router.delete("/api/contacts/{contact_id}")
 def delete_contact(contact_id: int, request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'customers.manage')
     contact = db.query(models.DBContact).filter(models.DBContact.id == contact_id, models.DBContact.client_id == client.id).first()
     if not contact:
         raise HTTPException(status_code=404, detail="Contact not found")
@@ -241,7 +241,7 @@ def customer_detail(contact_id: int, request: Request, db: Session = Depends(get
     by a foreign key, so they are gathered by name. Matching is case-insensitive
     because "Bramley Works" and "bramley works" are the same company.
     """
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, ('customers.manage', 'invoices.manage'))
     contact = db.query(models.DBContact).filter(
         models.DBContact.id == contact_id,
         models.DBContact.client_id == client.id,
@@ -390,7 +390,7 @@ def sales_pipeline(request: Request, db: Session = Depends(get_read_db)):
 
 @router.get("/api/quotes")
 def get_quotes(request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     quotes = db.query(models.DBQuote).filter(
         models.DBQuote.client_id == client.id
     ).order_by(models.DBQuote.id.desc()).all()
@@ -399,13 +399,13 @@ def get_quotes(request: Request, db: Session = Depends(get_read_db)):
 
 @router.get("/api/quotes/{number}")
 def get_quote(number: str, request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     return quote_to_dict(get_quote_or_404(db, client, number), client, db, detail=True)
 
 
 @router.post("/api/quotes")
 def create_quote(quote: QuoteCreate, request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
 
     validate_line_items(quote.line_items)
     validate_quote_dates(quote.issue_date, quote.expiry_date)
@@ -482,7 +482,7 @@ def create_quote(quote: QuoteCreate, request: Request, db: Session = Depends(get
 
 @router.put("/api/quotes/{number}")
 def update_quote(number: str, quote: QuoteCreate, request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     q = get_quote_or_404(db, client, number)
     if q.status == "Invoiced":
         raise HTTPException(status_code=400,
@@ -529,7 +529,7 @@ def update_quote(number: str, quote: QuoteCreate, request: Request, db: Session 
 
 @router.delete("/api/quotes/{number}")
 def delete_quote(number: str, request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     q = get_quote_or_404(db, client, number)
     if q.status == "Invoiced":
         raise HTTPException(status_code=400,
@@ -545,7 +545,7 @@ def delete_quote(number: str, request: Request, db: Session = Depends(get_db)):
 @router.post("/api/quotes/{number}/status")
 def set_quote_status(number: str, body: QuoteDecision, request: Request, db: Session = Depends(get_db)):
     """Record the customer's answer."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     q = get_quote_or_404(db, client, number)
     wanted = (body.status or "").strip().title()
     if wanted not in ("Accepted", "Declined", "Sent", "Draft"):
@@ -572,7 +572,7 @@ def convert_quote_to_invoice(number: str, request: Request,
     The quote is kept and marked Invoiced rather than replaced - it is the
     record of what was agreed, and the link runs both ways.
     """
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     q = get_quote_or_404(db, client, number)
     if body is None:
         body = QuoteConvert()
@@ -642,7 +642,7 @@ def convert_quote_to_invoice(number: str, request: Request,
 @router.post("/api/quotes/{number}/send")
 def send_quote_email(number: str, background_tasks: BackgroundTasks, request: Request,
                      payload: Optional[SendQuoteEmail] = None, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     if payload is None:
         payload = SendQuoteEmail()
     q = get_quote_or_404(db, client, number)

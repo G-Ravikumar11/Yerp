@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.core.audit import log_audit
 from app.core.auth import require_items_access, require_owner
+from app.core.auth import holds_master_or, master_or  # noqa: F401
 from app.core.sheets import sheet_response
 from app.db import get_db, get_read_db
 from app.models.biometric import DBBiometricDevice
@@ -85,8 +86,7 @@ def biometric_status(request: Request, db: Session = Depends(get_read_db)):
 def set_forward(request: Request, body: dict = Body(...), db: Session = Depends(get_db)):
     """Where Y ERP passes on what the machines send it: the server they sent to before (the office's eTimeTrackLite).
     The Master's to set."""
-    require_owner(request, db)
-    client = require_items_access(request, db, HR)
+    client = master_or(request, db, 'biometric.manage')
     from app.core.static import _public_base
     from urllib.parse import urlsplit
     url = push.clean_forward(body.get("url"), (request.headers.get("host", ""), urlsplit(_public_base()).hostname or ""))
@@ -102,8 +102,7 @@ def set_forward(request: Request, body: dict = Body(...), db: Session = Depends(
 @router.post("/api/biometric/key")
 def make_key(request: Request, db: Session = Depends(get_db)):
     """A new key for the office program. Shown once; the one before it stops working. The Master's to make."""
-    require_owner(request, db)
-    client = require_items_access(request, db, HR)
+    client = master_or(request, db, 'biometric.manage')
     key = bio.new_key(db, client.id)
     log_audit(db, client.id, "biometric_key_made", "settings", None, "biometric", "A new key for the attendance sync program", request)
     db.commit()
@@ -114,8 +113,7 @@ def make_key(request: Request, db: Session = Depends(get_db)):
 def setup_package(request: Request, db: Session = Depends(get_db)):
     """The office program with this company's address and a new key already in its config.ini - unzip, double-click
     SETUP.bat. The key before it stops working, so this is the Master's to press."""
-    require_owner(request, db)
-    client = require_items_access(request, db, HR)
+    client = master_or(request, db, 'biometric.manage')
     from app.core.static import _public_base
     data = bio.setup_package(db, client, _public_base(request))
     log_audit(db, client.id, "biometric_key_made", "settings", None, "biometric", "A new key, in the downloaded set-up package", request)
@@ -127,8 +125,7 @@ def setup_package(request: Request, db: Session = Depends(get_db)):
 @router.post("/api/biometric/resend")
 def resend(request: Request, body: dict = Body(...), db: Session = Depends(get_db)):
     """The Master asks the office program to send every punch again from a day (it takes it within a minute)."""
-    require_owner(request, db)
-    client = require_items_access(request, db, HR)
+    client = master_or(request, db, 'biometric.manage')
     day = bio.ask_resend(db, client.id, body.get("from"))
     log_audit(db, client.id, "biometric_resend", "settings", None, "biometric", "Office program asked to send every punch again from %s" % day, request)
     db.commit()

@@ -90,6 +90,9 @@ export type NavEntry = { kind: 'link'; id: string; label: string; icon: LucideIc
  * things live - only what they look like. Every item gets a route; those not
  * yet ported render the migration placeholder.
  */
+/** The settings rights: holding any of them puts Settings in a member of staff's menu, with the tabs they open. */
+export const SETTINGS_RIGHTS = 'settings.company|settings.approvals|settings.alerts|settings.email|settings.holidays|settings.storage|settings.errors'
+
 const NAV: NavEntry[] = [
   { kind: 'link', id: 'dashboard', label: 'Command Center', icon: LayoutDashboard, path: '/', ownerOnly: true },
   { kind: 'link', id: 'calendar', label: 'Calendar', icon: CalendarDays, path: '/calendar' },
@@ -234,7 +237,8 @@ const NAV: NavEntry[] = [
   { kind: 'link', id: 'offer-letters', label: 'Offer Letters', icon: FileSignature, path: '/offer-letters', perm: 'letters.view|letters.manage' },
   // The company website: the Master (who holds every right), and staff given "Manage website".
   { kind: 'link', id: 'website', label: 'Website', icon: Globe, path: '/website', perm: 'website.manage' },
-  { kind: 'link', id: 'settings', label: 'Settings', icon: Settings, path: '/settings', ownerOnly: true, accountOnly: true },
+  // The company login's, and a member of staff's once the Master gives them any of the settings rights.
+  { kind: 'link', id: 'settings', label: 'Settings', icon: Settings, path: '/settings', perm: SETTINGS_RIGHTS },
 ]
 
 export type Trail = { label: string; path?: string }[]

@@ -246,6 +246,35 @@ def require_owner(request: Request, db: Session):
                             detail="Only the account Master can do that")
 
 
+def master_or(request: Request, db: Session, permission):
+    """The Master's own login, or a member of staff the Master has given `permission` (one right, or several of which any
+    will do). Returns the tenant. For what used to be the Master's alone: a colleague signed in as the company is still
+    refused, as require_owner did, since their login holds no rights of its own."""
+    if request.session.get("client_id"):
+        client = get_client_user(request, db)
+        require_owner(request, db)
+        return client
+    return require_items_access(request, db, permission)
+
+
+def actor_label(request: Request, db: Session, client) -> str:
+    """Who did it, for the record: the member of staff by name, else the Master."""
+    if request.session.get("client_id"):
+        from app.services.approvals import owner_label
+        return owner_label(db, client.id)
+    from app.services.hr import employee_name
+    return employee_name(get_employee_user(request, db)) or "Staff"
+
+
+def holds_master_or(request: Request, db: Session, permission) -> bool:
+    """Whether master_or() would let this caller through - asked, not enforced."""
+    try:
+        master_or(request, db, permission)
+        return True
+    except HTTPException:
+        return False
+
+
 def is_colleague(request: Request) -> bool:
     """Somebody the Master invited, signed in as the company. They work in it; they do not sign for the Master."""
     return bool(request is not None and request.session.get("client_id") and request.session.get("member_id"))

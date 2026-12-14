@@ -13,7 +13,7 @@ from app.constants.money import COST_CATEGORIES, EXPENSE_HEADS, INCOME_HEADS, MO
 from app.constants.projects import JOB_FINISHED
 from app.core.audit import log_audit
 from app.core.auth import (
-    current_member, get_client_user, owned_or_404, require_items_access, session_employee, session_person, wo_actor,
+    current_member, get_client_user, holds_master_or, owned_or_404, require_items_access, session_employee, session_person, wo_actor,
 )
 from app.core.cache import cached_read
 from app.core.site_scope import scope_key
@@ -809,15 +809,15 @@ def edit_bank_account(account_id: int, body: BankAccountEditIn, request: Request
 def money_lock(request: Request, db: Session = Depends(get_read_db)):
     """The day the money books are closed up to."""
     client = require_items_access(request, db, "bills.view_all")
-    return {"locked_upto": money_locked_upto(db, client.id), "can_edit": _is_master(request, db)}
+    return {"locked_upto": money_locked_upto(db, client.id), "can_edit": holds_master_or(request, db, "books.lock")}
 
 
 @router.put("/api/money/lock")
 def set_money_lock(body: MoneyLockIn, request: Request, db: Session = Depends(get_db)):
     """Close the money books up to a day, or reopen them. The Master alone."""
     client, _ = session_person(request, db)
-    if not _is_master(request, db):
-        raise HTTPException(403, "Only the Master closes or reopens the money books.")
+    if not holds_master_or(request, db, "books.lock"):
+        raise HTTPException(403, "Only the Master, or whoever the Master gives \"Close and reopen the money books\", closes or reopens them.")
     upto = (body.locked_upto or "").strip()[:10]
     if upto:
         upto = entry_date(upto, "The lock date")
@@ -1020,10 +1020,6 @@ def _colleague(request, db):
     return current_member(request, db)
 
 
-def _is_master(request, db):
-    """The Master themselves: not a member of staff, and not a colleague signed in as the company."""
-    return session_employee(request, db) is None and _colleague(request, db) is None
-
 
 def _request_reader(request, db):
     """Who may see payment requests: whoever sees the money, and whoever approves it."""
@@ -1042,7 +1038,7 @@ def require_view(emp):
 def payment_rules(request: Request, db: Session = Depends(get_read_db)):
     client, emp = _request_reader(request, db)
     rules = preq.approval_rules(db, client.id)
-    master = emp is None and _colleague(request, db) is None
+    master = holds_master_or(request, db, "settings.approvals")     # who may change these rules: the Master, or whom it was given to
     return {**rules, "can_check": preq.can_check(emp), "can_release": preq.can_release(emp), "master": master,
             "me": emp.id if emp is not None else None}
 
@@ -1051,8 +1047,8 @@ def payment_rules(request: Request, db: Session = Depends(get_read_db)):
 def save_payment_rules(body: PaymentRulesIn, request: Request, db: Session = Depends(get_db)):
     """Whether payments wait for approval - the Master's decision."""
     client, emp = session_person(request, db)
-    if emp is not None or _colleague(request, db) is not None:      # a colleague signs in as the company, but is not the Master
-        raise HTTPException(403, "Only the Master sets how payments are approved.")
+    if not holds_master_or(request, db, "settings.approvals"):     # a colleague signs in as the company, but is not the Master
+        raise HTTPException(403, "Only the Master, or whoever the Master gives the approval settings, sets how payments are approved.")
     if body.md_above is not None and body.free_below is not None and body.md_above and body.md_above < body.free_below:
         raise HTTPException(400, "The MD's limit cannot be below the amount that needs no approval.")
     preq.save_rules(db, client.id, body.on, body.free_below, body.md_above, body.valid_days)
@@ -1660,7 +1656,7 @@ def void_money(entry_id: int, request: Request, body: dict = None,
     for x in legs:
         refuse_if_locked(db, client.id, x.paid_on, "voided")
     cleared = next((x for x in legs if x.cleared_on or x.statement_line_id), None)
-    if cleared is not None and not _is_master(request, db):
+    if cleared is not None and not holds_master_or(request, db, "money.void_cleared"):
         # Money the bank has already moved does not un-move because the books say so: undoing it is the Master's call.
         raise HTTPException(409, "%s has cleared the bank%s. Only the Master voids an entry the bank has moved, "
                                  "saying why." % (cleared.number, (" on " + cleared.cleared_on) if cleared.cleared_on else ""))

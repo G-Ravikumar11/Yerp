@@ -82,7 +82,7 @@ function Row({ label, value, strong, muted, negative, note }: { label: string; v
 }
 
 function BillView({ bill, reseed }: { bill: SubBill; reseed: () => void }) {
-  const { can, isOwner } = useSession()
+  const { can, isOwner, masterOr } = useSession()
   const nav = useNavigate()
   const [deleting, setDeleting] = useState(false)
   const [f, setF] = useState(() => editFrom(bill))
@@ -194,7 +194,7 @@ function BillView({ bill, reseed }: { bill: SubBill; reseed: () => void }) {
                 Cancel bill
               </Button>
             )}
-            {isOwner && (
+            {masterOr('records.delete') && (
               <Button variant="ghost" className="text-danger hover:bg-danger-soft hover:text-danger" onClick={() => setDeleting(true)}>
                 <Trash2 /> Delete
               </Button>

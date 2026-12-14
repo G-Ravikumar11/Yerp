@@ -1021,8 +1021,9 @@ def approval_inbox(db, client, emp):
                 what="; ".join(over)[:300], view="store-issue-view", approve_label="Approve the steel", reject_label="Refuse",
                 note_to_approve=True))
 
-    # 5d3. Store issues of free material to a contractor past what its norms allow for the work ordered: the Master's alone to decide.
-    if emp is None:
+    # 5d3. Store issues of free material to a contractor past what its norms allow for the work ordered: the Master's to decide,
+    # or whoever the Master gave "Approve free-issue material past its allowance".
+    if emp is None or can("store.free_issue.approve"):
         from app.models.store_core import DocStatus as _DS2
         from app.models.store_outward import FREE_PENDING, DBStoreFreeIssueRequest, DBStoreIssue as _Iss
         from app.services.free_issue_allowance import request_dict
@@ -1070,8 +1071,8 @@ def approval_inbox(db, client, emp):
                     "" if (lv.days or 0) == 1 else "s", (": " + lv.reason) if lv.reason else ""),
                 view="leave-view"))
 
-    # Journal vouchers: the Master's alone to approve.
-    if emp is None:
+    # Journal vouchers: the Master's to approve, or whoever holds journals.approve.
+    if emp is None or can("journals.approve"):
         from app.services.journals import DBJournal, lines_of
         pending = db.query(DBJournal).filter(DBJournal.client_id == client.id, DBJournal.status == "PENDING").order_by(DBJournal.id).all()
         lines = lines_of(db, [j.id for j in pending])
@@ -1084,8 +1085,8 @@ def approval_inbox(db, client, emp):
                 raised_by=j.raised_by_name or "", since=j.raised_at or "", what=(j.narration or "")[:200],
                 view="journal", pdf="/api/journals/%d/voucher.pdf" % j.id, waiting_on="the Master"))
 
-    # 7. Phones waiting to be approved for clock-in: the Master's alone.
-    if emp is None:
+    # 7. Phones waiting to be approved for clock-in: the Master's, or whoever holds devices.approve.
+    if emp is None or can("devices.approve"):
         from app.services import device_clock
         items += device_clock.inbox_rows(db, client.id, _row)
 

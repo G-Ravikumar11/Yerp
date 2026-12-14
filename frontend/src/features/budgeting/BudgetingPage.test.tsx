@@ -18,7 +18,7 @@ const budget = {
 } as unknown as Budget
 
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig<typeof import('@/lib/api')>()), get: vi.fn(async () => budget) }))
-vi.mock('@/lib/session', () => ({ useSession: () => ({ can: () => true }) }))
+vi.mock('@/lib/session', () => ({ useSession: () => ({ can: () => true, masterOr: () => true }) }))
 vi.mock('@/components/data/ProjectPicker', () => ({ ProjectPicker: () => <div>project picker</div> }))
 
 import BudgetingPage from './BudgetingPage'

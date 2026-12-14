@@ -4,6 +4,7 @@ import { DataTable, type TableColumn } from '@/components/data/DataTable'
 import { buttonVariants } from '@/components/ui/button'
 import { useAuditLog, useBackupInfo, type AuditRow } from '@/api/settings'
 import { formatDate } from '@/lib/format'
+import { useSession } from '@/lib/session'
 import { Alerts } from './Alerts'
 import { GmailSending } from './GmailSending'
 import { WipeWorkOrders } from './WipeWorkOrders'
@@ -47,16 +48,17 @@ function Activity() {
   )
 }
 
-/** Alerts, a backup to download, and the log of who did what. */
+/** Alerts, a backup to download, and the log of who did what - each part to the Master, or to whom the Master gave it. */
 export default function DataTab() {
+  const { isOwner, masterOr } = useSession()
   return (
     <>
       <GmailSending />
-      <Alerts />
-      <Backup />
-      <Storage />
-      <Activity />
-      <WipeWorkOrders />
+      {masterOr('settings.alerts') && <Alerts />}
+      {isOwner && <Backup />}
+      {masterOr('settings.storage') && <Storage />}
+      {masterOr('settings.errors') && <Activity />}
+      {masterOr('records.delete') && <WipeWorkOrders />}
     </>
   )
 }

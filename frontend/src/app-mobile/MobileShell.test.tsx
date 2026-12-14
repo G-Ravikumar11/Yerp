@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/session', async (orig) => ({
   ...(await orig<typeof import('@/lib/session')>()),
-  useSession: () => ({ isLoading: false, isAnonymous: false, error: null, user: { type: 'employee', name: 'Dk' } }),
+  useSession: () => ({ isLoading: false, isAnonymous: false, error: null, user: { type: 'employee', name: 'Dk' }, can: () => false, masterOr: () => false }),
 }))
 vi.mock('@/api/approvals', () => ({ useInbox: () => ({ data: { mine: 0 } }) }))
 vi.mock('@/lib/glassTabBar', () => ({ useNativeTabBar: () => ({ webBar: false, height: 0 }) }))

@@ -16,7 +16,7 @@ const answer = {
     },
   }],
 }
-vi.mock('@/lib/session', () => ({ useSession: () => ({ isOwner: true }) }))
+vi.mock('@/lib/session', () => ({ useSession: () => ({ isOwner: true, masterOr: () => true }) }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig<typeof import('@/lib/api')>()), get: vi.fn(async () => answer) }))
 
 import { SetupCheck } from './SetupCheck'

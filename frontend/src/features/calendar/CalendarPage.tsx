@@ -16,7 +16,8 @@ const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 
 export default function CalendarPage() {
-  const { isOwner } = useSession()
+  const { masterOr } = useSession()
+  const isOwner = masterOr('settings.holidays')  // the Master, or whoever the Master gave the holiday calendar
   const now = new Date()
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth())

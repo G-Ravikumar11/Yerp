@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import log_audit
 from app.core.auth import require_items_access, require_owner, wo_actor
+from app.core.auth import holds_master_or, master_or  # noqa: F401
 from app.core.currency import inr
 from app.core.notifications import notify
 from app.core.sheets import sheet_response
@@ -206,7 +207,7 @@ def job_budget_export(job_id: int, request: Request, db: Session = Depends(get_r
 async def _budget_upload(request, db, file, permission="budget.edit"):
     """The Master, the project and the sheet. Only the Master uploads a budget: it fills many lines at once."""
     client, _, who = wo_actor(request, db, permission)
-    require_owner(request, db)
+    master_or(request, db, 'budget.upload')
     content = await file.read()
     if len(content) > 10 * 1024 * 1024:
         raise HTTPException(400, "That file is over 10 MB.")

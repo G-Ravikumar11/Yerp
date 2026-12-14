@@ -12,6 +12,8 @@ import holidays
 from app import models
 from app.core.audit import log_audit
 from app.core.auth import get_client_user, require_owner
+from app.core.auth import holds_master_or, master_or  # noqa: F401
+from app.core.auth import require_items_access
 from app.db import get_db, get_read_db
 
 router = APIRouter()
@@ -52,7 +54,8 @@ def public_holidays(request: Request, year: int = 0, db: Session = Depends(get_r
     package rather than a list kept here, so each year's dates do not need
     typing in by hand.
     """
-    client = get_client_user(request, db)
+    # Everybody's calendar shows them: anyone signed in reads them; marking them is the Master's, or settings.holidays.
+    client = require_items_access(request, db, None)
     year = year or datetime.now().year
     _check_year(year)
     own = db.query(models.DBCustomHoliday).filter(
@@ -75,8 +78,7 @@ def _day(raw, what):
 def add_holiday(body: HolidayIn, request: Request, db: Session = Depends(get_db)):
     """Mark a day, or a run of days from `date` to `end_date`, as holidays for the whole business.
     Every employee has them off. A day already marked is left as it is."""
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'settings.holidays')
     first = _day(body.date, "first" if body.end_date else "")
     last = _day(body.end_date, "last") if body.end_date else first
     if last < first:
@@ -111,8 +113,7 @@ def add_holiday(body: HolidayIn, request: Request, db: Session = Depends(get_db)
 @router.delete("/api/calendar/holidays/{holiday_id}")
 def remove_holiday(holiday_id: int, request: Request, db: Session = Depends(get_db)):
     """Take a day the business marked as a holiday back to an ordinary day."""
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'settings.holidays')
     row = db.query(models.DBCustomHoliday).filter(
         models.DBCustomHoliday.id == holiday_id, models.DBCustomHoliday.client_id == client.id).first()
     if not row:

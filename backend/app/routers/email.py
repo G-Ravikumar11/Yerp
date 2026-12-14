@@ -11,6 +11,8 @@ from app import models
 from app.db import get_db
 
 from app.core.auth import get_client_user, require_owner
+from app.core.auth import holds_master_or, master_or  # noqa: F401
+from app.core.auth import require_items_access
 from app.core.notifications import (default_from_email, email_sender, get_gmail_credentials, get_stored_refresh_token,
                                     send_email_background, smtp_from_header, smtp_ready)
 from app.core.security import rate_limiter
@@ -37,7 +39,7 @@ def track_email_open(tracking_id: str, db: Session = Depends(get_db)):
 @router.get("/api/gmail/status")
 def gmail_status(request: Request, db: Session = Depends(get_db)):
     # Which mailbox the company sends from is the company's business, not anybody's who asks.
-    client_id = get_client_user(request, db).id
+    client_id = require_items_access(request, db, 'settings.email').id
     user = request.session.get('user')
     refresh_token = get_stored_refresh_token(db, client_id=client_id)
     # Try to get the authorized Gmail email from the refresh token owner
@@ -72,8 +74,7 @@ def gmail_status(request: Request, db: Session = Depends(get_db)):
 
 @router.post("/api/gmail/disconnect")
 def disconnect_gmail(request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'settings.email')
     setting = db.query(models.DBSettings).filter(
         models.DBSettings.key == "GOOGLE_REFRESH_TOKEN",
         models.DBSettings.client_id == client.id
@@ -88,8 +89,7 @@ def disconnect_gmail(request: Request, db: Session = Depends(get_db)):
 def send_test_email(request: Request, body: dict = None, db: Session = Depends(get_db)):
     """The Master sends one short message to any address (Yahoo, Gmail, Outlook...) to see that mail goes out through the
     company's connected Gmail. Says what happened; never what the key to the mailbox is."""
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'settings.email')
     if rate_limiter.is_rate_limited("gmail-test:%d" % client.id, max_requests=5, window=600):
         raise HTTPException(status_code=429, detail="Too many test emails. Try again in a few minutes.")
     to = ((body or {}).get("to") or "").strip()

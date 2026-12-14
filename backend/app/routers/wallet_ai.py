@@ -16,6 +16,7 @@ from app.ai.assistant_llm import llm_chat, llm_configured, llm_error_message, ll
 
 from app.constants.wallet_ai import ASSISTANT_SYSTEM, TOPUP_MAX_MAJOR, TOPUP_MIN_MAJOR
 from app.core.auth import get_client_user, require_payroll_editor
+from app.core.auth import require_items_access
 from app.core.config import logger
 from app.core.currency import currency_symbol, money_text, to_major
 from app.services.employee_portal import attendance_settings_for, is_late, late_rule_for_reports
@@ -48,7 +49,7 @@ router = APIRouter()
 
 @router.get("/api/wallet")
 def get_my_wallet(request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'ai.use')
     state = wallet_state(db, client)
     db.commit()
     return state
@@ -79,7 +80,7 @@ def wallet_transactions(request: Request, limit: int = 100, direction: str = "",
 @router.get("/api/wallet/usage")
 def wallet_usage(request: Request, months: int = 3, db: Session = Depends(get_db)):
     """What the tenant has actually spent, grouped by action and by month."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'ai.use')
     wallet = get_wallet(db, client.id)
     months = max(1, min(months, 12))
     cutoff = (datetime.now() - timedelta(days=31 * months)).strftime("%Y-%m")
@@ -360,7 +361,7 @@ def ai_status_detail(request: Request, db: Session = Depends(get_read_db)):
     The UI asks once and hides its AI buttons if not, rather than offering
     something that fails the moment anyone presses it.
     """
-    get_client_user(request, db)
+    require_items_access(request, db, 'ai.use')
     configured = llm_configured()
     return {
         "configured": configured,
@@ -370,7 +371,7 @@ def ai_status_detail(request: Request, db: Session = Depends(get_read_db)):
 
 @router.post("/api/ai/screen-resume")
 def screen_resume(request: Request, body: dict = None, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'ai.use')
     ensure_can_afford(db, client.id, "ai_resume_screen")
     if not body or not body.get("job_title"):
         raise HTTPException(status_code=400, detail="job_title required")
@@ -399,7 +400,7 @@ def screen_resume(request: Request, body: dict = None, db: Session = Depends(get
 
 @router.post("/api/ai/generate-onboarding")
 def generate_onboarding_checklist(request: Request, body: dict = None, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'ai.use')
     ensure_can_afford(db, client.id, "ai_onboarding")
     if not body or not body.get("job_title"):
         raise HTTPException(status_code=400, detail="job_title required")
@@ -425,7 +426,7 @@ def generate_onboarding_checklist(request: Request, body: dict = None, db: Sessi
 
 @router.post("/api/ai/personalize-email")
 def personalize_invoice_email(request: Request, body: dict = None, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'ai.use')
     ensure_can_afford(db, client.id, "ai_email_draft")
     if not body or not body.get("client_name"):
         raise HTTPException(status_code=400, detail="client_name required")
@@ -456,7 +457,7 @@ def personalize_invoice_email(request: Request, body: dict = None, db: Session =
 
 @router.post("/api/ai/generate-followup")
 def generate_followup_email(request: Request, body: dict = None, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'ai.use')
     ensure_can_afford(db, client.id, "ai_email_draft")
     if not body or not body.get("client_name"):
         raise HTTPException(status_code=400, detail="client_name required")
@@ -514,7 +515,7 @@ def detect_payroll_anomalies(request: Request, db: Session = Depends(get_read_db
 
 @router.get("/api/ai/attendance-alerts")
 def detect_attendance_alerts(request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'ai.use')
     from datetime import timedelta
     thirty_days_ago = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
     records = db.query(models.DBAttendance).filter(
@@ -568,7 +569,7 @@ def detect_attendance_alerts(request: Request, db: Session = Depends(get_read_db
 
 @router.post("/api/ai/summarize-attendance")
 def summarize_attendance(request: Request, body: dict = None, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'ai.use')
     ensure_can_afford(db, client.id, "ai_attendance_summary")
     from datetime import timedelta
     thirty_days_ago = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
@@ -599,7 +600,7 @@ def summarize_attendance(request: Request, body: dict = None, db: Session = Depe
 @router.post("/api/ai/assistant")
 def ai_assistant(body: AssistantQuery, request: Request, db: Session = Depends(get_db)):
     """Answer a question about this tenant's own data."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'ai.use')
     question = (body.question or "").strip()
     if not question:
         raise HTTPException(status_code=400, detail="Ask a question")
@@ -628,7 +629,7 @@ def ai_assistant(body: AssistantQuery, request: Request, db: Session = Depends(g
 def ai_suggestions(request: Request, db: Session = Depends(get_read_db)):
     """Starter questions worth asking, chosen from what is actually going on
     rather than a fixed list."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'ai.use')
     today = datetime.now().date()
     out = []
 
@@ -663,7 +664,7 @@ def ai_suggestions(request: Request, db: Session = Depends(get_read_db)):
 @router.get("/api/ai/insights")
 def ai_insights(request: Request, db: Session = Depends(get_db)):
     """A short read on the business for the dashboard, from real figures."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'ai.use')
     ensure_can_afford(db, client.id, "ai_insights")
 
     context = build_business_context(db, client)
@@ -689,7 +690,7 @@ def ai_insights(request: Request, db: Session = Depends(get_db)):
 @router.post("/api/ai/job-description")
 def ai_job_description(request: Request, body: dict = None, db: Session = Depends(get_db)):
     """Draft a job advert from the requisition details."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'ai.use')
     body = body or {}
     title = (body.get("title") or "").strip()
     if not title:
@@ -732,7 +733,7 @@ def ai_brand_theme(request: Request, body: dict = None, db: Session = Depends(ge
     nothing. The model is used only for the wording, which is the part that
     genuinely needs writing: document titles, payment terms, a footer line.
     """
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'ai.use')
     body = body or {}
 
     # Sampled in the browser from the uploaded logo and posted here.
@@ -787,7 +788,7 @@ def ai_brand_theme(request: Request, body: dict = None, db: Session = Depends(ge
 @router.post("/api/ai/interview-questions")
 def ai_interview_questions(request: Request, body: dict = None, db: Session = Depends(get_db)):
     """Questions tailored to one candidate against one role."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'ai.use')
     body = body or {}
     job_title = (body.get("job_title") or "").strip()
     if not job_title:
@@ -839,7 +840,7 @@ def ai_interview_questions(request: Request, body: dict = None, db: Session = De
 @router.post("/api/ai/describe-item")
 def ai_describe_item(request: Request, body: dict = None, db: Session = Depends(get_db)):
     """Turn a rough note into a presentable invoice line description."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'ai.use')
     body = body or {}
     rough = (body.get("text") or "").strip()
     if not rough:

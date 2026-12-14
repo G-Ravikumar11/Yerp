@@ -18,6 +18,7 @@ from app.core.audit import log_audit
 from app.core import checks
 from app.core.auth import (get_client_user, owned_or_404, refuse_ho_coordinator, require_erp_read, require_items_access, require_owner,
                             session_person, wo_actor)
+from app.core.auth import holds_master_or, master_or  # noqa: F401
 from app.core.cache import cached_read
 from app.core.site_scope import scope_key
 from app.core.config import logger
@@ -395,8 +396,7 @@ def update_job(job_id: int, body: JobIn, request: Request, db: Session = Depends
 
 @router.get("/api/jobs/{job_id}/delete-preview")
 def delete_job_preview(job_id: int, request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'records.delete')
     job = job_or_404(db, client.id, job_id)
     rep = purge.project_report(db, client, job)
     moved = project_money_moved(db, client.id, job)
@@ -410,8 +410,7 @@ def delete_job(job_id: int, request: Request, db: Session = Depends(get_db)):
     """The Master's alone. The project goes with every record that is about it: its work orders and bills, measurements,
     purchase orders and goods received, payments, site diary, drawings, quality and safety records, schedule, budgets,
     chat and photos. Equipment, tenders and estimates it was linked to are kept and simply unlinked."""
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'records.delete')
     job = job_or_404(db, client.id, job_id)
     name = job.number or job.name or "Project"
     moved = project_money_moved(db, client.id, job)
@@ -431,15 +430,14 @@ def delete_job(job_id: int, request: Request, db: Session = Depends(get_db)):
 @router.post("/api/jobs/{job_id}/lock")
 def lock_job(job_id: int, request: Request, body: dict = None, db: Session = Depends(get_db)):
     """Job Lock, the Master's alone: from now nothing on the project can be changed by anybody until it is unlocked."""
-    from app.services.approvals import owner_label
-    require_owner(request, db)
-    client = get_client_user(request, db)
+    client = master_or(request, db, 'jobs.lock')
     job = job_or_404(db, client.id, job_id)
     reason = ((body or {}).get("reason") or "").strip()[:300]
     if not reason:
         raise HTTPException(400, "Why is it being locked? Everybody who tries to change it is told.")
     job.is_locked, job.lock_reason = True, reason
-    job.locked_by_name, job.locked_at = owner_label(db, client.id), datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    from app.core.auth import actor_label
+    job.locked_by_name, job.locked_at = actor_label(request, db, client), datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     log_audit(db, client.id, "job_locked", "job", job.id, job.number or "", reason, request)
     db.commit()
     job_lock.forget()
@@ -448,8 +446,7 @@ def lock_job(job_id: int, request: Request, body: dict = None, db: Session = Dep
 
 @router.post("/api/jobs/{job_id}/unlock")
 def unlock_job(job_id: int, request: Request, db: Session = Depends(get_db)):
-    require_owner(request, db)
-    client = get_client_user(request, db)
+    client = master_or(request, db, 'jobs.lock')
     job = job_or_404(db, client.id, job_id)
     was = job.lock_reason or ""
     job.is_locked, job.lock_reason, job.locked_by_name, job.locked_at = False, "", "", ""

@@ -1404,7 +1404,7 @@ def update_goal_progress(goal_id: int, request: Request, body: dict, db: Session
 
 @router.post("/api/goals/assign-department")
 def assign_department_goal(request: Request, body: dict = None, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'people.manage')
     if not body: body = {}
     dept_id = body.get("department_id")
     if not dept_id:
@@ -1451,7 +1451,7 @@ def assign_department_goal(request: Request, body: dict = None, db: Session = De
 
 @router.get("/api/goals/department-pending")
 def get_pending_department_goals(request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'people.manage')
     goals = db.query(models.DBDepartmentGoal).filter(
         models.DBDepartmentGoal.client_id == client.id,
         models.DBDepartmentGoal.is_assigned == False,

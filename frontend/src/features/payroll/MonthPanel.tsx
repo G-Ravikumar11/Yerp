@@ -45,7 +45,7 @@ async function fetchExport(url: string): Promise<{ ok: true } | { ok: false; sta
 /** Where a month's payroll stands, the button for its next step, and its bank and statutory files. */
 export function MonthPanel() {
   const q = usePayrollMonths()
-  const { isOwner } = useSession()
+  const { masterOr } = useSession()
   const months = q.data ?? []
   const [month, setMonth] = useState('')
   useEffect(() => { if (!month && months.length) setMonth(months[0].month) }, [months, month])
@@ -92,10 +92,10 @@ export function MonthPanel() {
         {m && <span className="text-[13px] text-muted-foreground">{m.payslips ?? 0} payslip{m.payslips === 1 ? '' : 's'}, net {formatINR(m.net_pay ?? 0)}</span>}
         <div className="ml-auto flex flex-wrap gap-2">
           {next && <Button size="sm" onClick={() => setConfirming(true)}>{next.button}</Button>}
-          {m?.status === 'Locked' && isOwner && <Button size="sm" variant="outline" onClick={() => setReopening(true)}><LockOpen /> Reopen month</Button>}
+          {m?.status === 'Locked' && masterOr('payroll.reopen') && <Button size="sm" variant="outline" onClick={() => setReopening(true)}><LockOpen /> Reopen month</Button>}
         </div>
       </div>
-      {m?.status === 'Locked' && <p className="mt-2 text-[13px] text-muted-foreground">Locked{m.locked_by ? ` by ${m.locked_by}` : ''}{m.locked_at ? ` on ${m.locked_at.slice(0, 10)}` : ''}. {isOwner ? '' : 'Only the Master can reopen it.'}</p>}
+      {m?.status === 'Locked' && <p className="mt-2 text-[13px] text-muted-foreground">Locked{m.locked_by ? ` by ${m.locked_by}` : ''}{m.locked_at ? ` on ${m.locked_at.slice(0, 10)}` : ''}. {masterOr('payroll.reopen') ? '' : 'Only the Master, or whoever the Master allows, can reopen it.'}</p>}
       {m?.reopen_reason && m.status !== 'Locked' && <p className="mt-2 text-[13px] text-muted-foreground">Reopened by {m.reopened_by} on {m.reopened_at.slice(0, 10)}: {m.reopen_reason}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
         <span className="mr-1 text-[13px] text-muted-foreground">Files for {month ? label(month) : 'the month'}:</span>

@@ -510,7 +510,7 @@ def get_doc_signatories(request: Request, db: Session = Depends(get_read_db)):
 
 @router.put("/api/documents/signatories")
 def save_doc_signatories(request: Request, body: dict = None, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.company')
     for key, _, _ in DOC_SIGNATORIES:
         item = (body or {}).get(key) or {}
         for field in ("name", "title"):

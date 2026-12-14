@@ -28,13 +28,13 @@ const NOTICE: Record<string, string> = {
  * nobody signs in with it, and people receive these emails at any address (Yahoo, Gmail, Outlook...). The key to the
  * mailbox stays on the server. */
 export function GmailSending() {
-  const { isOwner } = useSession()
-  const q = useQuery({ queryKey: KEY, queryFn: () => get<GmailStatus>('/api/gmail/status'), enabled: isOwner })
+  const { masterOr } = useSession()
+  const q = useQuery({ queryKey: KEY, queryFn: () => get<GmailStatus>('/api/gmail/status'), enabled: masterOr('settings.email') })
   const [to, setTo] = useState('')
   const notice = NOTICE[new URLSearchParams(window.location.search).get('gmail') ?? '']
   const disconnect = useAction(() => post<{ message?: string }>('/api/gmail/disconnect'), { invalidate: [[...KEY], ['settings']], success: 'Gmail disconnected.' })
   const test = useAction(() => post<{ message?: string }>('/api/gmail/test', { to: to.trim() }), { success: (r) => r.message ?? 'Test email sent.' })
-  if (!isOwner) return null
+  if (!masterOr('settings.email')) return null
   const connect = () => window.location.assign('/api/auth/login?portal=settings')
   return (
     <Section title="Company email" description="Where the company's emails are sent from - invoices, alerts, reminders and password resets: the company's mail account (Zoho Mail, by SMTP) or a connected Gmail. People receive them at whatever address they have.">

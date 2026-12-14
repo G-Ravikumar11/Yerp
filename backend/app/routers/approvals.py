@@ -18,6 +18,7 @@ from app.core.queries import by_id, prime
 from app.core.cache import cached_read
 from app.core.auth import get_client_user, session_person
 from app.core.auth import is_colleague, refuse_colleague
+from app.core.auth import require_items_access
 from app.core.currency import DEFAULT_CURRENCY, money
 from app.core.permissions import PERMISSION_ROLES, employee_can, role_rank
 from app.core.tenant_settings import put_setting, tenant_setting
@@ -276,7 +277,7 @@ def approval_action(step_id: int, body: dict, request: Request, db: Session = De
 
 @router.get("/api/approval-rules")
 def get_approval_rules(request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.approvals')
     auto_below, finance_above = approval_thresholds(db, client.id)
     purse = finance_approver_for(db, client.id, set())
     return {
@@ -299,7 +300,7 @@ def get_approval_rules(request: Request, db: Session = Depends(get_read_db)):
 def set_approval_rules(request: Request, body: dict = None, db: Session = Depends(get_db)):
     """Two numbers: what is too small to bother anybody with, and what is too
     large for one manager alone."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.approvals')
     body = body or {}
 
     def clean(key, label):
@@ -457,9 +458,9 @@ def approvals_decide(body: ApprovalDecisionIn, request: Request, db: Session = D
         from app.routers.journals import decide_journal
         return decide_journal(body.id, decision == "approve", note, request, db)
     if kind == "device":
-        # A phone waiting to be approved for clock-in: the Master's alone (a colleague was refused above).
-        from app.routers.phone_clock import decide as decide_phone
-        return decide_phone(db, client, request, body.id, decision, note)
+        # A phone waiting to be approved for clock-in: the Master's, or whoever holds devices.approve (a colleague was refused above).
+        from app.routers.phone_clock import _master as phones, decide as decide_phone
+        return decide_phone(db, phones(request, db), request, body.id, decision, note)
     if kind == "leave":
         leave = db.query(models.DBLeaveRequest).filter(
             models.DBLeaveRequest.id == body.id,
@@ -546,7 +547,7 @@ def approvals_sent(request: Request, db: Session = Depends(get_db)):
 def approvals_who(request: Request, db: Session = Depends(get_read_db)):
     """The routing, spelled out: who each kind of paper goes to when its
     raiser has no manager set. For the owner to check the set-up against."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'settings.approvals')
     out = []
     for right, label in (("subcontracts.approve", "Client and subcontract work orders, RA bills, subcontractor bills and variations"),
                          ("bills.approve", "Bills and purchase orders"),

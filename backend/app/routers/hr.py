@@ -21,6 +21,7 @@ from app.core.currency import money
 from app.core.dates import _parse_date
 from app.core.references import release_references
 from app.core.permissions import (
+    ACCESS_AREAS,
     DEFAULT_PERMISSION_ROLE,
     EMPLOYEE_LEVELS,
     ASSIGNABLE_ROLES,
@@ -230,12 +231,15 @@ def nudge_onboarding(emp_id: int, request: Request, db: Session = Depends(get_db
 def get_hr_levels(request: Request, db: Session = Depends(get_read_db)):
     """Catalogue the UI uses to populate level and role pickers."""
     require_items_access(request, db, "people.manage")
+    master = is_master_session(request)
     return {
         "levels": EMPLOYEE_LEVELS,
         "roles": ASSIGNABLE_ROLES,
         "permission_roles": _roles_for(request),
-        "permissions": PORTAL_PERMISSIONS,
+        # HR sees every right, and which of them only the Master gives (master_only), so it is not offered a switch it cannot use.
+        "permissions": [dict(p, master_only=(not master and p["key"] in MASTER_ONLY_RIGHTS)) for p in PORTAL_PERMISSIONS],
         "portals": PORTALS,
+        "areas": ACCESS_AREAS,
     }
 
 

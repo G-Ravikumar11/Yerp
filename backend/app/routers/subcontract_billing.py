@@ -31,6 +31,7 @@ from app.core.auth import (
     wo_actor,
 )
 from app.core.auth import is_colleague, refuse_colleague
+from app.core.auth import holds_master_or, master_or  # noqa: F401
 from app.services import approval_steps
 from app.core.currency import format_money_plain, inr, money, qty3, qty_text, sheet_number, unit_rate
 from app.core.dates import _parse_date
@@ -128,8 +129,7 @@ router = APIRouter()
 
 @router.get("/api/sub-bills/{bill_id}/delete-preview")
 def sub_bill_delete_preview(bill_id: int, request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'records.delete')
     bill = sub_bill_or_404(db, client.id, bill_id)
     paid = settled_on(db, client.id, "sub_bill", bill.id)
     warnings = []
@@ -144,8 +144,7 @@ def sub_bill_delete_preview(bill_id: int, request: Request, db: Session = Depend
 def sub_bill_delete(bill_id: int, request: Request, db: Session = Depends(get_db)):
     """Takes the bill, its approval route and its payments away. What it measured goes back to waiting
     for the next bill - the work was done; only the claim for it is removed."""
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'records.delete')
     bill = sub_bill_or_404(db, client.id, bill_id)
     number = bill.number
     drop = lambda q: q.delete(synchronize_session=False)
@@ -753,8 +752,7 @@ def record_sub_measurements_batch(order_id: int, body: SubMeasureBatchIn, reques
 
 @router.post("/api/sub-mb/convert-old-holds")
 def convert_old_holds(request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'holds.release')
     out = convert_legacy_holds(db, client.id)
     db.commit()
     return dict(out, ok=True, message="%d entries put right%s." % (
@@ -820,8 +818,7 @@ def hold_sub_measurement(order_id: int, body: dict, request: Request, db: Sessio
 @router.post("/api/sub-mb/holds/{hold_id}/release")
 def release_sub_hold(hold_id: int, request: Request, body: dict = None, db: Session = Depends(get_db)):
     """Put held work back into what can be billed. The owner's alone."""
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'holds.release')
     hold = db.query(models.DBSubMeasurement).filter(
         models.DBSubMeasurement.id == hold_id, models.DBSubMeasurement.client_id == client.id,
         models.DBSubMeasurement.kind == "hold").first()
@@ -1447,7 +1444,10 @@ def client_release_gate(db, client_id, pos, stage, amount, on, body, actor_id):
         raise HTTPException(409, "Not yet: %s The last of the retention is claimed once it is over; only the Master "
                                  "can release it earlier, with a reason." % why)
     if actor_id is not None:
-        raise HTTPException(403, "%s Only the Master can release the last of the retention before then." % why)
+        from app.core.permissions import employee_can
+        if not employee_can(db.get(models.DBEmployee, actor_id), "retention.release_early"):
+            raise HTTPException(403, "%s Only the Master, or whoever the Master gave \"Release the client's retention early\", "
+                                     "can release the last of it before then." % why)
     if not (body.notes or "").strip():
         raise HTTPException(400, "Say why it is being released before the defects period is over.")
     return ("Released before the defects period ended. %s Reason: %s" % (why, body.notes.strip()))[:1000], ends

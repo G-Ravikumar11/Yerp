@@ -24,7 +24,7 @@ function Form({ p, stages, onClose }: { p: Position; stages: string[]; onClose: 
   const [override, setOverride] = useState(false)
   // The client's work order has no defects period of its own: its end is stated here, and carried to later releases.
   const [dlp, setDlp] = useState(p.dlp_ends ?? '')
-  const { isOwner } = useSession()
+  const { masterOr } = useSession()
   const client = p.side === 'client'
   const last = stage === 'End of defects period' || (stage !== 'Against a bank guarantee' && amount >= p.balance - 0.009)
   const early = client && last && (!dlp || dlp > on)
@@ -61,10 +61,10 @@ function Form({ p, stages, onClose }: { p: Position; stages: string[]; onClose: 
       {early && (
         <div role="alert" className="mt-4 space-y-1 rounded-lg bg-warning-soft p-3 text-[13px] text-warning">
           <p>{dlp ? `The defects period runs to ${dlp}.` : 'Give the date the defects period ends.'} The last of the retention is claimed once it is over.</p>
-          {isOwner && (
+          {masterOr('retention.release_early') && (
             <label className="mt-2 flex items-start gap-2.5">
               <input type="checkbox" checked={override} onChange={(e) => setOverride(e.target.checked)} className="mt-0.5 size-4 accent-[var(--warning)]" />
-              <span>Release it anyway (the Master only). The reason is kept on the release.</span>
+              <span>Release it anyway (the Master, or whoever the Master allows). The reason is kept on the release.</span>
             </label>
           )}
         </div>

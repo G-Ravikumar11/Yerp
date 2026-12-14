@@ -30,6 +30,7 @@ from app.constants.subcontract_orders import (
 )
 from app.core.audit import log_audit
 from app.core.auth import STAFF_VIEWER, get_client_user, require_items_access, require_owner
+from app.core.auth import holds_master_or, master_or  # noqa: F401
 from app.core.config import logger
 from app.core.currency import format_money_plain, inr, money, qty3, qty_text, unit_rate
 from app.core.gst import our_state, split_gst, state_from_gstin, supply_state_for_job
@@ -1590,8 +1591,7 @@ def wo_delete_report(db, client, order):
 
 
 def wo_delete_order_now(order_id, request, db):
-    client = get_client_user(request, db)
-    require_owner(request, db)
+    client = master_or(request, db, 'records.delete')
     order = wo_or_404(db, client.id, order_id)
     rep = wo_delete_report(db, client, order)
     ids = rep["ids"]

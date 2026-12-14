@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.core.audit import log_audit
-from app.core.auth import get_client_user, get_employee_user, refuse_colleague
+from app.core.auth import get_client_user, get_employee_user, master_or, refuse_colleague
 from app.core.permissions import clocks_in
 from app.db import get_db, get_read_db
 from app.services import device_clock
@@ -83,11 +83,18 @@ def clock_challenge(request: Request, body: dict = None, db: Session = Depends(g
 
 # ---- the Master -----------------------------------------------------------------------------------------------------------
 
-def _master(request, db):
-    """The Master alone. Somebody the Master invited, even an admin, is not: they would sign for the Master."""
+def _the_master(request, db):
+    """The Master alone: the Master's own clock. Somebody the Master invited, even an admin, is not."""
     client = get_client_user(request, db)
     refuse_colleague(request)
     return client
+
+
+def _master(request, db):
+    """The Master, or a member of staff the Master gave "Approve, refuse and remove phones" - for the phones. Somebody the
+    Master invited, even an admin, is neither: they would sign for the Master."""
+    refuse_colleague(request)
+    return master_or(request, db, "devices.approve")
 
 
 # ---- the Master's own clock ------------------------------------------------------------------------------------------------
@@ -95,21 +102,21 @@ def _master(request, db):
 @router.get("/api/master/attendance/today")
 def master_today(request: Request, db: Session = Depends(get_read_db)):
     from app.services import master_clock
-    return master_clock.today(db, _master(request, db))
+    return master_clock.today(db, _the_master(request, db))
 
 
 @router.post("/api/master/attendance/clock-in")
 def master_clock_in(request: Request, body: dict = None, db: Session = Depends(get_db)):
     """The Master clocks in from wherever they are: nothing is checked."""
     from app.services import master_clock
-    client = _master(request, db)
+    client = _the_master(request, db)
     return master_clock.clock_in(db, client, body, request.client.host if request.client else "")
 
 
 @router.post("/api/master/attendance/clock-out")
 def master_clock_out(request: Request, body: dict = None, db: Session = Depends(get_db)):
     from app.services import master_clock
-    return master_clock.clock_out(db, _master(request, db), body)
+    return master_clock.clock_out(db, _the_master(request, db), body)
 
 
 def _who(client) -> str:
@@ -122,7 +129,8 @@ def decide(db, client, request, device_id, decision, reason="") -> dict:
     reason = (reason or "").strip()
     if decision in ("reject", "revoke") and not reason:
         raise HTTPException(400, "Say why, so the person is told.")
-    actor = _who(client)
+    from app.core.auth import actor_label
+    actor = actor_label(request, db, client)
     if decision == "approve":
         message = device_clock.approve(db, client.id, d, actor)
     elif decision == "reject":

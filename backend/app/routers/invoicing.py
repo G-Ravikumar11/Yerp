@@ -110,7 +110,7 @@ router = APIRouter()
 
 @router.get("/api/invoices")
 def get_invoices(request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     invoices = db.query(models.DBInvoice).filter(models.DBInvoice.client_id == client.id).order_by(models.DBInvoice.id.desc()).all()
     today = datetime.now().date()
     result = []
@@ -141,7 +141,7 @@ def get_invoices(request: Request, db: Session = Depends(get_read_db)):
 
 @router.get("/api/invoices/{number}")
 def get_invoice(number: str, request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     inv = db.query(models.DBInvoice).filter(models.DBInvoice.number == number, models.DBInvoice.client_id == client.id).first()
     if not inv:
         raise HTTPException(status_code=404, detail="Invoice not found")
@@ -213,7 +213,7 @@ def get_invoice(number: str, request: Request, db: Session = Depends(get_read_db
 
 @router.get("/api/next-invoice-number")
 def get_next_invoice_number(request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     return {"next_number": next_sequence_number(
         db, models.DBInvoice, client.id, invoice_prefix_for(db, client.id)),
         "payment_terms_days": payment_terms_for(db, client.id)}
@@ -229,7 +229,7 @@ def refuse_paid_status(status):
 
 @router.post("/api/invoices")
 def create_invoice(invoice: InvoiceCreate, request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
 
     validate_line_items(invoice.line_items)
     validate_invoice_dates(invoice.issue_date, invoice.due_date)
@@ -303,7 +303,7 @@ def create_invoice(invoice: InvoiceCreate, request: Request, db: Session = Depen
 
 @router.post("/api/invoices/{number}/send")
 def send_invoice_email(number: str, background_tasks: BackgroundTasks, request: Request, payload: Optional[SendInvoiceEmail] = None, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     if payload is None:
         payload = SendInvoiceEmail()
     inv = db.query(models.DBInvoice).filter(models.DBInvoice.number == number, models.DBInvoice.client_id == client.id).first()
@@ -521,7 +521,7 @@ Powered by Aniprotech"""
 
 @router.post("/api/invoices/{number}/send-whatsapp")
 def send_invoice_whatsapp(number: str, background_tasks: BackgroundTasks, request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     inv = db.query(models.DBInvoice).filter(models.DBInvoice.number == number, models.DBInvoice.client_id == client.id).first()
     if not inv:
         raise HTTPException(status_code=404, detail="Invoice not found")
@@ -545,7 +545,7 @@ def send_invoice_whatsapp(number: str, background_tasks: BackgroundTasks, reques
 
 @router.get("/api/invoices/{number}/open-stats")
 def get_open_stats(number: str, request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     inv = db.query(models.DBInvoice).filter(models.DBInvoice.number == number, models.DBInvoice.client_id == client.id).first()
     if not inv:
         raise HTTPException(status_code=404, detail="Invoice not found")
@@ -799,7 +799,7 @@ def _bill_field_changed(bill, field, raw):
 
 @router.delete("/api/bills/{bill_id}")
 def delete_bill(bill_id: int, request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'records.delete')
     bill = db.query(models.DBBill).filter(models.DBBill.id == bill_id, models.DBBill.client_id == client.id).first()
     if not bill:
         raise HTTPException(status_code=404, detail="Bill not found")
@@ -860,7 +860,7 @@ def next_bill_number(request: Request, db: Session = Depends(get_read_db)):
 
 @router.delete("/api/invoices/{number}")
 def delete_invoice(number: str, request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     inv = db.query(models.DBInvoice).filter(models.DBInvoice.number == number, models.DBInvoice.client_id == client.id).first()
     if not inv:
         raise HTTPException(status_code=404, detail="Invoice not found")
@@ -882,7 +882,7 @@ def delete_invoice(number: str, request: Request, db: Session = Depends(get_db))
 @router.post("/api/invoices/{number}/mark-paid")
 def mark_invoice_paid(number: str, request: Request, db: Session = Depends(get_db)):
     """Settle the whole outstanding balance in one go, recording it in the ledger."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     inv = db.query(models.DBInvoice).filter(models.DBInvoice.number == number, models.DBInvoice.client_id == client.id).first()
     if not inv:
         raise HTTPException(status_code=404, detail="Invoice not found")
@@ -906,7 +906,7 @@ def mark_invoice_paid(number: str, request: Request, db: Session = Depends(get_d
 @router.post("/api/invoices/{number}/payments")
 def record_invoice_payment(number: str, body: PaymentCreate, request: Request, db: Session = Depends(get_db)):
     """Record a part payment. Status moves Draft/Sent -> Partially Paid -> Paid."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     inv = db.query(models.DBInvoice).filter(
         models.DBInvoice.number == number, models.DBInvoice.client_id == client.id
     ).first()
@@ -945,7 +945,7 @@ def record_invoice_payment(number: str, body: PaymentCreate, request: Request, d
 @router.delete("/api/invoices/{number}/payments/{payment_id}")
 def delete_invoice_payment(number: str, payment_id: int, request: Request, db: Session = Depends(get_db)):
     """Reverse a payment that was entered by mistake."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     inv = db.query(models.DBInvoice).filter(
         models.DBInvoice.number == number, models.DBInvoice.client_id == client.id
     ).first()
@@ -969,7 +969,7 @@ def delete_invoice_payment(number: str, payment_id: int, request: Request, db: S
 @router.put("/api/invoices/{number}")
 def update_invoice(number: str, invoice: InvoiceCreate, request: Request, db: Session = Depends(get_db)):
     """Edit a draft/unsent invoice: replaces line items and recomputes totals."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     inv = db.query(models.DBInvoice).filter(
         models.DBInvoice.number == number, models.DBInvoice.client_id == client.id
     ).first()
@@ -1028,7 +1028,7 @@ def update_invoice(number: str, invoice: InvoiceCreate, request: Request, db: Se
 
 @router.get("/api/recurring-invoices")
 def list_recurring(request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     rows = db.query(models.DBRecurringInvoice).filter(
         models.DBRecurringInvoice.client_id == client.id
     ).order_by(models.DBRecurringInvoice.id.desc()).all()
@@ -1037,7 +1037,7 @@ def list_recurring(request: Request, db: Session = Depends(get_read_db)):
 
 @router.post("/api/recurring-invoices")
 def create_recurring(body: RecurringIn, request: Request, db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     validate_line_items(body.line_items)
     terms = validate_recurring(body)
 
@@ -1068,7 +1068,7 @@ def create_recurring(body: RecurringIn, request: Request, db: Session = Depends(
 @router.put("/api/recurring-invoices/{rec_id}")
 def update_recurring(rec_id: int, body: RecurringIn, request: Request,
                      db: Session = Depends(get_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     t = db.query(models.DBRecurringInvoice).filter(
         models.DBRecurringInvoice.id == rec_id,
         models.DBRecurringInvoice.client_id == client.id,
@@ -1112,7 +1112,7 @@ def update_recurring(rec_id: int, body: RecurringIn, request: Request,
 def delete_recurring(rec_id: int, request: Request, db: Session = Depends(get_db)):
     """Stops future invoices. The ones already issued are real documents and
     are left exactly where they are."""
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     t = db.query(models.DBRecurringInvoice).filter(
         models.DBRecurringInvoice.id == rec_id,
         models.DBRecurringInvoice.client_id == client.id,
@@ -1130,7 +1130,7 @@ def delete_recurring(rec_id: int, request: Request, db: Session = Depends(get_db
 
 @router.get("/api/invoices/{number}/reminders")
 def invoice_reminders(number: str, request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     inv = db.query(models.DBInvoice).filter(
         models.DBInvoice.number == number, models.DBInvoice.client_id == client.id
     ).first()
@@ -1145,7 +1145,7 @@ def invoice_reminders(number: str, request: Request, db: Session = Depends(get_r
 
 @router.get("/api/next-quote-number")
 def get_next_quote_number(request: Request, db: Session = Depends(get_read_db)):
-    client = get_client_user(request, db)
+    client = require_items_access(request, db, 'invoices.manage')
     return {"next_number": next_sequence_number(db, models.DBQuote, client.id, "QU-")}
 
 

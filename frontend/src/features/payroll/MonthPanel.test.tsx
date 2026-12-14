@@ -19,7 +19,7 @@ vi.mock('@/lib/api', async (orig) => ({
   get: vi.fn(async () => months),
   post: vi.fn(async (url: string, body: unknown) => { calls.push({ url, body }); return { message: 'ok', ...months[0] } }),
 }))
-vi.mock('@/lib/session', () => ({ useSession: () => ({ isOwner: owner }) }))
+vi.mock('@/lib/session', () => ({ useSession: () => ({ isOwner: owner, masterOr: () => owner }) }))
 
 import { MonthPanel } from './MonthPanel'
 
@@ -68,7 +68,7 @@ describe('The payroll month', () => {
     owner = false
     months = [month('Locked')]
     mount()
-    expect(await screen.findByText(/only the master can reopen it/i)).toBeTruthy()
+    expect(await screen.findByText(/only the master, or whoever the master allows, can reopen it/i)).toBeTruthy()
     expect(screen.queryByRole('button', { name: /reopen month/i })).toBeNull()
   })
 

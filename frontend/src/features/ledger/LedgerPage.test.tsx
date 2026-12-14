@@ -23,7 +23,7 @@ vi.mock('@/lib/api', async (orig) => ({
     return {}
   }),
 }))
-vi.mock('@/lib/session', () => ({ useSession: () => ({ user: { type: 'client' }, can: () => true }) }))
+vi.mock('@/lib/session', () => ({ useSession: () => ({ user: { type: 'client' }, can: () => true, masterOr: () => true }) }))
 
 import LedgerPage from './LedgerPage'
 

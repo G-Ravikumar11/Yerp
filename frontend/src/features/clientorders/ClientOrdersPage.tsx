@@ -37,7 +37,8 @@ function Stage({ o }: { o: ClientOrder }) {
 }
 
 export default function ClientOrdersPage() {
-  const { can, user, isOwner } = useSession()
+  const { can, user, masterOr } = useSession()
+  const canDelete = masterOr('records.delete')  // the Master, or whoever the Master gave "Delete records"
   const [deleting, setDeleting] = useState<ClientOrder | null>(null)
   const [picked, setPicked] = useState<Set<string | number>>(new Set())
   const [clearing, setClearing] = useState(false)
@@ -196,7 +197,7 @@ export default function ClientOrdersPage() {
         </div>
       ),
     },
-    { id: 'act', header: '', align: 'right', cell: (o) => <div className="ml-auto flex max-w-64 flex-wrap justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>{rowActions(o)}{isOwner && <Button size="sm" variant="ghost" className="text-danger hover:bg-danger-soft hover:text-danger" aria-label={`Delete ${o.number}`} onClick={() => setDeleting(o)}><Trash2 /></Button>}{o.budgeted && <Button size="sm" variant="outline" asChild><Link to={`/clients/work-orders/${o.id}/budget-report`} title="The budget read back under the lines it was allocated against">Report</Link></Button>}</div> },
+    { id: 'act', header: '', align: 'right', cell: (o) => <div className="ml-auto flex max-w-64 flex-wrap justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>{rowActions(o)}{canDelete && <Button size="sm" variant="ghost" className="text-danger hover:bg-danger-soft hover:text-danger" aria-label={`Delete ${o.number}`} onClick={() => setDeleting(o)}><Trash2 /></Button>}{o.budgeted && <Button size="sm" variant="outline" asChild><Link to={`/clients/work-orders/${o.id}/budget-report`} title="The budget read back under the lines it was allocated against">Report</Link></Button>}</div> },
   ]
 
   return (
@@ -235,10 +236,10 @@ export default function ClientOrdersPage() {
 
       <FilterBar filters={filters} placeholder="Search by number, job, customer or reference..." />
 
-      {isOwner && <BulkBar count={picked.size} noun="work order" shown={filters.filtered.length} onClear={() => setPicked(new Set())} onDelete={() => setClearing(true)} />}
+      {canDelete && <BulkBar count={picked.size} noun="work order" shown={filters.filtered.length} onClear={() => setPicked(new Set())} onDelete={() => setClearing(true)} />}
       <DataTable
         label="Client work orders"
-        selection={isOwner ? { selected: picked, onChange: setPicked } : undefined}
+        selection={canDelete ? { selected: picked, onChange: setPicked } : undefined}
         rows={filters.filtered}
         columns={columns}
         rowKey={(o) => o.id}
