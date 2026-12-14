@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, LogOut, Monitor, Moon, Search, Shield, Sun, UserX, X } from 'lucide-react'
+import { Capacitor } from '@capacitor/core'
+import { ChevronRight, LaptopMinimal, LogOut, Monitor, Moon, Search, Shield, Sun, UserX, X } from 'lucide-react'
 import { post } from '@/lib/api'
 import { DELETE_ACCOUNT_PATH, LegalLink, PRIVACY_PATH } from '@/lib/legal'
 import { forgetPush } from '@/lib/mobile'
@@ -13,6 +14,7 @@ import { isMine, useOffline } from '@/stores/offline'
 import { type Theme, useUI } from '@/stores/ui'
 import { ConfirmDialog } from '@/components/ui'
 import { AboutApp } from './AboutApp'
+import { switchLayout } from './gate'
 import { PhoneRow } from './PhoneRow'
 import { Label, LargeTitle, Sheet } from './ui'
 
@@ -182,6 +184,14 @@ export default function MorePage() {
       </Sheet>
 
       <AboutApp />
+
+      {!Capacitor.isNativePlatform() && (
+        <Sheet className="mt-3.5 py-0.5">
+          <button type="button" onClick={() => switchLayout(false)} className="flex min-h-12 w-full items-center gap-3 py-2.5 text-left text-[15px] font-medium active:opacity-70">
+            <LaptopMinimal className="size-[18px] text-muted-foreground" /><span className="flex-1">Use the full website</span><ChevronRight className="size-4 text-muted-foreground" />
+          </button>
+        </Sheet>
+      )}
 
       <button type="button" onClick={() => (unsent ? setAsking(true) : void signOut())} className="mt-6 flex h-[52px] w-full items-center justify-center gap-2 rounded-full border border-[color-mix(in_srgb,var(--primary)_30%,var(--border))] bg-card text-[15px] font-bold text-primary active:opacity-80">
         <LogOut className="size-[18px]" />Sign out
