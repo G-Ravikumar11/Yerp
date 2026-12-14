@@ -27,8 +27,7 @@ from app.core.sheets import (
 )
 from app.core.units import BOQ_ITEM_TYPES, CATEGORY_BY_KIND, ITEM_KINDS, ITEM_TYPES, UNITS_OF_MEASURE, canonical_unit
 from app.schemas.items import BomIn, ItemBulkIn, ItemCommitIn, ItemIn, MDDecision
-from app.core.notifications import notify_employee
-from app.services.approvals import budget_rung, set_approval_display_status, tell_owner_approval
+from app.services.approvals import budget_rungs, set_approval_display_status, tell_owner_approval
 from app.services.items import (
     build_item,
     codes_in_use,
@@ -393,25 +392,25 @@ def bom_total(db, wo_id):
 
 def budget_again(db, client_id, wo, was, now_total):
     """A budget already approved and allocated again for MORE than was approved goes past what was signed: its
-    approval is set aside and it goes to the MD (the Master when there is no MD). The same or less needs nobody.
-    Returns the step it went to, or None."""
+    approval is set aside and it goes to the Master, then to the MD last (the Master alone when there is no MD): the MD
+    sees it only once the Master has approved it. The same or less needs nobody. Returns the step it went to first (the
+    Master's), or None."""
     if (wo.approval_status or "none") != "approved" or money(now_total) <= money(was):
         return None
     last = db.query(func.max(models.DBApprovalChain.step)).filter(
         models.DBApprovalChain.entity_type == "work_order",
         models.DBApprovalChain.entity_id == wo.id).scalar() or 0
-    rung = budget_rung(db, client_id, exclude={wo.submitted_by} if wo.submitted_by else ())
-    db.add(models.DBApprovalChain(
-        client_id=client_id, entity_type="work_order", entity_id=wo.id, employee_id=wo.submitted_by,
-        approver_id=rung["employee_id"], level=rung["level"], step=last + 1, status="pending",
-        notes="Budget raised from %s to %s after approval" % (money(was), money(now_total)), created_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+    rungs = budget_rungs(db, client_id, exclude={wo.submitted_by} if wo.submitted_by else ())
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    for i, rung in enumerate(rungs, 1):
+        db.add(models.DBApprovalChain(
+            client_id=client_id, entity_type="work_order", entity_id=wo.id, employee_id=wo.submitted_by,
+            approver_id=rung["employee_id"], level=rung["level"], step=last + i, status="pending",
+            notes="Budget raised from %s to %s after approval" % (money(was), money(now_total)), created_at=now))
     wo.approval_status = "pending"
     wo.current_approval_step = last + 1
     set_approval_display_status(wo, "work_order", "pending")
-    notify_employee(db, client_id, rung["employee_id"], "Budget to approve again",
-                    "The budget of %s was raised after it was approved." % wo.number,
-                    link="/next/approvals")
-    return rung
+    return rungs[0]
 
 
 @router.post("/api/erp/bom/build")

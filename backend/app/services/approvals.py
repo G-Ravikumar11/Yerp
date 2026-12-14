@@ -381,11 +381,8 @@ def start_approval(db, client_id, doc, entity_type, submitted_by, request, actor
         # Nobody on the staff above them: the owner signs.
         chain = [chain_rung(None, db, client_id)]
     if over_budget:
-        # Past the project's budget: the MD signs it last (the Master only when there is no MD).
-        if budget_approver(db, client_id, exclude={submitted_by}) is not None:
-            chain = to_budget_approver(chain, db, client_id, exclude={submitted_by})
-        elif not any(step["employee_id"] is None for step in chain):
-            chain.append(chain_rung(None, db, client_id))
+        # Past the project's budget: the Master signs it, then the MD last (the Master alone when there is no MD).
+        chain = to_budget_approver(chain, db, client_id, exclude={submitted_by})
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     for i, step in enumerate(chain):
@@ -647,26 +644,34 @@ BUDGET_RIGHT = "budgets.approve"
 
 
 def budget_approver(db, client_id, exclude=()):
-    """The MD: whoever on the staff signs budgets in the Master's place. None when nobody holds the right, and then
-    the Master signs, as before. The Master's own staff record (if any) is not counted - that is the Master."""
+    """The MD: whoever on the staff signs budgets last, after the Master. None when nobody holds the right, and then
+    the Master's signature is the last word, as before. The Master's own staff record (if any) is not counted - that is
+    the Master."""
     for emp in holders_of(db, client_id, BUDGET_RIGHT, exclude=exclude):
         if (emp.permission_role or "").lower() != "owner":
             return emp
     return None
 
 
-def budget_rung(db, client_id, exclude=()):
-    """The last step for a budget: the MD, or the Master when there is no MD."""
-    return chain_rung(budget_approver(db, client_id, exclude), db, client_id)
+def budget_rungs(db, client_id, exclude=()):
+    """The last steps for a budget: the Master, then the MD - or the Master alone when there is no MD."""
+    md = budget_approver(db, client_id, exclude)
+    return [chain_rung(None, db, client_id)] + ([chain_rung(md)] if md is not None else [])
 
 
 def to_budget_approver(chain, db, client_id, exclude=()):
-    """A chain whose last word on the budget is the MD's: the Master's step (if any) is taken off and the MD signs
-    last. Unchanged when there is no MD."""
+    """A chain whose last word on the budget is the MD's, after the Master's: the Master signs (added if the route had no
+    Master step) and the MD signs last, so it reaches the MD only once the Master has approved it. Without an MD the
+    Master's is the last signature."""
     md = budget_approver(db, client_id, exclude)
-    if md is None:
-        return chain
-    return [s for s in chain if s["employee_id"] not in (None, md.id)] + [chain_rung(md)]
+    out = [s for s in chain if md is None or s["employee_id"] != md.id]
+    if not any(s["employee_id"] is None for s in out):
+        out.append(chain_rung(None, db, client_id))
+    elif out[-1]["employee_id"] is not None:
+        # The Master's step last, so nobody signs after the Master but the MD.
+        owner = next(s for s in out if s["employee_id"] is None)
+        out = [s for s in out if s is not owner] + [owner]
+    return out + ([chain_rung(md)] if md is not None else [])
 
 
 def tell_owner_approval(db, client_id, doc, entity_type):

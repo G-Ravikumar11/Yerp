@@ -37,6 +37,20 @@ describe('the menu follows the portals a person holds', () => {
     expect(link(() => true, false, 'website')).toBe(true)
     expect(link(() => true, false, 'settings')).toBe(true)
   })
+  it("gives the MD the Master's menu: the Command Center, no HO Portal and no \"My work\", and Settings stays the Master's", () => {
+    const md = canWith('ho.view_all', 'projects.view', 'clients.view', 'subcontractors.view', 'store.view', 'money.view', 'bills.view_all', 'people.view', 'reports.view')
+    const ids = visibleNav(md, true, false, true, true).map((e) => e.id)
+    expect(ids).toContain('dashboard')
+    expect(ids).not.toContain('ho')
+    expect(ids).not.toContain('me')
+    expect(ids).not.toContain('settings')
+    expect(ids).toEqual(expect.arrayContaining(['approvals', 'projects', 'clients', 'subcontractors', 'money', 'people']))
+    // The same rights without the Master's view are an ordinary staff menu.
+    const staff = visibleNav(md, true, false, true).map((e) => e.id)
+    expect(staff).toEqual(expect.arrayContaining(['ho', 'me']))
+    expect(staff).not.toContain('dashboard')
+    expect(trailFor('/', false).map((t) => t.label)).toEqual(['Command Center'])
+  })
   it('gives the Master every portal', () => {
     const everything = () => true
     const ids = visibleNav(everything, false).filter((e) => e.kind === 'group').map((e) => e.id)

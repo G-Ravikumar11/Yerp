@@ -47,7 +47,7 @@ export default function MorePage() {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   // The phone app is the same for everybody, head office too: no HO Portal of its own, and nothing left out for being head office.
-  const nav = visibleNav(can, user?.type === 'employee', false, !!user?.noClock).filter((e) => e.kind !== 'link' || e.path !== '/ho')
+  const nav = visibleNav(can, user?.type === 'employee', false, !!user?.noClock, !!user?.masterView).filter((e) => e.kind !== 'link' || e.path !== '/ho')
   const groups = nav.filter((e): e is Extract<NavEntry, { kind: 'group' }> => e.kind === 'group')
   const others = nav.filter((e): e is Extract<NavEntry, { kind: 'link' }> => e.kind === 'link' && e.path !== '/' && e.path !== '/approvals')
   const opened = groups.find((g) => g.id === open)

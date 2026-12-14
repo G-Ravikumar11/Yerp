@@ -2,7 +2,7 @@ import { Suspense, useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { trailFor } from '@/lib/nav'
-import { useSession } from '@/lib/session'
+import { staffMenu, useSession } from '@/lib/session'
 import { markScreensGood, registerPush } from '@/lib/mobile'
 import { useOffline } from '@/stores/offline'
 import { useUI } from '@/stores/ui'
@@ -31,7 +31,7 @@ export function AppShell() {
   const { isLoading, isAnonymous, error, user } = useSession()
   // The tab and the history say where you are, and a screen reader hears the change.
   useEffect(() => {
-    const trail = trailFor(pathname, user?.type === 'employee')
+    const trail = trailFor(pathname, staffMenu(user))
     document.title = `${trail[trail.length - 1].label} - Y ERP`
   }, [pathname, user?.type])
 

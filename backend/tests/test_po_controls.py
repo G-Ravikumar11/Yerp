@@ -91,3 +91,36 @@ def test_the_last_price_is_kept_per_supplier(tenant):
     # Ravi's own last price is what his next order is set against: 56 is 12% over his 50.
     assert po(tenant, None, [{"description": "Sand", "item_code": "SAND", "qty": 1, "price": 56}], supplier="Ravi Sand").json()["rate_flags"]
     assert po(tenant, None, [{"description": "Sand", "item_code": "SAND", "qty": 1, "price": 64}], supplier="Krishna Sand").json()["rate_flags"] == []
+
+
+def test_an_order_over_budget_reaches_the_md_only_after_the_master(portal, tenant):
+    """With an MD on the staff, an order past its project's budget goes up its route, to the Master, and to the MD last."""
+    jid, boq_id, exc, rcc, acts = project(tenant)
+    set_rules(tenant, auto_below=10_000_000.0)
+    md = staff(tenant, permission_role="md")
+    buyer = staff(tenant, permission_role="manager")
+    sign_in(portal, buyer)
+    res = portal.post("/api/employee/purchase-orders", json={"supplier_name": "ACC", "job_id": jid, "amount": 900000,
+                                                             "line_items": [{"description": "Cement", "qty": 3000, "price": 300, "boq_key": rcc}],
+                                                             "budget_reason": "Raft thickened by the consultant"})
+    sign_out(portal)
+    assert res.status_code == 200, res.text
+    order = res.json()["order"]
+    history = tenant.get("/api/approvals/history/purchase_order/%d" % order["id"]).json()["history"]
+    assert [h["approver_level"] for h in history][-2] == "owner"
+    assert history[-1]["approver_name"].endswith(md["last_name"] or "") and history[-1]["approver_level"] != "owner"
+
+    def waiting(client):
+        return [i for i in client.get("/api/approvals/inbox").json()["items"] if i.get("number") == order["number"]]
+
+    sign_in(portal, md)
+    assert waiting(portal) == []                                       # not the MD's yet
+    [item] = waiting(tenant)
+    assert item["mine"] is True
+    assert tenant.post("/api/approvals/decide", json={"kind": "step", "id": item["id"], "decision": "approve",
+                                                      "note": "Agreed"}).json()["status"] == "pending"
+    [theirs] = waiting(portal)                                         # now it is
+    done = portal.post("/api/approvals/decide", json={"kind": "step", "id": theirs["id"], "decision": "approve", "note": "Agreed"})
+    assert done.status_code == 200, done.text
+    assert done.json()["status"] == "approved"
+    sign_out(portal)

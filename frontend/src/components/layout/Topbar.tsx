@@ -7,7 +7,7 @@ import { forgetPush } from '@/lib/mobile'
 import { forgetLocalData } from '@/lib/query'
 import { useOffline } from '@/stores/offline'
 import { trailFor } from '@/lib/nav'
-import { initials, useSession } from '@/lib/session'
+import { initials, staffMenu, useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import { type Theme, useUI } from '@/stores/ui'
 import { useState } from 'react'
@@ -22,7 +22,7 @@ import { appUrl } from '@/lib/paths'
 function Breadcrumbs() {
   const { pathname } = useLocation()
   const { user } = useSession()
-  const trail = trailFor(pathname, user?.type === 'employee')
+  const trail = trailFor(pathname, staffMenu(user))
   const info = infoFor(pathname)
   return (
     <div className="flex min-w-0 items-center gap-1.5">

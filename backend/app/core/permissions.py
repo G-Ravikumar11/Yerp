@@ -221,9 +221,10 @@ PORTAL_PERMISSIONS = [
     # bills against. A right to see, so it sits on no portal card's write side (setting a card never moves it).
     {"key": "workorders.view_site", "group": "Subcontractors",
      "label": "See every work order on their sites (and its measurement book and RA bills)"},
-    # The budget's signature. Whoever holds it (the MD) signs, in the Master's place, only where a project's budget is
-    # exceeded: a purchase or subcontract order past its project's budget, and a budget raised after it was
-    # approved. Everything else follows its usual route. With nobody holding it, the Master signs, as before.
+    # The budget's signature. Whoever holds it (the MD) signs last, after the Master and only once the Master has
+    # approved, where a project's budget is exceeded: a purchase or subcontract order past its project's budget
+    # and a budget raised after it was approved. Everything else follows its usual route, and the MD is not on
+    # it. With nobody holding it, the Master's signature is the last word, as before.
     {"key": "budgets.approve", "group": "Contracts",
      "label": "Project budget approvals (MD)"},
     # Receiving is its own job, done by whoever is at the gate when the lorry
@@ -614,13 +615,13 @@ PERMISSION_ROLES = [
     },
     # THE MD, L1: the top of the staff ladder, a rank above HOD and Head projects (and below the Master). Sees every
     # portal and every site and changes nothing in them; the one thing they do is approve where a project's budget is
-    # exceeded (budgets.approve).
+    # exceeded (budgets.approve), last, after the Master.
     {
         "code": "md", "label": "MD", "rank": 6,
         "description": "L1 - Managing Director. Everything else in the application read only, the People portal too. Owns the project budget: "
-                       "sets and edits it (the Budgeting tab and cost centres), and is the one asked where it is "
-                       "exceeded - a purchase or subcontract order past it, a budget raised after approval, a budget "
-                       "raised by staff. Bills (supplier, subcontractor, RA) stay on their usual route.",
+                       "sets and edits it (the Budgeting tab and cost centres), and signs last, after the Master, where it is "
+                       "exceeded - a purchase or subcontract order past it, a budget raised after approval. Sees the "
+                       "Master's own menu and front page. Every other approval stays on its usual route.",
         "permissions": ["self.service", "reports.view", "bills.view_all", "ho.view_all", "siteprices.view",
                         "budget.view", "budget.edit", "budgets.approve", PEOPLE_VIEW, "app.approve", "app.download_pdf",
                         "app.download_excel"] + _ALL_PORTALS + _STORE_VIEW,

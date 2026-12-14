@@ -16,6 +16,8 @@ type SessionUser = {
   roleCode: string
   /** HO QS or HO Coordinator: they land on the HO portal rather than a site's day. */
   headOffice: boolean
+  /** The MD: a staff login shown the Master's own menu and front page - the Command Center, no HO Portal, no "My work". */
+  masterView?: boolean
   /** True for a role that keeps no attendance (the MD): no clock on their pages. */
   noClock?: boolean
   /** The department the owner has put this person in; staff see it on their own sign-in. */
@@ -123,6 +125,7 @@ const asStaff = async (): Promise<SessionUser | null> => {
         roleCode: staff.permission_role || 'staff',
         headOffice: !!staff.head_office,
         noClock: staff.clocks_in === false,
+        masterView: (staff.permission_role || '') === MD_ROLE,
         department: staff.department ?? '',
         attendanceOnly: !!staff.attendance_only,
         ...appFields(staff),
@@ -132,6 +135,14 @@ const asStaff = async (): Promise<SessionUser | null> => {
     if (!(e instanceof ApiError) || e.status >= 500) throw e
   }
   return null
+}
+
+/** The MD's access level. They see what the Master sees, laid out as the Master has it. */
+export const MD_ROLE = 'md'
+
+/** Whether this person gets a member of staff's menu (their own work, the HO portal) rather than the Master's. */
+export function staffMenu(user: Pick<SessionUser, 'type' | 'masterView'> | null | undefined): boolean {
+  return user?.type === 'employee' && !user.masterView
 }
 
 /** Rights a team member never gets, however much they otherwise can do. */

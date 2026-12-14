@@ -15,7 +15,7 @@ import { markScreensGood, registerPush } from '@/lib/mobile'
 import { trailFor } from '@/lib/nav'
 import { REFUSED_TEXT, useRefusedNotOffline } from '@/lib/blocked'
 import { appUrl } from '@/lib/paths'
-import { useSession } from '@/lib/session'
+import { staffMenu, useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import { useOffline } from '@/stores/offline'
 import { AddSheet } from './AddSheet'
@@ -47,7 +47,7 @@ function FullShell() {
   // The iPhone app draws the bar natively (lib/glassTabBar.ts); everywhere else the web bar below is the one.
   const waiting = useInbox().data?.mine ?? 0
   const bar = useNativeTabBar({ pathname, waiting, covered: adding, go, onAdd: () => setAdding(true) })
-  const title = TAB_TITLES[pathname] ?? trailFor(pathname, user?.type === 'employee').at(-1)?.label ?? ''
+  const title = TAB_TITLES[pathname] ?? trailFor(pathname, staffMenu(user)).at(-1)?.label ?? ''
 
   useEffect(() => {
     document.title = `${title || 'Y ERP'} - Y ERP`

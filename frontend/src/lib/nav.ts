@@ -82,7 +82,8 @@ export type NavItem = { label: string; path: string; perm?: string; notHeadOffic
 /** perm: the right that puts the whole group in somebody's menu (a portal). Its items may ask for more on top. */
 export type NavGroup = { id: string; label: string; icon: LucideIcon; items: NavItem[]; staffOnly?: boolean; ownerOnly?: boolean; perm?: string }
 /** also: a second right a link needs on top of `perm` (the Store portal, and something to do in it). */
-export type NavEntry = { kind: 'link'; id: string; label: string; icon: LucideIcon; path: string; perm?: string; also?: string; ownerOnly?: boolean; staffOnly?: boolean } | ({ kind: 'group' } & NavGroup)
+/** accountOnly: the company login's alone (Settings) - not the MD's, who otherwise has the Master's menu. */
+export type NavEntry = { kind: 'link'; id: string; label: string; icon: LucideIcon; path: string; perm?: string; also?: string; ownerOnly?: boolean; staffOnly?: boolean; accountOnly?: boolean } | ({ kind: 'group' } & NavGroup)
 
 /**
  * The same six groups the current app has, so nobody has to relearn where
@@ -233,7 +234,7 @@ const NAV: NavEntry[] = [
   { kind: 'link', id: 'offer-letters', label: 'Offer Letters', icon: FileSignature, path: '/offer-letters', perm: 'letters.view|letters.manage' },
   // The company website: the Master (who holds every right), and staff given "Manage website".
   { kind: 'link', id: 'website', label: 'Website', icon: Globe, path: '/website', perm: 'website.manage' },
-  { kind: 'link', id: 'settings', label: 'Settings', icon: Settings, path: '/settings', ownerOnly: true },
+  { kind: 'link', id: 'settings', label: 'Settings', icon: Settings, path: '/settings', ownerOnly: true, accountOnly: true },
 ]
 
 export type Trail = { label: string; path?: string }[]
@@ -259,14 +260,20 @@ export function trailFor(pathname: string, staff = false): Trail {
   return [...home, { label: 'Not found' }]
 }
 
-/** The menu as this person may see it: items they lack the right to are left out, and so are groups left empty. */
-export function visibleNav(can: (perm: string) => boolean, staff = false, headOffice = false, noClock = false): NavEntry[] {
+/**
+ * The menu as this person may see it: items they lack the right to are left out, and so are groups left empty.
+ * masterView is the MD: a staff login given the Master's menu - the Command Center, and no HO Portal or "My work" -
+ * less what is the company login's alone (Settings). Each screen still asks for its own right.
+ */
+export function visibleNav(can: (perm: string) => boolean, staff = false, headOffice = false, noClock = false, masterView = false): NavEntry[] {
+  const staffMenu = staff && !masterView
   return NAV.flatMap((e): NavEntry[] => {
-    if (e.kind === 'group' && e.staffOnly && !staff) return []
-    if (e.kind === 'group' && e.ownerOnly && staff) return []
+    if (e.kind === 'group' && e.staffOnly && !staffMenu) return []
+    if (e.kind === 'group' && e.ownerOnly && staffMenu) return []
     if (e.kind === 'group' && e.perm && !can(e.perm)) return []
-    if (e.kind === 'link' && e.ownerOnly && staff) return []
-    if (e.kind === 'link' && e.staffOnly && !staff) return []
+    if (e.kind === 'link' && e.ownerOnly && staffMenu) return []
+    if (e.kind === 'link' && e.accountOnly && staff) return []
+    if (e.kind === 'link' && e.staffOnly && !staffMenu) return []
     if (e.kind === 'link') return (!e.perm || can(e.perm)) && (!e.also || can(e.also)) ? [e] : []
     const items = e.items.filter((i) => (!i.perm || can(i.perm)) && !(headOffice && i.notHeadOffice) && !(noClock && i.clock))
     return items.length ? [{ ...e, items }] : []

@@ -1933,7 +1933,7 @@ def wo_start_chain(db, client, order, submitter_id):
     # Priced above the budget: the Master signs it too, whatever the setting for orders within it.
     rungs = hierarchy_chain(db, client.id, submitter_id, "subcontracts.approve", order.job_id,
                             owner_signs=wo_owner_signs(db, client.id) or bool((order.over_budget_reason or "").strip()))         or [chain_rung(None, db, client.id)]
-    # Past its project's budget: the MD signs it last, in the Master's place (the Master when there is no MD).
+    # Past its project's budget: the Master signs it, then the MD last (the Master alone when there is no MD).
     if (order.over_budget_reason or "").strip() or wo_budget_breaches(db, client, order):
         rungs = to_budget_approver(rungs, db, client.id, exclude={submitter_id} if submitter_id else ())
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -1997,9 +1997,11 @@ def wo_decide_step(db, client, order, actor_id, actor_name, approve, comments=""
     """One approver's decision on a work order that is climbing its route.
 
     Each approver signs in turn. The owner may sign at any point, and their
-    signature is the last word. The final signature is the approval, and it
-    is there - not earlier - that an overrun has to be explained. Sending it
-    back at any step returns it to the person who raised it.
+    signature is the last word - except on an order past its project's budget,
+    where the MD signs after the Master, and only after the Master. The final
+    signature is the approval, and it is there - not earlier - that an overrun
+    has to be explained. Sending it back at any step returns it to the person
+    who raised it.
     """
     owner = actor_id is None
     actor = None if owner else db.query(models.DBEmployee).filter(models.DBEmployee.id == actor_id).first()
@@ -2017,9 +2019,9 @@ def wo_decide_step(db, client, order, actor_id, actor_name, approve, comments=""
     over = bool(approve and md is not None and wo_budget_breaches(db, client, order))
     md_signed = md is not None and any(r.approver_id == md.id and r.status == "approved"
                                        for r in wo_chain_rows(db, order.id))
-    if owner and over and not md_signed:
-        raise HTTPException(403, "%s goes past its project's budget, so the MD (%s) approves it." % (
-            order.wo_number, employee_name(md)))
+    if owner and approve and over and step is not None and step.approver_id == md.id:
+        raise HTTPException(409, "You have approved %s. It goes past its project's budget, so it is with the MD (%s) to "
+                                 "approve last." % (order.wo_number, employee_name(md)))
     if not owner and approve and order.submitted_by == actor_id:
         raise HTTPException(403, "You raised this order, so somebody else has to approve it. "
                                  "It is waiting with " + (wo_step_name(db, step) or "the Master") + ".")
@@ -2038,28 +2040,33 @@ def wo_decide_step(db, client, order, actor_id, actor_name, approve, comments=""
         return None
     if owner:
         # The owner's signature is the last word: their own step is signed,
-        # and anybody still to sign before it is recorded as passed over.
+        # and anybody still to sign before it is recorded as passed over -
+        # all but the MD's step on an order past its budget, which comes after.
         for row in wo_chain_rows(db, order.id):
             if row.status == "pending":
                 if row.approver_id is None:
                     row.status, row.notes, row.decided_at = "approved", (comments or "").strip(), now
-                else:
+                elif not (over and row.approver_id == md.id):
                     row.status, row.notes, row.decided_at = "skipped", "Signed over by the Master", now
     elif step is not None:
         step.status, step.notes, step.decided_at = "approved", (comments or "").strip(), now
     db.flush()
-    nxt = None if owner else wo_current_step(db, order)
+    nxt = wo_current_step(db, order)
     if nxt is None and over and not md_signed and actor_id != md.id:
         # It went past the budget after its route was set (the budget was spent by another order meanwhile, or
-        # brought down): it is approved only when the MD has signed too, so the MD is added as the last step.
+        # brought down): it is approved only when the Master and then the MD have signed, so whichever of the two
+        # is missing is added at the end - the Master first, the MD last.
+        master_signed = owner or any(r.approver_id is None and r.status == "approved" for r in wo_chain_rows(db, order.id))
         last = max([r.step for r in wo_chain_rows(db, order.id)] or [0])
-        nxt = models.DBApprovalChain(
+        added = ([] if master_signed else [(None, "owner")]) + [(md.id, md.level or "")]
+        rows = [models.DBApprovalChain(
             client_id=client.id, entity_type="subcontract_order", entity_id=order.id,
-            employee_id=order.submitted_by, approver_id=md.id, level=md.level or "", step=last + 1,
-            status="pending", notes="Over the project's budget", created_at=now)
-        db.add(nxt)
+            employee_id=order.submitted_by, approver_id=who, level=level, step=last + i,
+            status="pending", notes="Over the project's budget", created_at=now) for i, (who, level) in enumerate(added, 1)]
+        db.add_all(rows)
         db.flush()
         forget_chain(db, "subcontract_order", order.id)
+        nxt = rows[0]
     if nxt is None:
         wo_apply(db, client, order, "APPROVE", actor_id, actor_name, comments, override=override)
         return None

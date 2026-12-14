@@ -396,6 +396,12 @@ def approvals_decide(body: ApprovalDecisionIn, request: Request, db: Session = D
             raise HTTPException(404, "Approval step not found")
         if emp is not None and step.approver_id != emp.id:
             raise HTTPException(403, "This approval is addressed to somebody else")
+        if emp is None and decision == "approve" and step.approver_id is not None:
+            from app.services.approvals import budget_approver
+            md = budget_approver(db, client.id)
+            if md is not None and step.approver_id == md.id:
+                # Past a budget the MD signs after the Master: the Master's own step was earlier, this one is the MD's.
+                raise HTTPException(409, "This is with the MD (%s) to approve last, after you." % employee_name(md))
         actor = employee_name(emp) if emp else (client.contact_name or client.email)
         return decide_approval_step(db, step, decision, note, request, client.id, actor=actor)
     if kind == "subcontract_order":

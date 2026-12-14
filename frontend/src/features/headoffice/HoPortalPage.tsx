@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { AlertTriangle, ArrowRight, Building2, CheckCheck, HardHat, Landmark, Layers, Receipt, Ruler, UserPlus } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { DataTable, type TableColumn } from '@/components/data/DataTable'
@@ -36,6 +36,13 @@ const REGISTERS = [
  * only they see the buttons that do; the coordinator follows them up.
  */
 export default function HoPortalPage() {
+  const { user } = useSession()
+  // The MD has the Master's front page, not head office's: an old link to the HO portal opens the Command Center.
+  if (user?.masterView) return <Navigate to="/" replace />
+  return <HoPortal />
+}
+
+function HoPortal() {
   const { user, can } = useSession()
   const nav = useNavigate()
   const q = useHoOverview()
