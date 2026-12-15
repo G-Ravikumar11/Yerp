@@ -547,7 +547,7 @@ PERMISSION_ROLES = [
                        "drafts up to date, and signs work orders and bills on their way up when somebody reports "
                        "to them. Starts nothing new: no vendor codes, work orders, BOQs, projects, tenders, bills "
                        "or variations.",
-        "permissions": list(_HEAD_OFFICE) + ["subcontracts.approve", "bills.approve", "boq.prices"],
+        "permissions": list(_HEAD_OFFICE) + ["subcontracts.approve", "bills.approve", "boq.prices" ,"projects.create"],
     },
     # ONE FOR EACH LEVEL (L1 - L19) that had no access level of its own. Project manager (L5) and HO Coordinator
     # (L3) already exist and are left as they are. Ranks keep the ladder rules: from rank 3 up every portal, and
