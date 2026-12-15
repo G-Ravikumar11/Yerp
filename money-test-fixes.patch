@@ -1,0 +1,97 @@
+From 9a067d09caba6144952071682baedaf751c85cd2 Mon Sep 17 00:00:00 2001
+From: aiteam <aiteamyerp@gmail.com>
+Date: Fri, 30 Oct 2026 04:36:30 +0000
+Subject: [PATCH] Tests for the Money fixes: dated invoices, a valid GSTIN,
+ either matching entry, an invoice paid by its payment, this company's invoice
+
+---
+ backend/tests/test_bills_and_gst_controls.py | 4 +++-
+ backend/tests/test_money_and_attention.py    | 4 +++-
+ backend/tests/test_money_controls.py         | 8 +++++---
+ backend/tests/test_money_gaps.py             | 4 +++-
+ backend/tests/test_registers.py              | 2 +-
+ 5 files changed, 15 insertions(+), 7 deletions(-)
+
+diff --git a/backend/tests/test_bills_and_gst_controls.py b/backend/tests/test_bills_and_gst_controls.py
+index 05a3cab7..3d93358c 100644
+--- a/backend/tests/test_bills_and_gst_controls.py
++++ b/backend/tests/test_bills_and_gst_controls.py
+@@ -155,8 +155,10 @@ def test_outward_carries_the_tax_invoices_with_the_recipient(tenant):
+     assert tenant.put("/api/gst/settings", json={"gstin": OUR_GSTIN}).status_code == 200
+     tenant.post("/api/contacts", json={"name": "Customer Ltd", "gstin": "36AAACL1234H1ZW"})
+     make_invoice(tenant, status="Awaiting Payment", issue_date=date.today().isoformat(),
++                 due_date=(date.today() + timedelta(days=30)).isoformat(),
+                  line_items=[{"description": "Shuttering hire", "qty": 1, "price": 1000.0, "tax_rate": "18% GST"}])
+-    make_invoice(tenant, issue_date=date.today().isoformat())                     # a draft is not a supply
++    make_invoice(tenant, issue_date=date.today().isoformat(),
++                 due_date=(date.today() + timedelta(days=30)).isoformat())       # a draft is not a supply
+     out = tenant.get("/api/gst/outward").json()
+     rows = [r for r in out["supplies"] if r["kind"] == "Tax invoice"]
+     assert len(rows) == 1
+diff --git a/backend/tests/test_money_and_attention.py b/backend/tests/test_money_and_attention.py
+index 50217fee..c9a02d25 100644
+--- a/backend/tests/test_money_and_attention.py
++++ b/backend/tests/test_money_and_attention.py
+@@ -54,7 +54,9 @@ def test_an_invoice_with_no_due_date_is_not_lost(tenant):
+ 
+ 
+ def test_a_paid_invoice_is_not_owed(tenant):
+-    owed(tenant, days_ago(60), status="Paid")
++    # Paid by recording the money against it - an invoice is no longer saved as "Paid" by its status.
++    inv = owed(tenant, days_ago(60))
++    assert tenant.post("/api/invoices/%s/mark-paid" % inv["number"]).status_code == 200
+     assert tenant.get("/api/money/receivables").json()["summary"]["owed"] == 0
+ 
+ 
+diff --git a/backend/tests/test_money_controls.py b/backend/tests/test_money_controls.py
+index 79a487e1..87aa1fa9 100644
+--- a/backend/tests/test_money_controls.py
++++ b/backend/tests/test_money_controls.py
+@@ -109,11 +109,13 @@ def test_a_matched_line_is_unmatched_before_it_is_matched_again_and_it_is_all_lo
+     with database.SessionLocal() as db:
+         line = db.query(models.DBBankStatementLine).filter(models.DBBankStatementLine.account_id == acc["id"]).first()
+         lid, matched_to = line.id, line.entry_id
+-    assert matched_to == a["id"]
+-    again = tenant.post("/api/bank-reco/lines/%d/match" % lid, json={"entry_id": b["id"]})
++    # Both entries fit the line (same amount, a day apart): auto-match takes one of them; the other is matched by hand.
++    assert matched_to in (a["id"], b["id"])
++    other = b if matched_to == a["id"] else a
++    again = tenant.post("/api/bank-reco/lines/%d/match" % lid, json={"entry_id": other["id"]})
+     assert again.status_code == 409 and "Unmatch" in again.json()["detail"]
+     assert tenant.post("/api/bank-reco/lines/%d/unmatch" % lid).status_code == 200
+-    assert tenant.post("/api/bank-reco/lines/%d/match" % lid, json={"entry_id": b["id"]}).status_code == 200
++    assert tenant.post("/api/bank-reco/lines/%d/match" % lid, json={"entry_id": other["id"]}).status_code == 200
+     assert tenant.post("/api/bank-reco/lines/%d/ignore" % lid).status_code == 200
+     assert [audited(a, acc["id"]) for a in ("bank_line_unmatched", "bank_line_matched", "bank_line_ignored")] == [1, 1, 1]
+ 
+diff --git a/backend/tests/test_money_gaps.py b/backend/tests/test_money_gaps.py
+index bfe56e9d..f3e8e7ba 100644
+--- a/backend/tests/test_money_gaps.py
++++ b/backend/tests/test_money_gaps.py
+@@ -78,7 +78,9 @@ def test_an_invoice_with_money_received_is_not_deleted(tenant):
+ def test_a_sent_invoice_keeps_its_number(tenant):
+     inv = make_invoice(tenant)
+     with database.SessionLocal() as db:
+-        row = db.query(models.DBInvoice).filter(models.DBInvoice.number == inv["number"]).first()
++        # Every test company numbers its invoices from INV-0001: the newest one with this number is this test's.
++        row = db.query(models.DBInvoice).filter(models.DBInvoice.number == inv["number"]).order_by(
++            models.DBInvoice.id.desc()).first()
+         row.sent, row.status = "2026-01-02", "Sent"
+         db.commit()
+     res = tenant.put("/api/invoices/%s" % inv["number"], json={
+diff --git a/backend/tests/test_registers.py b/backend/tests/test_registers.py
+index 588f75f9..49a33fcb 100644
+--- a/backend/tests/test_registers.py
++++ b/backend/tests/test_registers.py
+@@ -227,7 +227,7 @@ def test_a_guarantee_that_ends_before_the_defects_period_is_called_out(tenant):
+ 
+ def test_no_pan_is_section_206aa_at_20_percent(tenant):
+     unit = tenant.post("/api/wo/business-units", json={"name": "YP", "code": "YP"}).json()
+-    con = tenant.post("/api/wo/contractors", json={"company_name": "No PAN Contractor", "gst_number": "36AAAPB1234C1Z5"}).json()
++    con = tenant.post("/api/wo/contractors", json={"company_name": "No PAN Contractor", "gst_number": "36AAAPB1234C1ZP"}).json()
+     job = tenant.post("/api/jobs", json={"name": "Site", "customer_name": "X"}).json()
+     order, bill = certified_sub_bill(tenant, business_unit_id=unit["id"], contractor_id=con["id"], job_id=job["id"])
+     with main.SessionLocal() as db:
+-- 
+2.43.0
+

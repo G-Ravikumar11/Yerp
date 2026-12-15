@@ -1,0 +1,256 @@
+<title>Website Look B Handoff</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a build brief dressed in the look it describes. One reading column, drawing-sheet headings, tables as schedules. */
+:root{
+  --paper:#f7f9fb; --sheet:#ffffff; --ink:#13263b; --text:#3a4a5c; --muted:#64788d;
+  --line:#1d4e89; --hair:#c9d5e2; --grid:rgba(29,78,137,.06); --tint:#eaf1f8; --red:#c63b20; --on-line:#ffffff;
+  --cond:'Barlow Condensed','Arial Narrow',system-ui,sans-serif;
+  --body:'Barlow',system-ui,'Segoe UI',Arial,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#0a2442; --sheet:#0e2d52; --ink:#f1f6fc; --text:#c9d9eb; --muted:#8fb0d2;
+  --line:#9fcaf2; --hair:#2b5582; --grid:rgba(159,202,242,.08); --tint:#123660; --red:#ff8d6e; --on-line:#0a2442; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#0a2442; --sheet:#0e2d52; --ink:#f1f6fc; --text:#c9d9eb; --muted:#8fb0d2;
+  --line:#9fcaf2; --hair:#2b5582; --grid:rgba(159,202,242,.08); --tint:#123660; --red:#ff8d6e; --on-line:#0a2442; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--text);font:400 16.5px/1.6 var(--body);-webkit-font-smoothing:antialiased;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px}
+.col{max-width:66rem;margin-inline:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--cond);color:var(--ink);text-transform:uppercase;font-weight:700;margin:0;text-wrap:balance;letter-spacing:.01em}
+h1{font-size:clamp(2.4rem,6vw,4.2rem);line-height:.92}
+h2{font-size:clamp(1.7rem,3.4vw,2.4rem);line-height:1}
+h3{font-size:1.25rem;line-height:1.1}
+p{margin:0}
+a{color:var(--line)}
+code,.mono{font-family:var(--mono);font-size:.86em}
+code{background:var(--tint);padding:.08rem .3rem;border-radius:2px;color:var(--ink);overflow-wrap:anywhere}
+.label{font:500 .7rem/1.3 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.stack{display:grid;gap:1rem}
+section{padding-block:clamp(2.5rem,6vw,4rem);border-top:1.5px solid var(--line)}
+.dt{display:grid;grid-template-columns:auto 1fr;gap:.2rem 1rem;align-items:center;margin-bottom:1.6rem}
+.dt .no{grid-row:span 2;width:52px;height:52px;border:1.5px solid var(--line);border-radius:50%;display:grid;place-items:center;color:var(--line);font:600 1.15rem/1 var(--cond)}
+.dt .sc{font:500 .68rem/1.4 var(--mono);color:var(--muted);letter-spacing:.06em;text-transform:uppercase;border-top:1.5px solid var(--line);padding-top:.35rem}
+.lede{font-size:1.08rem;max-width:64ch}
+
+header.top{padding-block:clamp(2.5rem,7vw,4.5rem) 2.5rem}
+header.top .k{font:500 .74rem/1.3 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--red);margin-bottom:1rem;display:block}
+.meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1.5px solid var(--line);background:var(--sheet);margin-top:2rem}
+.meta div{padding:.75rem .9rem;border-right:1px solid var(--line);display:grid;gap:.15rem;min-width:0}
+.meta div:last-child{border-right:0}
+.meta b{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+@media (max-width:720px){.meta{grid-template-columns:1fr 1fr}.meta div:nth-child(2){border-right:0}.meta div:nth-child(-n+2){border-bottom:1px solid var(--line)}}
+.open{display:inline-flex;align-items:center;gap:.6rem;margin-top:1.6rem;background:var(--line);color:var(--on-line);padding:.9rem 1.3rem;font:600 1.05rem/1 var(--cond);letter-spacing:.08em;text-transform:uppercase;text-decoration:none}
+.open:hover{background:var(--ink)}
+
+.shots{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem}
+.shots.ph{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:720px){.shots{grid-template-columns:1fr}.shots.ph{grid-template-columns:1fr 1fr}}
+figure{margin:0;display:grid;gap:.4rem;min-width:0}
+figure img{width:100%;height:auto;border:1.5px solid var(--line);display:block;background:var(--tint)}
+figcaption{font-size:.84rem;color:var(--muted)}
+.long{max-height:30rem;overflow:hidden;position:relative}
+.long::after{content:"";position:absolute;inset:auto 0 0;height:4rem;background:linear-gradient(transparent,var(--paper))}
+
+.tbl{overflow-x:auto;border:1.5px solid var(--line);background:var(--sheet)}
+table{border-collapse:collapse;width:100%;min-width:44rem;font-size:.92rem}
+th{font:500 .66rem/1.3 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);text-align:left;padding:.6rem .8rem;background:var(--tint);border-bottom:1.5px solid var(--line)}
+td{padding:.65rem .8rem;border-bottom:1px solid var(--hair);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:600;color:var(--ink)}
+.sw{display:inline-block;width:.95rem;height:.95rem;border:1px solid var(--hair);vertical-align:-.15rem;margin-right:.35rem}
+
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:1rem}
+.card{border:1.5px solid var(--line);background:var(--sheet);padding:1rem 1.1rem;display:grid;gap:.45rem;align-content:start}
+.card p{font-size:.93rem}
+ul.l{margin:0;padding-left:1.15rem;display:grid;gap:.3rem}
+ul.l li::marker{color:var(--red)}
+.rule{border-left:3px solid var(--red);background:var(--sheet);padding:.9rem 1.1rem;display:grid;gap:.35rem}
+
+.phases{display:grid;border-left:2px solid var(--line);margin-left:.5rem}
+.ph{position:relative;padding:0 0 1.8rem 1.5rem;display:grid;gap:.5rem}
+.ph::before{content:"";position:absolute;left:-8px;top:.3rem;width:14px;height:14px;border-radius:50%;background:var(--paper);border:2px solid var(--line)}
+.ph:first-child::before{background:var(--red);border-color:var(--red)}
+.ph .done{font-size:.88rem;color:var(--muted)}
+.ph .done b{color:var(--ink)}
+.check{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
+.check li{display:grid;grid-template-columns:1.4rem 1fr;gap:.4rem}
+.check li::before{content:"";width:.95rem;height:.95rem;border:1.5px solid var(--line);margin-top:.28rem}
+footer{padding-block:2rem 3rem;border-top:1.5px solid var(--line);font-size:.86rem;color:var(--muted)}
+</style>
+
+<header class="top col">
+  <span class="k">Yalavarti Infra Projects · company website · build brief</span>
+  <h1>Website look B: Drawing Sheet</h1>
+  <p class="lede" style="margin-top:1.1rem">The owner chose look B on 25 Nov 2026 and asked for more information and more attraction than the first sketch. This brief is for Hemanth. It has a working prototype of the whole page, the colours, fonts and parts it is built from, where each part goes in the code, and the order of work.</p>
+  <div class="meta">
+    <div><span class="label">Chosen</span><b>Look B · 25 Nov 2026</b></div>
+    <div><span class="label">Builds</span><b>Hemanth</b></div>
+    <div><span class="label">Code</span><b>frontend/src/features/site/</b></div>
+    <div><span class="label">Modes</span><b>Paper (light) · Blueprint (dark)</b></div>
+  </div>
+  <a class="open" href="prototype.html">Open the working prototype →</a>
+  <p style="margin-top:.6rem;font-size:.88rem;color:var(--muted)">The prototype is one plain HTML file. Use the "Blueprint" button at the top right to switch modes. Narrow the window to see the phone layout. Its CSS can be copied straight into <code>site.css</code>.</p>
+</header>
+
+<section class="col stack">
+  <div class="dt"><div class="no">01</div><h2>What it looks like</h2><span class="sc">Prototype screenshots · laptop 1440 px · phone 390 px</span></div>
+  <div class="shots">
+    <figure><img src="img/b-laptop.jpg" alt="Look B on a laptop, paper mode: condensed headline, framed site photo with dimension lines, figures title block" width="1400" height="875" loading="lazy"><figcaption>Laptop, paper (light).</figcaption></figure>
+    <figure><img src="img/b-blueprint.jpg" alt="Look B on a laptop, blueprint mode: the same page on a deep blue sheet with pale lines" width="1400" height="875" loading="lazy"><figcaption>Laptop, blueprint (dark). Follows the visitor's device setting.</figcaption></figure>
+  </div>
+  <div class="shots ph">
+    <figure><img src="img/b-phone.jpg" alt="Look B on a phone, paper mode" width="390" height="844" loading="lazy"><figcaption>Phone, paper.</figcaption></figure>
+    <figure><img src="img/b-phone-dark.jpg" alt="Look B on a phone, blueprint mode" width="390" height="844" loading="lazy"><figcaption>Phone, blueprint.</figcaption></figure>
+    <figure class="long"><img src="img/b-laptop-full.jpg" alt="The whole page on a laptop" width="560" height="3160" loading="lazy"><figcaption>Laptop, whole page.</figcaption></figure>
+    <figure class="long"><img src="img/b-phone-full.jpg" alt="The whole page on a phone" width="240" height="8222" loading="lazy"><figcaption>Phone, whole page.</figcaption></figure>
+  </div>
+  <p>Length: about 9 laptop screens, down from 13, with 8 sections in place of 12. Anything marked with a red dashed <b>sample</b> or <b>owner to fill</b> tag is a placeholder in the prototype. In the real site that item is <b>left out</b> until it has a real value. The site never shows a placeholder.</p>
+</section>
+
+<section class="col stack">
+  <div class="dt"><div class="no">02</div><h2>Colours and fonts</h2><span class="sc">Replace the tokens at the top of site.css</span></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Token</th><th>Paper (light)</th><th>Blueprint (dark)</th><th>Used for</th></tr></thead>
+    <tbody>
+      <tr><td><code>--paper</code></td><td><span class="sw" style="background:#f7f9fb"></span>#f7f9fb</td><td><span class="sw" style="background:#0a2442"></span>#0a2442</td><td>Page background, under a 24 px grid</td></tr>
+      <tr><td><code>--sheet</code></td><td><span class="sw" style="background:#ffffff"></span>#ffffff</td><td><span class="sw" style="background:#0e2d52"></span>#0e2d52</td><td>Boxes: title blocks, cards, form, tables</td></tr>
+      <tr><td><code>--ink</code></td><td><span class="sw" style="background:#13263b"></span>#13263b</td><td><span class="sw" style="background:#f1f6fc"></span>#f1f6fc</td><td>Headings, important values</td></tr>
+      <tr><td><code>--text</code></td><td><span class="sw" style="background:#3a4a5c"></span>#3a4a5c</td><td><span class="sw" style="background:#c9d9eb"></span>#c9d9eb</td><td>Running text</td></tr>
+      <tr><td><code>--muted</code></td><td><span class="sw" style="background:#64788d"></span>#64788d</td><td><span class="sw" style="background:#8fb0d2"></span>#8fb0d2</td><td>Small mono labels</td></tr>
+      <tr><td><code>--line</code></td><td><span class="sw" style="background:#1d4e89"></span>#1d4e89</td><td><span class="sw" style="background:#9fcaf2"></span>#9fcaf2</td><td>Every border (1.5 px), buttons, links, progress fill</td></tr>
+      <tr><td><code>--hair</code></td><td><span class="sw" style="background:#c9d5e2"></span>#c9d5e2</td><td><span class="sw" style="background:#2b5582"></span>#2b5582</td><td>Inner dividers in tables and title blocks</td></tr>
+      <tr><td><code>--tint</code></td><td><span class="sw" style="background:#eaf1f8"></span>#eaf1f8</td><td><span class="sw" style="background:#123660"></span>#123660</td><td>Alternate section bands, table heads</td></tr>
+      <tr><td><code>--red</code></td><td><span class="sw" style="background:#c63b20"></span>#c63b20</td><td><span class="sw" style="background:#ff8d6e"></span>#ff8d6e</td><td>"Red pen": kicker line, live dot, list marks, focus ring. Never for blocks or long text.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="cards">
+    <div class="card"><span class="label">Headings</span><h3 style="font-size:1.8rem">Barlow Condensed 700</h3><p>Always uppercase. Hero heading 2.9 to 5.9 rem, section heading 2 to 3.4 rem, card heading 1.35 to 1.5 rem, line height about 0.95.</p></div>
+    <div class="card"><span class="label">Text</span><p style="font-size:1.05rem;color:var(--ink)">Barlow 400 / 500 / 600</p><p>17 px body, 1.6 line height. Lede 1.12 rem. Keep lines under about 60 characters.</p></div>
+    <div class="card"><span class="label">Labels &amp; codes</span><p class="mono" style="color:var(--ink)">IBM PLEX MONO 500</p><p>Small uppercase labels (0.62 to 0.76 rem, letter-spacing 0.08 to 0.12 em), refs such as S-05, figures in tables.</p></div>
+  </div>
+  <p>Load the fonts from Google Fonts in <code>site.css</code> in place of Montserrat and Roboto: <code>Barlow+Condensed:wght@500;600;700</code>, <code>Barlow:wght@400;500;600</code>, <code>IBM+Plex+Mono:wght@400;500</code>. No rounded corners anywhere except the WhatsApp button. Hover on cards is a hard 6 px offset shadow in <code>--line</code>, not a soft blur.</p>
+</section>
+
+<section class="col stack">
+  <div class="dt"><div class="no">03</div><h2>The drawing parts</h2><span class="sc">Build these once and reuse them in every section</span></div>
+  <div class="cards">
+    <div class="card"><h3>Drawing title</h3><p>The heading of every section: a circle split by a line, with the section number on top and a one-word code below (01 ABOUT, 02 PROJECTS). Beside it the heading, and under it a mono "scale line" with a 1.5 px rule above. Replaces <code>Head.tsx</code> and the <code>.sechead</code> / <code>.eyebrow</code> pattern.</p></div>
+    <div class="card"><h3>Title block</h3><p>A row of figures in boxes with 1 px dividers, like the corner of a drawing. Used in the hero, project cards, credentials and the footer.</p></div>
+    <div class="card"><h3>Dimension frame</h3><p>The hero photo with a dimension line above it (project name) and one beside it (block). The lines draw in once on load. They stay still when the visitor has reduced motion on.</p></div>
+    <div class="card"><h3>Callout</h3><p>A small boxed note with a leader line and a red dot, pinned to the photo. Its text is the photo's own caption from <code>sitePhotos</code>. On a phone it sits under the photo with no leader line.</p></div>
+    <div class="card"><h3>Register</h3><p>A drawing schedule as a table: ref, site, client, town, work, status, progress. On a phone each row becomes a small card (CSS only, see the prototype).</p></div>
+    <div class="card"><h3>Detail tile</h3><p>A photo card with a "Detail 3.1" tag, red "+" list marks and an enquire link. The first tile is twice as wide. No faded text and no sticky photo.</p></div>
+    <div class="card"><h3>Chainage line</h3><p>"How we build" as stages along a line, like chainage on a road drawing. The last stage gets a red dot. On a phone the line runs downwards.</p></div>
+    <div class="card"><h3>Footer title block</h3><p>The footer drawn as a drawing's title block: company, office, phone, email, group company, sheet and revision (the current year).</p></div>
+  </div>
+</section>
+
+<section class="col stack">
+  <div class="dt"><div class="no">04</div><h2>Section by section</h2><span class="sc">What each part shows, where its data comes from, which file changes</span></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Section</th><th>Shows</th><th>Data</th><th>Code</th></tr></thead>
+    <tbody>
+      <tr><td>Top strip &amp; nav</td><td>Blue strip with trade, states and phone. Sticky bar with the logo, links and "Request a quote". Menu button below 980 px.</td><td><code>COMPANY.phone</code>; links follow <code>SITE.layout</code> as today</td><td><code>Nav.tsx</code></td></tr>
+      <tr><td>Hero</td><td>Kicker, headline, sub, two buttons. A dimension-framed site photo with a callout. A title block of figures and a "Building for" line.</td><td>Headline and sub from <code>SITE.hero</code>. Photo: first of <code>sitePhotos</code> (or a "hero" picture from Settings). Figures listed below this table.</td><td><code>Sections.tsx</code> Hero and Proof merged into one. The slideshow and chapter tabs go.</td></tr>
+      <tr><td>About</td><td>"General notes": the about paragraphs as numbered notes, with the group company in a "Ref." box.</td><td><code>SITE.about</code>, <code>COMPANY.group</code></td><td><code>Sections.tsx</code> About</td></tr>
+      <tr><td>Projects</td><td>State filter chips, the register of every site, then large "sheet" cards for projects with photos.</td><td>Register rows from <code>SITE.sites</code> plus the live projects. Sheet cards from <code>sitePhotos</code> and <code>live.projects</code>. Progress: see the backend changes below.</td><td><code>Live.tsx</code> LiveProjects and ProjectCard</td></tr>
+      <tr><td>What we build</td><td>Detail tiles, the first one wide. The seventh kind of work, civil structures, is a line under the grid.</td><td><code>SITE.capabilities</code></td><td><code>Sections.tsx</code> Capabilities. Drop the scroll-follow observer.</td></tr>
+      <tr><td>How we build</td><td>Chainage line of the six stages.</td><td><code>SITE.steps</code></td><td><code>Sections.tsx</code> HowWeBuild</td></tr>
+      <tr><td>Quality &amp; safety</td><td>Three-column HSE / QA / QC box, the credentials register, and the safe man-hours box.</td><td><code>SITE.safety</code>, <code>SITE.credentials</code> (only <code>credentialShown</code> rows), <code>live.numbers.safe_man_hours</code></td><td><code>Live.tsx</code> Credentials and QualitySafety merged. The section id stays <code>safety</code>; <code>credentials</code> stays in the layout list as a toggle.</td></tr>
+      <tr><td>Start a project</td><td>One form: type-of-work chips, name, phone, email, site, area, start, message. Beside it, "what happens next" and the direct contacts.</td><td>Sends through <code>sendEnquiry</code> to the Tender Pipeline as today, with <code>project_type</code></td><td>Merge <code>Planner.tsx</code> into <code>EnquiryForm</code>. Contact cards and the map move here; <code>Contact</code> becomes this section's right column.</td></tr>
+      <tr><td>Careers</td><td>Openings as a register with refs and Apply buttons, then a "Not listed?" row for CVs.</td><td><code>live.openings</code> as today</td><td><code>Sections.tsx</code> Careers</td></tr>
+      <tr><td>Our story</td><td>Not in the prototype. It stays off the page while <code>SITE.timeline</code> is empty. When filled, draw it as a chainage line with years.</td><td><code>SITE.timeline</code></td><td><code>Timeline.tsx</code></td></tr>
+      <tr><td>Footer</td><td>Title block, then copyright and Staff login.</td><td><code>COMPANY</code>, <code>SITE.footer</code></td><td><code>Sections.tsx</code> Footer</td></tr>
+      <tr><td>WhatsApp</td><td>A floating button, phones only, shown only once a number is set.</td><td>New <code>COMPANY.whatsapp</code></td><td>New, in <code>SitePage.tsx</code></td></tr>
+    </tbody>
+  </table></div>
+  <div class="rule">
+    <b style="color:var(--ink)">Figures in the hero title block</b>
+    <span>Show only figures we can stand behind, as <code>content.ts</code> already requires. Use them in this order and show at most four:</span>
+    <ol style="margin:0;padding-left:1.2rem;display:grid;gap:.2rem">
+      <li>Sites running now (<code>live.numbers.ongoing_sites</code>, with the "live" dot)</li>
+      <li>Towns, counted from <code>SITE.sites</code> place names</li>
+      <li>Years building (once <code>COMPANY.founded</code> is set)</li>
+      <li>Engineers &amp; crew (once <code>COMPANY.staff</code> is set)</li>
+      <li>States, then kinds of work, to fill the row while 3 and 4 are empty</li>
+    </ol>
+    <span>Safe man-hours appear in Quality &amp; safety only, and only above a level the owner sets (new setting; suggest 1,00,000). Figures use Indian digit grouping (<code>inr()</code> in <code>lib.ts</code>).</span>
+  </div>
+  <p><b style="color:var(--ink)">Keep what works:</b> the Settings → Website preview (<code>?preview=1</code> and the draft messages), the layout order and hide switches, the enquiry robot trap, the careers apply links, and the GSAP reveals. Make the reveals only fade from a visible state, and keep them off with reduced motion.</p>
+</section>
+
+<section class="col stack">
+  <div class="dt"><div class="no">05</div><h2>Backend changes</h2><span class="sc">backend/app/routers/website.py and the website content</span></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Change</th><th>Detail</th></tr></thead>
+    <tbody>
+      <tr><td>Project progress</td><td>Add <code>progress</code> (a whole-number percent, or null) to each project in <code>_figures()</code>, from <code>services/earned_value.py</code> <code>done_percent</code>. Send it only when the project card has a new <code>show_progress</code> tick, set in Settings → Website → Projects. Off by default, because a client may not want it public.</td></tr>
+      <tr><td>Register rows</td><td>The register lists <code>SITE.sites</code> (typed in Settings) together with the live projects ticked "show on website", matched by name, so a site is not listed twice.</td></tr>
+      <tr><td>Contact fields</td><td>Add <code>whatsapp</code> and <code>social</code> (a list of label and URL) to <code>company</code> content, with fields in the Contact part of <code>website/parts.ts</code>.</td></tr>
+      <tr><td>Man-hours level</td><td>Add <code>safety_hours_min</code> to the website content. Hide the box below it.</td></tr>
+      <tr><td>Clients line</td><td>Add <code>clients</code> (a list of names, optional logo) as a new part in Settings → Website. Empty means the "Building for" line is hidden.</td></tr>
+      <tr><td>Google &amp; sharing</td><td>Add <code>seo</code> content: title, description, share image. <code>backend/app/core/static.py</code> <code>home()</code> already injects the description and <code>og:</code> tags into <code>index.html</code>, but they are fixed text and the share image is the 822 px <code>cat3.jpg</code>. Read them from the published <code>seo</code> content instead.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="col stack">
+  <div class="dt"><div class="no">06</div><h2>Website controls</h2><span class="sc">So the owner can find and run the website</span></div>
+  <div class="cards">
+    <div class="card"><h3>Own menu item</h3><p>Add <b>Website</b> to the main menu in <code>frontend/src/lib/nav.ts</code> (perm <code>website.manage</code>), with its own route <code>/website</code> that renders <code>WebsiteTab</code> full width. Keep the Settings tab, and have <code>/settings?tab=website</code> open <code>/website</code>. Add it to the phone app's menu too.</p></div>
+    <div class="card"><h3>Edit bar on the site</h3><p>When someone signed in with <code>website.manage</code> opens <code>/</code>, show a thin bar: "Edit website · last published 20 Nov". It needs a small session check from the public page (for example <code>/api/website/me</code>), and nothing is shown to visitors.</p></div>
+    <div class="card"><h3>Overview first</h3><p>A first part called <b>Overview</b> with a checklist: hero photo under 1600 px wide, fewer than 6 project photos, no WhatsApp number, credentials empty, story empty, clients empty. Each item links to its part. Also shows enquiries from the site this week.</p></div>
+    <div class="card"><h3>Picture size warning</h3><p>In Pictures, warn when a photo is smaller than where it is used: hero 1600 px wide, tiles and project sheets 1000 px.</p></div>
+  </div>
+  <p>The look itself is fixed to B in code. A "Look" chooser with presets can come later if the owner wants it; it is not part of this build.</p>
+</section>
+
+<section class="col stack">
+  <div class="dt"><div class="no">07</div><h2>Order of work</h2><span class="sc">Each step can go live on its own</span></div>
+  <div class="phases">
+    <div class="ph"><h3>1. Controls the owner can find</h3><ul class="l"><li>Website menu item and <code>/website</code> route, edit bar on the site, Overview checklist.</li></ul><p class="done"><b>Done when</b> the owner, signed in, can reach the editor from the menu and from the website in one click, and <code>WebsiteTab.test.tsx</code> still passes.</p></div>
+    <div class="ph"><h3>2. Look B</h3><ul class="l"><li>New tokens and fonts in <code>site.css</code>, the drawing parts, then each section in the table above.</li><li>Merge the two forms. Merge Proof into Hero, and Credentials into Quality &amp; safety.</li></ul><p class="done"><b>Done when</b> the page matches the prototype at 360, 390, 768, 1024 and 1440 px in paper and blueprint, the Settings preview shows it, and <code>SitePage.test.tsx</code> and <code>Live.test.tsx</code> are updated and pass.</p></div>
+    <div class="ph"><h3>3. New data</h3><ul class="l"><li>Project progress (opt-in), WhatsApp and social links, clients line, man-hours level, Google and sharing tags.</li></ul><p class="done"><b>Done when</b> each one can be set in the editor, appears after Publish, and stays hidden while empty. Add backend tests next to the existing website tests.</p></div>
+    <div class="ph"><h3>4. Project pages</h3><ul class="l"><li>A page per project with its photo gallery (the "Every project, with photos" link), drawn as a set of drawing sheets.</li></ul></div>
+  </div>
+</section>
+
+<section class="col stack">
+  <div class="dt"><div class="no">08</div><h2>Before it goes live</h2><span class="sc">Checks</span></div>
+  <ul class="check">
+    <li>No horizontal scrolling at 360 px. The register turns into cards on a phone.</li>
+    <li>Text contrast at least 4.5:1 in both modes. Red is used for marks only.</li>
+    <li>Dark mode follows the visitor's device, with no flash on load (<code>index.html</code> sets the class before paint).</li>
+    <li>Reduced motion: no line drawing, no pulse, no reveals.</li>
+    <li>Nothing on the page reads "sample", "TBC" or "owner to fill". Empty items are hidden.</li>
+    <li>An enquiry from the new form arrives in the Tender Pipeline with its type of work.</li>
+    <li>Apply buttons open the opening's application form. Staff login still works.</li>
+    <li>The hero photo is at least 1600 px wide and loads first (<code>fetchpriority="high"</code>). Other photos are lazy.</li>
+    <li>The owner sees it in the Settings preview and publishes it from the editor.</li>
+  </ul>
+</section>
+
+<section class="col stack">
+  <div class="dt"><div class="no">09</div><h2>Still needed from the owner</h2><span class="sc">These can arrive while the build goes on</span></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Item</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>30 to 40 site photos</td><td>At least 2000 px wide, a few drone shots. The current hero photo is 822 px wide and the whole site has 7 photos.</td></tr>
+      <tr><td>WhatsApp number</td><td>For the phone button. The office number is a landline.</td></tr>
+      <tr><td>Client names</td><td>Who may be named in the "Building for" line: APTIDCO, the Hyderabad developers?</td></tr>
+      <tr><td>Year founded, staff strength</td><td>For the figures row.</td></tr>
+      <tr><td>Credentials</td><td>Registration class, ISO number, GSTIN, plant list: only what we can show a copy of.</td></tr>
+      <tr><td>Our story</td><td>Founders and milestones for About and Our story.</td></tr>
+      <tr><td>Who may publish</td><td>Only the Master, or also staff given website access?</td></tr>
+      <tr><td>Progress in public</td><td>Whether "% done" may be shown for each project. It is off until ticked.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<footer class="col">Prototype and screenshots made 25 Nov 2026 with the photos already on the site. Figures marked "sample" are not real. The first plan with all three looks: <a href="https://claude.ai/artifact/GnE3mdvaigM2XRaMugW12s">Yalavarti Website Refresh</a>.</footer>

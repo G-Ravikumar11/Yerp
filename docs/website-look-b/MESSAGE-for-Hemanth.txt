@@ -1,0 +1,19 @@
+Hi Hemanth, please rebuild the company website (the public front page of Y ERP) in the new "Drawing Sheet" look. It has to look like an engineering drawing: paper with a faint grid, blueprint-blue lines, condensed capital headings and red-pen marks. Dark mode is a blueprint version.
+
+Full brief + working prototype: https://claude.ai/artifact/GoqRNpzJe9kPGWvxkYW3KE
+(Same files in the project folder: docs/website-look-b/ . Open prototype.html in a browser. You can copy its CSS.)
+
+Code: frontend/src/features/site/ (site.css, Sections.tsx, Live.tsx, Nav.tsx, Planner.tsx)
+
+Order of work:
+1. Make the website editor easy to find: a "Website" item in the main menu (frontend/src/lib/nav.ts) at /website, and an "Edit website" bar on the site for signed-in staff who can manage the website.
+2. New look, section by section, as in the brief. Merge the two enquiry forms into one. Show each project's progress only if it is ticked in the editor. Add a WhatsApp button for phones.
+3. New fields in the editor: WhatsApp, social links, client names, Google and WhatsApp share text and image.
+4. A page for each project with its photos.
+
+Rules:
+- Never show a figure, client or certificate we have not confirmed. Anything marked "sample" or "owner to fill" in the prototype stays hidden until it has a real value.
+- Check it at phone and laptop sizes, in light and dark. Keep the Settings preview and the existing tests working.
+- Show it to me in the preview before publishing.
+
+Still to come from me: site photos, WhatsApp number, client names, year founded, staff strength, credentials.

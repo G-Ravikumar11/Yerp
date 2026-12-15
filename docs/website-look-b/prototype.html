@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yalavarti Infra Projects | Look B prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* LOOK B · DRAWING SHEET
+   Layout: an engineering drawing sheet. Paper with a faint 24px grid, ink-blue hairlines, sections headed like drawing
+   titles (number in a circle, title, scale line), figures in title blocks, schedules as tables. Light = paper,
+   dark = blueprint (deep blue sheet, pale lines). One accent: red pen, for marks and the one thing to notice. */
+:root{
+  --paper:#f7f9fb; --sheet:#ffffff; --ink:#13263b; --text:#3a4a5c; --muted:#64788d;
+  --line:#1d4e89; --hair:#c9d5e2; --grid:rgba(29,78,137,.065); --tint:#eaf1f8;
+  --red:#c63b20; --cyan:#2f7fbf; --on-line:#ffffff; --shade:rgba(19,38,59,.08);
+  --cond:'Barlow Condensed','Arial Narrow',system-ui,sans-serif;
+  --body:'Barlow',system-ui,'Segoe UI',Arial,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+  --wrap:1200px; --gut:max(16px,env(safe-area-inset-left,0px)); --gutr:max(16px,env(safe-area-inset-right,0px));
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#0a2442; --sheet:#0e2d52; --ink:#f1f6fc; --text:#c9d9eb; --muted:#8fb0d2;
+  --line:#9fcaf2; --hair:#2b5582; --grid:rgba(159,202,242,.09); --tint:#123660;
+  --red:#ff8d6e; --cyan:#7cc4f5; --on-line:#0a2442; --shade:rgba(0,0,0,.3); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#0a2442; --sheet:#0e2d52; --ink:#f1f6fc; --text:#c9d9eb; --muted:#8fb0d2;
+  --line:#9fcaf2; --hair:#2b5582; --grid:rgba(159,202,242,.09); --tint:#123660;
+  --red:#ff8d6e; --cyan:#7cc4f5; --on-line:#0a2442; --shade:rgba(0,0,0,.3); color-scheme:dark}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--paper)}
+body{background:var(--paper);color:var(--text);font:400 17px/1.6 var(--body);-webkit-font-smoothing:antialiased;overflow-x:clip;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit;text-decoration:none}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+.wrap{width:100%;max-width:calc(var(--wrap) + 64px);margin-inline:auto;padding-left:max(32px,var(--gut));padding-right:max(32px,var(--gutr))}
+@media (max-width:640px){.wrap{padding-left:var(--gut);padding-right:var(--gutr)}}
+h1,h2,h3,h4{font-family:var(--cond);color:var(--ink);font-weight:700;text-transform:uppercase;letter-spacing:.01em;text-wrap:balance}
+.mono{font-family:var(--mono)}
+.num{font-variant-numeric:tabular-nums}
+.sample{display:inline-block;font:500 .62rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--red);border:1px dashed var(--red);padding:.2rem .3rem;border-radius:2px;vertical-align:middle;margin-left:.35rem}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;gap:.6rem;min-height:48px;padding:0 1.3rem;font:600 1rem/1 var(--cond);letter-spacing:.08em;text-transform:uppercase;border:1.5px solid var(--line);transition:background .2s,color .2s}
+.btn--solid{background:var(--line);color:var(--on-line)}
+.btn--solid:hover{background:var(--ink);border-color:var(--ink)}
+.btn--line{color:var(--line)}
+.btn--line:hover{background:var(--line);color:var(--on-line)}
+.arrow{font-family:var(--mono)}
+
+/* top strip + nav */
+.strip{background:var(--line);color:var(--on-line);font:500 .72rem/1 var(--mono);letter-spacing:.06em;text-transform:uppercase}
+.strip .wrap{display:flex;gap:1.2rem;align-items:center;min-height:34px;flex-wrap:wrap}
+.strip .r{margin-left:auto;display:flex;gap:1.2rem;align-items:center}
+.strip button{background:none;border:1px solid currentColor;padding:.25rem .45rem;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit}
+@media (max-width:760px){.strip .hide-s{display:none}}
+.nav{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1.5px solid var(--line)}
+.nav .wrap{display:flex;align-items:center;gap:1.5rem;min-height:68px}
+.brand{display:flex;align-items:center;gap:.7rem}
+.brand img{width:38px;height:38px;border-radius:6px}
+.brand b{font:700 1.3rem/1 var(--cond);color:var(--ink);letter-spacing:.04em;text-transform:uppercase}
+.brand small{display:block;font:500 .62rem/1.2 var(--mono);color:var(--muted);letter-spacing:.12em;margin-top:.2rem}
+.links{display:flex;gap:1.4rem;margin-left:auto;font:600 .95rem/1 var(--cond);letter-spacing:.07em;text-transform:uppercase;color:var(--ink)}
+.links a{padding:.4rem 0;border-bottom:2px solid transparent}
+.links a:hover{border-color:var(--red)}
+.menu{display:none;margin-left:auto;border:1.5px solid var(--line);color:var(--line);padding:.55rem .8rem;font:600 .9rem/1 var(--cond);letter-spacing:.08em;text-transform:uppercase;background:none}
+@media (max-width:980px){.links,.nav .btn{display:none}.menu{display:inline-block}}
+
+/* section heading: drawing title */
+.sec{padding-block:clamp(64px,9vw,120px);position:relative}
+.dtitle{display:grid;grid-template-columns:auto 1fr;gap:.2rem 1.1rem;align-items:center;margin-bottom:clamp(32px,4vw,56px)}
+.dtitle .no{grid-row:span 2;width:62px;height:62px;border:1.5px solid var(--line);border-radius:50%;display:grid;place-items:center;position:relative;color:var(--line);font:600 1.35rem/1 var(--cond)}
+.dtitle .no::after{content:"";position:absolute;left:0;right:0;top:50%;border-top:1.5px solid var(--line)}
+.dtitle .no span{position:absolute;top:8px;font-size:1.05rem}
+.dtitle .no i{position:absolute;bottom:9px;font:500 .55rem/1 var(--mono);font-style:normal;letter-spacing:.05em}
+.dtitle h2{font-size:clamp(2rem,4.4vw,3.4rem);line-height:.95}
+.dtitle .scale{font:500 .72rem/1.4 var(--mono);color:var(--muted);letter-spacing:.06em;text-transform:uppercase;border-top:1.5px solid var(--line);padding-top:.45rem;max-width:34rem}
+.lede{font-size:1.12rem;color:var(--text);max-width:60ch}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2.5rem 4rem;align-items:end}
+@media (max-width:860px){.split{grid-template-columns:1fr}}
+
+/* HERO */
+.hero{padding-block:clamp(40px,6vw,80px) 0}
+.hero__grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(28px,4vw,64px);align-items:center}
+@media (max-width:900px){.hero__grid{grid-template-columns:1fr}}
+.kicker{font:500 .76rem/1.3 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--red);display:flex;gap:.6rem;align-items:center;margin-bottom:1.1rem}
+.kicker::before{content:"";width:28px;border-top:1.5px solid var(--red)}
+.hero h1{font-size:clamp(2.9rem,7.2vw,5.9rem);line-height:.9;letter-spacing:0}
+.hero h1 em{font-style:normal;color:var(--line)}
+.hero p.sub{margin-top:1.4rem;font-size:1.15rem;max-width:44ch}
+.hero .ctas{display:flex;flex-wrap:wrap;gap:.8rem;margin-top:2rem}
+.frame{position:relative;padding:22px 0 0 22px}
+.frame img{width:100%;aspect-ratio:16/11;object-fit:cover;border:1.5px solid var(--line);background:var(--tint)}
+.dim{position:absolute;font:500 .66rem/1 var(--mono);color:var(--line);letter-spacing:.06em;text-transform:uppercase}
+.dim.t{top:0;left:22px;right:0;height:14px;border-left:1px solid var(--line);border-right:1px solid var(--line);text-align:center}
+.dim.t::before{content:"";position:absolute;left:0;right:0;top:7px;border-top:1px solid var(--line);transform-origin:left;animation:draw 1.1s .2s ease-out both}
+.dim.t span{position:relative;background:var(--paper);padding:0 .5rem;top:2px}
+.dim.l{left:0;top:22px;bottom:0;width:14px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.dim.l::before{content:"";position:absolute;top:0;bottom:0;left:7px;border-left:1px solid var(--line);transform-origin:top;animation:drawy 1.1s .2s ease-out both}
+.dim.l span{position:absolute;left:-2px;top:50%;transform:translate(-50%,-50%) rotate(-90deg);background:var(--paper);padding:0 .5rem;white-space:nowrap}
+@keyframes draw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes drawy{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.callout{position:absolute;right:-8px;bottom:24px;max-width:15rem;background:var(--sheet);border:1.5px solid var(--line);padding:.7rem .85rem;font-size:.86rem;line-height:1.4;box-shadow:6px 6px 0 var(--shade)}
+.callout b{display:block;font:600 .68rem/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--red);margin-bottom:.25rem}
+.callout::before{content:"";position:absolute;left:-46px;top:50%;width:46px;border-top:1px solid var(--line)}
+.callout::after{content:"";position:absolute;left:-50px;top:calc(50% - 4px);width:8px;height:8px;border-radius:50%;background:var(--red)}
+@media (max-width:600px){.callout{position:static;max-width:none;margin-top:.8rem}.callout::before,.callout::after{display:none}}
+
+/* title block of figures */
+.tblock{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.4fr);border:1.5px solid var(--line);background:var(--sheet);margin-top:clamp(40px,5vw,64px)}
+.tblock>div{padding:.9rem 1.1rem;border-right:1px solid var(--line);display:grid;gap:.15rem;align-content:start}
+.tblock>div:last-child{border-right:0}
+.tblock small{font:500 .64rem/1.3 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.tblock b{font:700 2.6rem/1 var(--cond);color:var(--ink)}
+.tblock .live{color:var(--red);font:500 .62rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;display:flex;gap:.35rem;align-items:center}
+.tblock .live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--red);animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.tblock .note{font-size:.88rem;line-height:1.45;color:var(--text)}
+.tblock .note b{font-size:1.05rem;display:block;margin-bottom:.2rem}
+@media (max-width:900px){.tblock{grid-template-columns:repeat(2,minmax(0,1fr))}.tblock>div{border-bottom:1px solid var(--line)}.tblock>div:nth-child(2n){border-right:0}.tblock>div:last-child{grid-column:1/-1;border-bottom:0}}
+
+.clients{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem 2rem;padding-block:1.4rem;border-bottom:1px solid var(--hair);margin-top:2rem}
+.clients small{font:500 .68rem/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.clients span{font:600 1.15rem/1 var(--cond);letter-spacing:.06em;text-transform:uppercase;color:var(--ink);opacity:.8}
+
+/* ABOUT: general notes */
+.notes{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(28px,5vw,72px)}
+@media (max-width:860px){.notes{grid-template-columns:1fr}}
+.notes ol{list-style:none;counter-reset:n;display:grid;gap:1.1rem}
+.notes li{counter-increment:n;display:grid;grid-template-columns:2.4rem 1fr;gap:.6rem;font-size:1.08rem}
+.notes li::before{content:counter(n) ".";font:600 1.1rem/1.5 var(--mono);color:var(--line)}
+.notes h3{font-size:1rem;letter-spacing:.12em;color:var(--muted);margin-bottom:1rem;font-family:var(--mono);font-weight:500}
+.group{border:1.5px solid var(--line);background:var(--sheet);padding:1.4rem;display:grid;gap:.7rem;align-content:start;align-self:start;position:relative;margin-top:2.4rem}
+.group::before{content:"REF.";position:absolute;top:-.6rem;left:1rem;background:var(--paper);padding:0 .4rem;font:500 .66rem/1.2 var(--mono);color:var(--muted);letter-spacing:.1em}
+.group b{font:700 1.5rem/1.05 var(--cond);text-transform:uppercase;color:var(--ink)}
+.group a.more{color:var(--line);font-weight:600}
+
+/* PROJECTS: register + sheets */
+.sec--tint{background:color-mix(in srgb,var(--tint) 60%,transparent);border-block:1.5px solid var(--line)}
+.filters{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}
+.chip{border:1px solid var(--line);color:var(--line);background:var(--sheet);padding:.45rem .8rem;font:600 .85rem/1 var(--cond);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--line);color:var(--on-line)}
+.reg{overflow-x:auto;border:1.5px solid var(--line);background:var(--sheet)}
+.reg table{border-collapse:collapse;width:100%;min-width:720px;font-size:.95rem}
+.reg th{font:500 .66rem/1.3 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-align:left;padding:.7rem .9rem;border-bottom:1.5px solid var(--line);background:var(--tint)}
+.reg td{padding:.75rem .9rem;border-bottom:1px solid var(--hair);vertical-align:middle}
+.reg tr:last-child td{border-bottom:0}
+.reg td.ref{font:500 .8rem var(--mono);color:var(--line)}
+.reg td.site{font:700 1.1rem/1.1 var(--cond);text-transform:uppercase;color:var(--ink);letter-spacing:.03em}
+.st{display:inline-flex;align-items:center;gap:.4rem;font:500 .7rem/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--line)}
+.st::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--red)}
+.bar{display:flex;align-items:center;gap:.6rem;font:500 .75rem var(--mono);color:var(--muted)}
+.bar i{flex:1;height:6px;background:var(--tint);border:1px solid var(--hair);position:relative;min-width:70px}
+.bar i::after{content:"";position:absolute;inset:0;width:var(--p);background:var(--line)}
+.sheets{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1.5rem;margin-top:2.5rem}
+@media (max-width:860px){.sheets{grid-template-columns:1fr}}
+.psheet{border:1.5px solid var(--line);background:var(--sheet);display:grid;grid-template-rows:auto 1fr}
+.psheet img{width:100%;aspect-ratio:16/10;object-fit:cover;border-bottom:1.5px solid var(--line)}
+.psheet .tb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.psheet .tb>div{padding:.7rem .9rem;border-right:1px solid var(--hair);display:grid;gap:.15rem;align-content:start}
+.psheet .tb>div:last-child{border-right:0}
+.psheet .tb>div.wide{grid-column:1/-1;border-right:0;border-bottom:1px solid var(--hair)}
+.psheet small{font:500 .6rem/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.psheet h3{font-size:1.45rem;line-height:1.05}
+.psheet .v{font-weight:600;color:var(--ink);font-size:.95rem}
+.side{display:grid;gap:1.5rem}
+.morelink{display:inline-flex;margin-top:1.8rem;color:var(--line);font:600 1rem/1 var(--cond);letter-spacing:.08em;text-transform:uppercase;gap:.5rem;border-bottom:1.5px solid var(--line);padding-bottom:.3rem}
+
+/* WHAT WE BUILD: detail tiles */
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:1.25rem}
+.tile{border:1.5px solid var(--line);background:var(--sheet);display:grid;grid-template-rows:auto 1fr;transition:transform .25s,box-shadow .25s}
+.tile:hover{transform:translate(-3px,-3px);box-shadow:6px 6px 0 var(--line)}
+.tile .ph{position:relative}
+.tile .ph img{width:100%;aspect-ratio:3/2;object-fit:cover;border-bottom:1.5px solid var(--line);filter:saturate(.9)}
+.tile .tag{position:absolute;left:.7rem;top:.7rem;background:var(--sheet);border:1px solid var(--line);font:500 .62rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--line);padding:.35rem .45rem}
+.tile .body{padding:1.1rem 1.15rem 1.2rem;display:grid;gap:.7rem;align-content:start}
+.tile h3{font-size:1.5rem;line-height:1}
+.tile p{font-size:.95rem}
+.tile ul{list-style:none;display:grid;gap:.3rem;font-size:.9rem;border-top:1px dashed var(--hair);padding-top:.7rem}
+.tile li{display:grid;grid-template-columns:1rem 1fr;gap:.3rem}
+.tile li::before{content:"+";font-family:var(--mono);color:var(--red)}
+.tile a{color:var(--line);font:600 .9rem/1 var(--cond);letter-spacing:.08em;text-transform:uppercase;margin-top:.2rem}
+.tile--wide{grid-column:span 2;grid-template-rows:none;grid-template-columns:1fr 1fr}
+.tile--wide .ph img{height:100%;aspect-ratio:auto;border-bottom:0;border-right:1.5px solid var(--line)}
+@media (max-width:640px){.tile--wide{grid-column:auto;grid-template-columns:1fr}.tile--wide .ph img{aspect-ratio:3/2;border-right:0;border-bottom:1.5px solid var(--line)}}
+
+/* HOW WE BUILD: chainage */
+.chain{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1rem;padding-top:3.2rem}
+.chain::before{content:"";position:absolute;left:0;right:0;top:1.2rem;border-top:2px solid var(--line)}
+.stage{position:relative;display:grid;gap:.5rem;align-content:start}
+.stage::before{content:"";position:absolute;top:-2.35rem;left:0;width:14px;height:14px;background:var(--paper);border:2px solid var(--line);border-radius:50%}
+.stage:last-child::before{background:var(--red);border-color:var(--red)}
+.stage .ch{font:500 .68rem/1 var(--mono);color:var(--muted);letter-spacing:.08em;position:absolute;top:-3.2rem;left:0}
+.stage h3{font-size:1.35rem;line-height:1}
+.stage p{font-size:.93rem}
+@media (max-width:900px){.chain{grid-template-columns:1fr;padding-top:0;padding-left:2.2rem;gap:1.8rem}
+  .chain::before{left:6px;right:auto;top:0;bottom:0;border-top:0;border-left:2px solid var(--line)}
+  .stage::before{top:.2rem;left:-2.2rem}.stage .ch{position:static}}
+
+/* QUALITY, SAFETY, CREDENTIALS */
+.qs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1.5px solid var(--line);background:var(--sheet)}
+.qs article{padding:1.4rem;border-right:1px solid var(--hair);display:grid;gap:.6rem;align-content:start}
+.qs article:last-child{border-right:0}
+.qs small{font:500 .64rem/1 var(--mono);letter-spacing:.1em;color:var(--red)}
+.qs h3{font-size:1.5rem;line-height:1}
+@media (max-width:860px){.qs{grid-template-columns:1fr}.qs article{border-right:0;border-bottom:1px solid var(--hair)}.qs article:last-child{border-bottom:0}}
+.creds{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2rem;margin-top:2.5rem;align-items:start}
+@media (max-width:860px){.creds{grid-template-columns:1fr}}
+.creds dl{border:1.5px solid var(--line);background:var(--sheet)}
+.creds dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);border-bottom:1px solid var(--hair)}
+.creds dl div:last-child{border-bottom:0}
+.creds dt{padding:.75rem .9rem;font:500 .7rem/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);border-right:1px solid var(--hair)}
+.creds dd{padding:.75rem .9rem;font-weight:600;color:var(--ink)}
+.hours{border:1.5px solid var(--line);padding:1.4rem;background:var(--sheet);display:grid;gap:.4rem}
+.hours b{font:700 clamp(2.8rem,6vw,4.4rem)/.9 var(--cond);color:var(--line)}
+
+/* START A PROJECT */
+.quote{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+@media (max-width:900px){.quote{grid-template-columns:1fr}}
+form.enq{border:1.5px solid var(--line);background:var(--sheet);display:grid;grid-template-columns:1fr 1fr}
+.fs{padding:1.1rem 1.2rem;border-bottom:1px solid var(--hair);grid-column:1/-1;display:grid;gap:.7rem}
+.f{padding:.9rem 1.2rem;border-bottom:1px solid var(--hair);display:grid;gap:.35rem}
+.f:nth-of-type(odd){border-right:1px solid var(--hair)}
+.f.full{grid-column:1/-1;border-right:0}
+@media (max-width:600px){form.enq{grid-template-columns:1fr}.f{border-right:0!important}}
+.f label,.fs legend,.fs .lg{font:500 .66rem/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.f input,.f select,.f textarea{border:0;border-bottom:1.5px solid var(--hair);background:transparent;padding:.4rem 0;font-size:1.02rem;color:var(--ink);border-radius:0}
+.f input:focus,.f select:focus,.f textarea:focus{outline:0;border-bottom-color:var(--red)}
+.types{display:flex;flex-wrap:wrap;gap:.45rem}
+.send{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between;padding:1rem 1.2rem}
+.send small{font-size:.85rem;color:var(--muted);max-width:32ch}
+.next{display:grid;gap:1rem}
+.next ol{list-style:none;counter-reset:s;display:grid;gap:1rem;border-left:1.5px solid var(--line);padding-left:1.4rem}
+.next li{counter-increment:s;position:relative;font-size:.98rem}
+.next li::before{content:counter(s);position:absolute;left:-2.25rem;top:-.1rem;width:1.6rem;height:1.6rem;border-radius:50%;background:var(--paper);border:1.5px solid var(--line);display:grid;place-items:center;font:600 .8rem/1 var(--mono);color:var(--line)}
+.next li b{color:var(--ink);display:block;font:700 1.15rem/1.1 var(--cond);text-transform:uppercase;letter-spacing:.03em}
+.direct{border:1.5px solid var(--line);background:var(--sheet);display:grid}
+.direct a{display:grid;grid-template-columns:5.5rem 1fr;gap:.6rem;padding:.85rem 1rem;border-bottom:1px solid var(--hair);align-items:center}
+.direct a:last-child{border-bottom:0}
+.direct small{font:500 .64rem/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.direct span{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.direct a:hover span{color:var(--red)}
+
+/* CAREERS */
+.jobs{border:1.5px solid var(--line);background:var(--sheet)}
+.job{display:grid;grid-template-columns:4rem minmax(0,1fr) auto;gap:1rem;align-items:center;padding:1.1rem 1.2rem;border-bottom:1px solid var(--hair)}
+.job:last-child{border-bottom:0}
+.job .ref{font:500 .78rem var(--mono);color:var(--line)}
+.job h3{font-size:1.4rem;line-height:1.05}
+.job p{font-size:.9rem;color:var(--muted)}
+@media (max-width:600px){.job{grid-template-columns:1fr}.job .ref{display:none}}
+
+/* FOOTER: the drawing's title block */
+footer{padding-block:3rem calc(2rem + env(safe-area-inset-bottom,0px))}
+.titleblock{display:grid;grid-template-columns:1.4fr 1.2fr 1fr 1fr;border:2px solid var(--line);background:var(--sheet)}
+.titleblock>div{padding:.9rem 1.1rem;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:grid;gap:.3rem;align-content:start}
+.titleblock>div:nth-child(4n){border-right:0}
+.titleblock>div.bot{border-bottom:0}
+.titleblock small{font:500 .6rem/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.titleblock .co{grid-row:span 2;display:grid;gap:.8rem;align-content:space-between;border-bottom:0}
+.titleblock .co b{font:700 1.9rem/.95 var(--cond);text-transform:uppercase;color:var(--ink)}
+.titleblock .v{font-weight:500;color:var(--ink);font-size:.95rem;overflow-wrap:anywhere}
+.titleblock a.v:hover{color:var(--red)}
+@media (max-width:860px){.titleblock{grid-template-columns:1fr 1fr}.titleblock .co{grid-column:1/-1;grid-row:auto;border-right:0;border-bottom:1px solid var(--line)}.titleblock>div{border-right:1px solid var(--line)!important;border-bottom:1px solid var(--line)!important}.titleblock>div:nth-child(odd):not(.co){border-right:0!important}}
+.fine{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.6rem;margin-top:1rem;font:500 .7rem/1.4 var(--mono);color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.fine a{border-bottom:1px solid var(--hair)}
+
+@media (max-width:640px){
+  .reg{overflow:visible;border:0;background:none}
+  .reg table,.reg tbody{display:block;min-width:0}
+  .reg thead{display:none}
+  .reg tr{display:grid;grid-template-columns:auto 1fr auto;gap:.2rem .8rem;align-items:center;border:1.5px solid var(--line);background:var(--sheet);padding:.8rem .9rem;margin-bottom:.6rem}
+  .reg tr[hidden]{display:none}
+  .reg td{padding:0;border:0}
+  .reg td:nth-child(3),.reg td:nth-child(5){display:none}
+  .reg td:nth-child(4){grid-column:2;grid-row:2;font-size:.85rem;color:var(--muted)}
+  .reg td:nth-child(6){grid-column:3;grid-row:1}
+  .reg td:nth-child(7){grid-column:1/-1}
+  .tile ul{display:none}
+  .tile--wide{grid-column:auto}
+}
+/* WhatsApp, phones only */
+.wa{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:30;display:none;align-items:center;gap:.5rem;background:#1f8f4e;color:#fff;border-radius:999px;padding:.8rem 1.1rem;font:600 .95rem/1 var(--cond);letter-spacing:.06em;text-transform:uppercase;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+@media (max-width:760px){.wa{display:inline-flex}}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="strip"><div class="wrap">
+  <span>Civil engineering &amp; construction</span><span class="hide-s">Andhra Pradesh · Telangana</span>
+  <span class="r"><a href="tel:+914040059348" class="hide-s">040 4005 9348</a><button type="button" id="theme" aria-label="Switch between paper and blueprint">Blueprint</button></span>
+</div></div>
+
+<header class="nav"><div class="wrap">
+  <a class="brand" href="#top"><img src="img/mark.png" alt="" width="38" height="38"><span><b>Yalavarti Infra</b><small>CIVIL · HYDERABAD</small></span></a>
+  <nav class="links" aria-label="Primary"><a href="#projects">Projects</a><a href="#build">What we build</a><a href="#process">How we build</a><a href="#quality">Quality</a><a href="#careers">Careers</a><a href="#contact">Contact</a></nav>
+  <a class="btn btn--solid" href="#quote">Request a quote</a>
+  <button class="menu" type="button">Menu</button>
+</div></header>
+
+<main id="top">
+<!-- 01 HERO -->
+<section class="hero"><div class="wrap">
+  <div class="hero__grid">
+    <div>
+      <p class="kicker">Homes · Townships · Roads · Water</p>
+      <h1>Built to the drawing, <em>from the plot to the keys.</em></h1>
+      <p class="sub">Civil engineering and construction: houses and villas, apartments, gated townships, and the roads, drains and water lines that serve them.</p>
+      <div class="ctas"><a class="btn btn--solid" href="#projects">See our projects <span class="arrow">→</span></a><a class="btn btn--line" href="#quote">Request a quote</a></div>
+    </div>
+    <div class="frame">
+      <div class="dim t"><span>APTIDCO · Giddaluru</span></div>
+      <div class="dim l"><span>Block C-2</span></div>
+      <img src="img/site1-lg.jpg" alt="APTIDCO housing at Giddaluru: aluminium formwork on block C-2" width="1200" height="744">
+      <p class="callout"><b>On site now</b>C-2 block: staircase and kicker aluminium formwork being fixed.</p>
+    </div>
+  </div>
+
+  <div class="tblock">
+    <div><small>Sites running now</small><b class="num">19</b><span class="live">Live from site records</span></div>
+    <div><small>Towns</small><b class="num">7</b></div>
+    <div><small>States</small><b class="num">2</b></div>
+    <div><small>Kinds of work</small><b class="num">7</b></div>
+    <div class="note"><b>One contractor</b>Approvals, design, structure, finishing and handover, with our own engineers on site.</div>
+  </div>
+
+  <div class="clients"><small>Building for</small><span>APTIDCO</span><span>Govt. of Andhra Pradesh</span><span>Private developers, Hyderabad</span><span class="sample">owner to confirm names</span></div>
+</div></section>
+
+<!-- 02 ABOUT -->
+<section class="sec" id="about"><div class="wrap">
+  <div class="dtitle"><div class="no"><span>01</span><i>ABOUT</i></div><h2>Civil works, start to finish</h2><p class="scale">General notes · read with the projects register</p></div>
+  <div class="notes">
+    <div>
+      <h3>General notes</h3>
+      <ol>
+        <li>Yalavarti Infra Projects builds houses, apartments and townships, and the civil infrastructure around them: roads, drainage, water supply and sewerage.</li>
+        <li>We take a project from the land and its approvals through design and construction to handover.</li>
+        <li>Work is inspected against the drawings and the specification before it is covered up or poured.</li>
+        <li><span>Our story, founders and milestones go here once confirmed. <span class="sample">owner to write</span></span></li>
+      </ol>
+    </div>
+    <aside class="group">
+      <b>Part of the Yalavarti Group</b>
+      <p>For building services (electrical, fire and plumbing), see our group company, Yalavarti Projects.</p>
+      <a class="more" href="https://www.yalavarti.com/" target="_blank" rel="noopener">yalavarti.com ↗</a>
+    </aside>
+  </div>
+</div></section>
+
+<!-- 03 PROJECTS -->
+<section class="sec sec--tint" id="projects"><div class="wrap">
+  <div class="split" style="margin-bottom:clamp(32px,4vw,56px)">
+    <div class="dtitle" style="margin:0"><div class="no"><span>02</span><i>PROJECTS</i></div><h2>Projects register</h2><p class="scale">Sites in hand · Andhra Pradesh &amp; Telangana</p></div>
+    <p class="lede">Every site we are building now. Progress comes straight from our planning records, so it is always current.</p>
+  </div>
+  <div class="filters" role="group" aria-label="Filter by state">
+    <button class="chip" type="button" aria-pressed="true" data-f="">All · 9</button>
+    <button class="chip" type="button" aria-pressed="false" data-f="AP">Andhra Pradesh · 6</button>
+    <button class="chip" type="button" aria-pressed="false" data-f="TS">Telangana · 3</button>
+  </div>
+  <div class="reg"><table>
+    <thead><tr><th>Ref</th><th>Site</th><th>Client / programme</th><th>Town</th><th>Work</th><th>Status</th><th>Progress <span class="sample">sample</span></th></tr></thead>
+    <tbody>
+      <tr data-s="AP"><td class="ref">S-01</td><td class="site">Nuzividu</td><td>APTIDCO housing</td><td>Nuzividu, AP</td><td>Housing blocks</td><td><span class="st">Ongoing</span></td><td><span class="bar"><i style="--p:38%"></i>38%</span></td></tr>
+      <tr data-s="AP"><td class="ref">S-02</td><td class="site">Tiruvuru</td><td>APTIDCO housing</td><td>Tiruvuru, AP</td><td>Housing blocks</td><td><span class="st">Ongoing</span></td><td><span class="bar"><i style="--p:54%"></i>54%</span></td></tr>
+      <tr data-s="AP"><td class="ref">S-03</td><td class="site">Ongole</td><td>APTIDCO housing</td><td>Ongole, AP</td><td>Housing blocks</td><td><span class="st">Ongoing</span></td><td><span class="bar"><i style="--p:47%"></i>47%</span></td></tr>
+      <tr data-s="AP"><td class="ref">S-04</td><td class="site">Addanki</td><td>APTIDCO housing</td><td>Addanki, AP</td><td>Housing blocks</td><td><span class="st">Ongoing</span></td><td><span class="bar"><i style="--p:29%"></i>29%</span></td></tr>
+      <tr data-s="AP"><td class="ref">S-05</td><td class="site">Giddaluru</td><td>APTIDCO housing</td><td>Giddaluru, AP</td><td>Housing blocks</td><td><span class="st">Ongoing</span></td><td><span class="bar"><i style="--p:62%"></i>62%</span></td></tr>
+      <tr data-s="AP"><td class="ref">S-06</td><td class="site">Visakhapatnam</td><td>High rise</td><td>Visakhapatnam, AP</td><td>High-rise structure</td><td><span class="st">Ongoing</span></td><td><span class="bar"><i style="--p:21%"></i>21%</span></td></tr>
+      <tr data-s="TS"><td class="ref">S-07</td><td class="site">Vision Anmaya</td><td>Private developer</td><td>Hyderabad, TS</td><td>Residential</td><td><span class="st">Ongoing</span></td><td><span class="bar"><i style="--p:44%"></i>44%</span></td></tr>
+      <tr data-s="TS"><td class="ref">S-08</td><td class="site">Vision Arusha</td><td>Private developer</td><td>Hyderabad, TS</td><td>Residential</td><td><span class="st">Ongoing</span></td><td><span class="bar"><i style="--p:33%"></i>33%</span></td></tr>
+      <tr data-s="TS"><td class="ref">S-09</td><td class="site">Steel Alpha</td><td>Private developer</td><td>Hyderabad, TS</td><td>Structure</td><td><span class="st">Ongoing</span></td><td><span class="bar"><i style="--p:58%"></i>58%</span></td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="sheets">
+    <article class="psheet">
+      <img src="img/site1-lg.jpg" alt="APTIDCO Giddaluru, block C-2" loading="lazy" width="1200" height="744">
+      <div class="tb">
+        <div class="wide"><small>Sheet S-05 · from site</small><h3>APTIDCO housing, Giddaluru</h3></div>
+        <div><small>Block</small><span class="v">C-2</span></div>
+        <div><small>Stage</small><span class="v">Structure</span></div>
+        <div><small>Shown</small><span class="v">Staircase &amp; kicker formwork</span></div>
+      </div>
+    </article>
+    <div class="side">
+      <article class="psheet">
+        <img src="img/site2.jpg" alt="APTIDCO Nuzividu, block A-05" loading="lazy" width="700" height="525">
+        <div class="tb">
+          <div class="wide"><small>Sheet S-01 · from site</small><h3>APTIDCO housing, Nuzividu</h3></div>
+          <div><small>Block</small><span class="v">A-05</span></div>
+          <div><small>Stage</small><span class="v">Structure</span></div>
+          <div><small>Shown</small><span class="v">Rebar &amp; Mivan formwork</span></div>
+        </div>
+      </article>
+    </div>
+  </div>
+  <a class="morelink" href="#projects">Every project, with photos <span class="arrow">→</span></a>
+</div></section>
+
+<!-- 04 WHAT WE BUILD -->
+<section class="sec" id="build"><div class="wrap">
+  <div class="split" style="margin-bottom:clamp(32px,4vw,56px)">
+    <div class="dtitle" style="margin:0"><div class="no"><span>03</span><i>SCOPE</i></div><h2>What we build</h2><p class="scale">Seven kinds of work · details 3.1 to 3.7</p></div>
+    <p class="lede">From a single house on your plot to a gated township with its roads, drains and water lines.</p>
+  </div>
+  <div class="tiles">
+    <article class="tile tile--wide"><div class="ph"><img src="img/hero.jpg" alt="Apartment towers in a gated township" loading="lazy"><span class="tag">Detail 3.1</span></div>
+      <div class="body"><h3>Gated townships &amp; layouts</h3><p>Plotted layouts and gated communities, with everything a township needs before the first family moves in.</p>
+      <ul><li>Site clearing, grading and levelling</li><li>Internal roads, footpaths and kerbs</li><li>Storm water drains and culverts</li><li>Compound walls, gates and security rooms</li><li>Clubhouses, parks and open spaces</li></ul><a href="#quote">Enquire about this →</a></div></article>
+    <article class="tile"><div class="ph"><img src="img/site2.jpg" alt="Residential blocks under construction" loading="lazy"><span class="tag">Detail 3.2</span></div>
+      <div class="body"><h3>Apartments</h3><p>Apartment blocks and residential towers, from the foundation to the finished flat.</p>
+      <ul><li>RCC framed structures</li><li>Stilt and basement parking</li><li>Staircases, lift wells and common areas</li></ul><a href="#quote">Enquire about this →</a></div></article>
+    <article class="tile"><div class="ph"><img src="img/rebar.jpg" alt="Reinforcement for a house foundation" loading="lazy"><span class="tag">Detail 3.3</span></div>
+      <div class="body"><h3>Houses &amp; villas</h3><p>Independent houses, villas and row houses, built on your plot to your drawings or to ours.</p>
+      <ul><li>Drawings and building permission</li><li>Foundation, RCC frame and masonry</li><li>Finishes, sumps and compound walls</li></ul><a href="#quote">Enquire about this →</a></div></article>
+    <article class="tile"><div class="ph"><img src="img/road.jpg" alt="Township road with drains" loading="lazy"><span class="tag">Detail 3.4</span></div>
+      <div class="body"><h3>Roads &amp; drainage</h3><p>Roads and the drains beside them, for layouts, campuses and public works.</p>
+      <ul><li>CC and bituminous roads</li><li>Storm water and roadside drains</li><li>Culverts and cross drainage</li></ul><a href="#quote">Enquire about this →</a></div></article>
+    <article class="tile"><div class="ph"><img src="img/water.jpg" alt="Water supply pipework" loading="lazy"><span class="tag">Detail 3.5</span></div>
+      <div class="body"><h3>Water supply &amp; sewerage</h3><p>The civil works that bring water to a site and carry it away.</p>
+      <ul><li>Mains and distribution lines</li><li>Sumps and overhead tanks</li><li>Sewer lines, manholes, STP civil works</li></ul><a href="#quote">Enquire about this →</a></div></article>
+    <article class="tile"><div class="ph"><img src="img/commercial.jpg" alt="Commercial building" loading="lazy"><span class="tag">Detail 3.6</span></div>
+      <div class="body"><h3>Commercial &amp; industrial</h3><p>Offices, shops, schools, warehouses and industrial sheds.</p>
+      <ul><li>Office, retail and school buildings</li><li>Warehouses and industrial sheds</li><li>Hard standings and yards</li></ul><a href="#quote">Enquire about this →</a></div></article>
+  </div>
+  <p style="margin-top:1.2rem;font-size:.95rem">Also: <b style="color:var(--ink)">civil structures</b>, including retaining walls, water tanks and reservoirs, compound walls, plant foundations and culverts (detail 3.7).</p>
+</div></section>
+
+<!-- 05 HOW WE BUILD -->
+<section class="sec sec--tint" id="process"><div class="wrap">
+  <div class="dtitle"><div class="no"><span>04</span><i>METHOD</i></div><h2>From the land to the keys</h2><p class="scale">Six stages, in the order they happen</p></div>
+  <ol class="chain" style="list-style:none">
+    <li class="stage"><span class="ch">STAGE 1</span><h3>Land &amp; approvals</h3><p>We check the plot, its title papers and the rules that apply, and take the plans through building permission.</p></li>
+    <li class="stage"><span class="ch">STAGE 2</span><h3>Design</h3><p>Architectural and structural drawings, the specification and a costed bill of quantities you can check line by line.</p></li>
+    <li class="stage"><span class="ch">STAGE 3</span><h3>Foundation</h3><p>Soil checked, the site set out, excavation and footings cast to the drawings.</p></li>
+    <li class="stage"><span class="ch">STAGE 4</span><h3>Structure</h3><p>Columns, beams and slabs, floor by floor, to the structural drawings.</p></li>
+    <li class="stage"><span class="ch">STAGE 5</span><h3>Finishing</h3><p>Masonry, plastering, flooring, doors, windows and paint, to the specification you agreed.</p></li>
+    <li class="stage"><span class="ch">STAGE 6</span><h3>Handover</h3><p>A walk-through with you, any snags put right, and the keys.</p></li>
+  </ol>
+</div></section>
+
+<!-- 06 QUALITY, SAFETY, CREDENTIALS -->
+<section class="sec" id="quality"><div class="wrap">
+  <div class="dtitle"><div class="no"><span>05</span><i>QA / HSE</i></div><h2>Checked work, safe sites</h2><p class="scale">Inspection, safety and the papers a tender asks for</p></div>
+  <div class="qs">
+    <article><small>HSE</small><h3>Health, safety &amp; environment</h3><p>Our sites work to a written safety plan, and every incident and near miss is recorded and investigated.</p></article>
+    <article><small>QA</small><h3>Quality</h3><p>Work is inspected against the drawings and the specification before it is covered up or poured. Anything that does not pass is recorded and put right.</p></article>
+    <article><small>QC</small><h3>Materials</h3><p>Cement, steel, aggregates and concrete are checked when they arrive and tested as the work goes on. The records are kept with the project.</p></article>
+  </div>
+  <div class="creds">
+    <dl aria-label="Credentials">
+      <div><dt>Contractor registration</dt><dd>Class and authority <span class="sample">owner to fill</span></dd></div>
+      <div><dt>ISO certification</dt><dd>Certificate number <span class="sample">owner to fill</span></dd></div>
+      <div><dt>GSTIN</dt><dd>From company settings <span class="sample">owner to fill</span></dd></div>
+      <div><dt>Plant &amp; machinery</dt><dd>Owned equipment list <span class="sample">owner to fill</span></dd></div>
+    </dl>
+    <div class="hours">
+      <small class="mono" style="font-size:.66rem;letter-spacing:.1em;color:var(--muted)">SAFE MAN-HOURS SINCE THE LAST LOST-TIME INJURY</small>
+      <b class="num">2,41,600</b><span class="sample" style="justify-self:start;margin:0">sample figure</span>
+      <p style="font-size:.92rem">Counted live from site attendance and incident records. Shown only once the figure passes a level the owner sets.</p>
+      <a class="btn btn--line" href="#quote" style="justify-self:start;margin-top:.6rem">Request documents</a>
+    </div>
+  </div>
+</div></section>
+
+<!-- 07 START A PROJECT -->
+<section class="sec sec--tint" id="quote"><div class="wrap">
+  <div class="dtitle"><div class="no"><span>06</span><i>ENQUIRY</i></div><h2>Start a project</h2><p class="scale">One form · it reaches our team directly</p></div>
+  <div class="quote">
+    <form class="enq" onsubmit="event.preventDefault();this.querySelector('.send small').textContent='Prototype: nothing was sent.'">
+      <fieldset class="fs" style="border:0;border-bottom:1px solid var(--hair)"><legend class="lg" style="margin-bottom:.7rem">Type of work</legend>
+        <div class="types" role="group">
+          <button type="button" class="chip" aria-pressed="true">House or villa</button><button type="button" class="chip" aria-pressed="false">Apartment</button><button type="button" class="chip" aria-pressed="false">Township or layout</button><button type="button" class="chip" aria-pressed="false">Road or drainage</button><button type="button" class="chip" aria-pressed="false">Commercial</button><button type="button" class="chip" aria-pressed="false">Something else</button>
+        </div></fieldset>
+      <div class="f"><label for="q-name">Your name</label><input id="q-name" autocomplete="name"></div>
+      <div class="f"><label for="q-phone">Phone</label><input id="q-phone" type="tel" autocomplete="tel"></div>
+      <div class="f"><label for="q-email">Email</label><input id="q-email" type="email" autocomplete="email"></div>
+      <div class="f"><label for="q-city">Site location</label><input id="q-city" placeholder="Area and city"></div>
+      <div class="f"><label for="q-area">Plot or built-up area</label><input id="q-area" placeholder="e.g. 2,400 sq ft"></div>
+      <div class="f"><label for="q-start">Expected start</label><select id="q-start"><option>Within 3 months</option><option>3 to 6 months</option><option>6 to 12 months</option><option>Not decided yet</option></select></div>
+      <div class="f full"><label for="q-msg">Anything else</label><textarea id="q-msg" rows="3"></textarea></div>
+      <div class="send"><small>Your enquiry goes straight to our team.</small><button class="btn btn--solid" type="submit">Send enquiry <span class="arrow">→</span></button></div>
+    </form>
+    <div class="next">
+      <ol>
+        <li><b>You send the enquiry</b>It reaches our tender team directly, with the type of work and site you chose.</li>
+        <li><b>We call you</b>To understand the plot, the drawings you have and the timeline.</li>
+        <li><b>Site visit &amp; estimate</b>A costed bill of quantities you can check line by line.</li>
+      </ol>
+      <div class="direct" id="contact">
+        <a href="tel:+914040059348"><small>Call</small><span class="num">040 4005 9348</span></a>
+        <a href="#"><small>WhatsApp</small><span>Number to add <span class="sample">owner</span></span></a>
+        <a href="mailto:info@yalavartiinfra.com"><small>Email</small><span>info@yalavartiinfra.com</span></a>
+        <a href="https://www.google.com/maps?q=Plot%201-109%2F21%2C%20Near%20RTA%20Office%2C%20Kondapur%2C%20Hyderabad%20500084" target="_blank" rel="noopener"><small>Office</small><span>Plot 1-109/21, Near RTA Office, Kondapur, Hyderabad 500084 ↗</span></a>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<!-- 08 CAREERS -->
+<section class="sec" id="careers"><div class="wrap">
+  <div class="split" style="margin-bottom:2rem">
+    <div class="dtitle" style="margin:0"><div class="no"><span>07</span><i>PEOPLE</i></div><h2>Build homes and townships with us</h2><p class="scale">Openings · posted from Recruitment</p></div>
+    <p class="lede">Engineers, supervisors and crew for our sites. Apply online. It takes a few minutes.</p>
+  </div>
+  <div class="jobs">
+    <div class="job"><span class="ref">J-01</span><div><h3>Site engineer (civil) <span class="sample">sample</span></h3><p>Giddaluru, AP · 2 to 5 years</p></div><a class="btn btn--solid" href="#careers">Apply</a></div>
+    <div class="job"><span class="ref">J-02</span><div><h3>Quantity surveyor <span class="sample">sample</span></h3><p>Hyderabad · 3+ years</p></div><a class="btn btn--solid" href="#careers">Apply</a></div>
+    <div class="job"><span class="ref">J-03</span><div><h3>Not listed?</h3><p>Send us your CV and we will keep it for the next opening.</p></div><a class="btn btn--line" href="mailto:info@yalavartiinfra.com">Send your CV</a></div>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <div class="titleblock">
+    <div class="co"><img src="img/mark.png" alt="" width="44" height="44"><b>Yalavarti<br>Infra Projects</b><small>Civil engineering &amp; construction</small></div>
+    <div><small>Office</small><span class="v">Plot 1-109/21, Near RTA Office, Kondapur, Hyderabad 500084</span></div>
+    <div><small>Call</small><a class="v num" href="tel:+914040059348">040 4005 9348</a></div>
+    <div><small>Email</small><a class="v" href="mailto:info@yalavartiinfra.com">info@yalavartiinfra.com</a></div>
+    <div class="bot"><small>Group company</small><a class="v" href="https://www.yalavarti.com/" target="_blank" rel="noopener">Yalavarti Projects ↗</a></div>
+    <div class="bot"><small>Sheet</small><span class="v mono">YIP-WEB · 1 of 1</span></div>
+    <div class="bot"><small>Rev.</small><span class="v mono" id="yr">2026</span></div>
+  </div>
+  <div class="fine"><span>© <span id="yr2">2026</span> Yalavarti Infra Projects</span><a href="#">Staff login</a></div>
+</div></footer>
+
+<a class="wa" href="#contact" aria-label="WhatsApp us">WhatsApp us</a>
+
+<script>
+(function(){
+  var root=document.documentElement, btn=document.getElementById('theme');
+  function dark(){var t=root.getAttribute('data-theme');return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches}
+  function label(){btn.textContent=dark()?'Paper':'Blueprint'}
+  btn.addEventListener('click',function(){root.setAttribute('data-theme',dark()?'light':'dark');label()});
+  label();
+  var y=new Date().getFullYear();document.getElementById('yr').textContent=y;document.getElementById('yr2').textContent=y;
+  var chips=document.querySelectorAll('.filters .chip'), rows=document.querySelectorAll('.reg tbody tr');
+  chips.forEach(function(c){c.addEventListener('click',function(){var f=c.dataset.f;chips.forEach(function(o){o.setAttribute('aria-pressed',o===c?'true':'false')});rows.forEach(function(r){r.hidden=!!f&&r.dataset.s!==f})})});
+  document.querySelectorAll('.types .chip').forEach(function(c,i,all){c.addEventListener('click',function(){all.forEach(function(o){o.setAttribute('aria-pressed',o===c?'true':'false')})})});
+})();
+</script>
+</body>
+</html>

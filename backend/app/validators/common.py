@@ -68,7 +68,7 @@ def validate_job_money(name, value):
         raise HTTPException(status_code=400, detail=f"{name} must be a number")
     if amount < 0:
         raise HTTPException(status_code=400, detail=f"{name} cannot be negative")
-    if amount > 1_000_000_000:
+    if amount > 10_000_000_000:
         raise HTTPException(status_code=400, detail=f"{name} is unrealistically large")
     return money(amount)
 
