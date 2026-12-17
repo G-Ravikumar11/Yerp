@@ -959,14 +959,34 @@ def wo_update_order(order_id: int, body: WorkOrderHeadIn, request: Request,
             409, order.wo_number + " is " + order.status.lower() +
                  " and cannot be edited. Amend it instead.")
     before = wo_snapshot(order)
+    old_number = (order.wo_number or "").strip()
     wo_take_head(db, client, order, body, creating=False)
 
+    manual_number = None
+    if body.wo_number is not None:
+        cleaned = body.wo_number.strip()
+        if not cleaned:
+            raise HTTPException(400, "Give the work order a number or name.")
+        if len(cleaned) > 120:
+            raise HTTPException(400, "Work order number/name is too long (max 120 characters).")
+        if cleaned != old_number:
+            dup = db.query(models.DBSubcontractOrder.id).filter(
+                models.DBSubcontractOrder.client_id == client.id,
+                models.DBSubcontractOrder.id != order.id,
+                sqlfunc.lower(models.DBSubcontractOrder.wo_number) == cleaned.lower(),
+            ).first()
+            if dup:
+                raise HTTPException(409, "Another work order already uses %s." % cleaned)
+            order.wo_number = cleaned
+            manual_number = cleaned
+
     # The department is decided, not typed: the raiser's, or for an order the Master raised, its kind of work's - which can
-    # be set or changed while it is a draft. The number carries the department, so a change reissues it.
+    # be set or changed while it is a draft. The number carries the department, so a change reissues it unless edited manually.
     dept = wo_department_for(db, client.id, order.submitted_by, order.work_type or "")
     if dept != (order.department or ""):
         order.department = dept
-        order.wo_number = next_wo_number(db, client.id, dept, order.commencement_date)
+        if manual_number is None:
+            order.wo_number = next_wo_number(db, client.id, dept, order.commencement_date)
 
     recost_order(db, order)
     changes = wo_changes(before, order)

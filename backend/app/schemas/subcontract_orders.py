@@ -62,6 +62,7 @@ class ProjectBudgetIn(BaseModel):
 
 
 class WorkOrderHeadIn(BaseModel):
+    wo_number: Optional[str] = None
     business_unit_id: Optional[int] = None
     contractor_id: Optional[int] = None
     job_id: Optional[int] = None

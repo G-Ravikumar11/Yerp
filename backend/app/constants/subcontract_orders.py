@@ -89,7 +89,7 @@ WO_BILLING_CYCLES = ("", "Monthly", "Fortnightly", "On milestone", "On completio
 # history shows, because "completion_date" on a history line reads as a
 # database and "Completion" reads as a decision.
 WO_TRACKED = (
-    ("contractor_id", "Contractor"), ("job_id", "Project"), ("work_type", "Work type"),
+    ("wo_number", "Order number"), ("contractor_id", "Contractor"), ("job_id", "Project"), ("work_type", "Work type"),
     ("subject", "Subject"), ("commencement_date", "Commencement"),
     ("completion_date", "Completion"), ("defect_liability_months", "Defect liability"),
     ("gst_rate", "GST %"), ("tds_rate", "TDS %"), ("retention_percent", "Retention %"),

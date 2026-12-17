@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Copy, Download, FileText, Mail, Save, Share2, Trash2 } from 'lucide-react'
+import { ArrowLeft, Copy, Download, FileText, Mail, Pencil, Save, Share2, Trash2 } from 'lucide-react'
 import { ShareOrderDialog } from './ShareOrderDialog'
 import { SendEmailDialog } from '@/components/data/SendEmailDialog'
 import { Badge, Button, ConfirmDialog, Field, Input, Skeleton, Stat, StatGrid, StatusBadge, Tabs } from '@/components/ui'
@@ -86,6 +86,7 @@ function OrderEditor({ order, reseed }: { order: Order; reseed: () => void }) {
   const [todayIso] = useState(today)
   const [override, setOverride] = useState(false)
   const [costCentre, setCostCentre] = useState(false)
+  const [editingNo, setEditingNo] = useState(false)
 
   // What the form started from - not the latest copy from the server. A change made on the
   // server (charging the lines to a cost centre) must not read as something the person edited.
@@ -165,7 +166,47 @@ function OrderEditor({ order, reseed }: { order: Order; reseed: () => void }) {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="font-mono text-2xl font-semibold sm:text-3xl">{order.wo_number}</h1>
+              {editable && editingNo ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    aria-label="Work order number"
+                    value={head.wo_number}
+                    onChange={(e) => setHead((h) => ({ ...h, wo_number: e.target.value }))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        setHead((h) => ({ ...h, wo_number: h.wo_number.trim() || order.wo_number }))
+                        setEditingNo(false)
+                      } else if (e.key === 'Escape') {
+                        setHead((h) => ({ ...h, wo_number: order.wo_number }))
+                        setEditingNo(false)
+                      }
+                    }}
+                    maxLength={120}
+                    autoFocus
+                    className="h-10 w-72 max-w-full font-mono text-xl font-semibold sm:w-80 sm:text-2xl"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setHead((h) => ({ ...h, wo_number: h.wo_number.trim() || order.wo_number }))
+                      setEditingNo(false)
+                    }}
+                  >
+                    Done
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <h1 className="font-mono text-2xl font-semibold sm:text-3xl">{head.wo_number || order.wo_number}</h1>
+                  {editable && (
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label="Edit work order number" title="Edit work order number" onClick={() => setEditingNo(true)}>
+                      <Pencil />
+                    </Button>
+                  )}
+                </div>
+              )}
               <StatusBadge status={order.status} />
               {order.amendment_no > 0 && <Badge tone="neutral">Revision {order.amendment_no}</Badge>}
             </div>

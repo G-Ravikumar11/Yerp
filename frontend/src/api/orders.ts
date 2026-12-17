@@ -191,6 +191,7 @@ export interface OrderSummary {
 
 /** What the order header form sends - the whole of it, every time. */
 export interface OrderHead {
+  wo_number: string
   business_unit_id: number | null
   contractor_id: number | null
   job_id: number | null

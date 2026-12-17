@@ -127,6 +127,42 @@ def test_changing_the_discipline_on_a_draft_reissues_the_number(tenant):
     assert res.json()["order"]["department"] == "Electrical"
 
 
+def test_draft_work_order_number_can_be_edited_manually(tenant):
+    first = draft(tenant, department="STP")
+    second = draft(tenant, department="STP")
+
+    # Manual edit sticks even when department changes in the same save
+    res = tenant.put("/api/wo/orders/%d" % second["id"], json={
+        "wo_number": "WO/CUSTOM/TOWER-A/01",
+        "work_type": dept_work_type(tenant, "Electrical"),
+        "subject": second["subject"],
+    })
+    assert res.status_code == 200, res.text
+    updated = res.json()["order"]
+    assert updated["wo_number"] == "WO/CUSTOM/TOWER-A/01"
+    assert any("Order number:" in h["comments"] and "WO/CUSTOM/TOWER-A/01" in h["comments"]
+               for h in updated["history"] if h["action"] == "EDIT")
+
+    # Blank number is rejected
+    blank = tenant.put("/api/wo/orders/%d" % second["id"], json={"wo_number": "   ", "subject": second["subject"]})
+    assert blank.status_code == 400
+
+    # Duplicate number (case-insensitive) on another order is rejected
+    dup = tenant.put("/api/wo/orders/%d" % second["id"],
+                     json={"wo_number": first["wo_number"].lower(), "subject": second["subject"]})
+    assert dup.status_code == 409
+
+    # Sending the existing wo_number unchanged still reissues on discipline change
+    third = draft(tenant, department="STP")
+    reissue = tenant.put("/api/wo/orders/%d" % third["id"], json={
+        "wo_number": third["wo_number"],
+        "work_type": dept_work_type(tenant, "Electrical"),
+        "subject": third["subject"],
+    })
+    assert reissue.status_code == 200
+    assert reissue.json()["order"]["wo_number"].split("/")[2] == "ELECTR"
+
+
 # --- What it is worth -------------------------------------------------------
 
 def test_gst_is_added_and_tds_is_withheld(tenant):

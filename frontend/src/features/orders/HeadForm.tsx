@@ -5,6 +5,7 @@ const BILLING_CYCLES = ['Monthly', 'Fortnightly', 'On milestone', 'On completion
 
 export function headFrom(o: Order): OrderHead {
   return {
+    wo_number: o.wo_number,
     business_unit_id: o.business_unit_id,
     contractor_id: o.contractor_id,
     job_id: o.job_id,
