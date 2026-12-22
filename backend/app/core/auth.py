@@ -204,7 +204,7 @@ def session_can(request, db, permission) -> bool:
 
 def refuse_ho_coordinator(request, db, what):
     """The HO Coordinator follows things up; it does not start them. Refuses it, and only it, when it
-    tries to create `what` (a project, a tender, a bill, a variation). Everybody else is unaffected."""
+    tries to create `what` (a tender, a bill, a variation). Everybody else is unaffected."""
     try:
         get_client_user(request, db)
         return

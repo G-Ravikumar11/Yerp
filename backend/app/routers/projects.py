@@ -16,7 +16,7 @@ from app.constants.projects import DRAWING_DISCIPLINES, JOB_CLOSED_STATUSES, JOB
 from app.core import job_lock
 from app.core.audit import log_audit
 from app.core import checks
-from app.core.auth import (get_client_user, owned_or_404, refuse_ho_coordinator, require_erp_read, require_items_access, require_owner,
+from app.core.auth import (get_client_user, owned_or_404, require_erp_read, require_items_access, require_owner,
                             session_person, wo_actor)
 from app.core.auth import holds_master_or, master_or  # noqa: F401
 from app.core.cache import cached_read
@@ -277,7 +277,6 @@ def project_timing(start, end):
 
 @router.post("/api/jobs")
 def create_job(body: JobIn, request: Request, db: Session = Depends(get_db)):
-    refuse_ho_coordinator(request, db, "Projects")
     client = require_items_access(request, db, "workorders.manage")
     name = (body.name or "").strip()
     if not name:

@@ -319,13 +319,12 @@ def test_the_order_ho_qs_raises_still_goes_to_the_project_manager_first(tenant):
     assert _route(tenant, qs)[0] == "%s %s" % (pm["first_name"], pm["last_name"])
 
 
-# --- The coordinator follows up; it starts nothing ------------------------------------------
+# --- The coordinator follows up; it creates projects and starts nothing else ----------------
 
-def test_the_coordinator_starts_no_project_tender_bill_or_variation_but_ho_qs_can(tenant, portal):
+def test_the_coordinator_starts_no_tender_bill_or_variation_but_ho_qs_can(tenant, portal):
     job = project(tenant)
     co = sign_in(portal, person(tenant, "ho_coordinator"))
-    for url, body in (("/api/jobs", {"name": "Another", "customer_name": "x"}),
-                      ("/api/estimates", {"title": "Tender", "job_id": job["id"]}),
+    for url, body in (("/api/estimates", {"title": "Tender", "job_id": job["id"]}),
                       ("/api/ra-bills", {"work_order_id": 1}),
                       ("/api/variations", {"work_order_id": 1, "title": "v"}),
                       ("/api/sub-bills", {"order_id": 1})):
@@ -335,6 +334,13 @@ def test_the_coordinator_starts_no_project_tender_bill_or_variation_but_ho_qs_ca
     qs = sign_in(portal, person(tenant, "ho_qs"))
     assert qs.post("/api/estimates", json={"title": "Tender", "job_id": job["id"]}).status_code == 200
     assert qs.post("/api/jobs", json={"name": "QS job", "customer_name": "x"}).status_code == 200
+
+
+def test_the_coordinator_creates_a_project_and_sees_it(tenant, portal):
+    co = sign_in(portal, person(tenant, "ho_coordinator"))
+    made = co.post("/api/jobs", json={"name": "Coordinator job", "customer_name": "x"})
+    assert made.status_code == 200, made.text
+    assert "Coordinator job" in [j["name"] for j in co.get("/api/jobs").json()["jobs"]]
 
 
 def test_register_subcontractors_can_be_given_to_anybody_and_opens_the_vendor_code_too(tenant, portal):

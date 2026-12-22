@@ -376,7 +376,7 @@ HR_ONLY_ROLES = frozenset({"hr", "owner"})
 PEOPLE_VIEW = "people.view"
 PEOPLE_RIGHTS = frozenset({"people.manage", "payroll.manage", "recruitment.manage", "attendance.view_team", "leave.approve"})
 READ_METHODS = frozenset({"GET", "HEAD"})
-# The HO Coordinator follows up and keeps drafts current; it starts nothing new: no project, tender, bill
+# The HO Coordinator follows up and keeps drafts current; it opens projects, but starts no tender, bill
 # or variation. (It still edits what is already open.)
 HO_FOLLOW_UP_ONLY_ROLES = frozenset({"ho_coordinator"})
 # What is said to somebody who tries one of them: who does it instead.
@@ -545,9 +545,9 @@ PERMISSION_ROLES = [
         "description": "Head office coordinator - the middleman between the sites and the heads. Sees every "
                        "vendor, work order, BOQ and bill on every site, follows up whatever is waiting, keeps "
                        "drafts up to date, and signs work orders and bills on their way up when somebody reports "
-                       "to them. Starts nothing new: no vendor codes, work orders, BOQs, projects, tenders, bills "
-                       "or variations.",
-        "permissions": list(_HEAD_OFFICE) + ["subcontracts.approve", "bills.approve", "boq.prices" ,"projects.create"],
+                       "to them. Creates projects, but starts nothing else new: no vendor codes, work orders, "
+                       "BOQs, tenders, bills or variations.",
+        "permissions": list(_HEAD_OFFICE) + ["subcontracts.approve", "bills.approve", "boq.prices"],
     },
     # ONE FOR EACH LEVEL (L1 - L19) that had no access level of its own. Project manager (L5) and HO Coordinator
     # (L3) already exist and are left as they are. Ranks keep the ladder rules: from rank 3 up every portal, and
