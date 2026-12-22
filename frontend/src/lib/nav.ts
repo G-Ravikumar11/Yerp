@@ -57,6 +57,7 @@ export const STORE_STEPS: StoreStep[] = [
 /** The rest of the store, after the steps: less often, still one click from the menu. */
 export const STORE_MORE: { label: string; path: string; perm: string; say: string }[] = [
   { label: 'Low Stock', path: '/store/low-stock', perm: STORE_DESK_PERM + '|store.admin', say: 'Materials running out. Order these.' },
+  { label: 'Suppliers', path: '/store/suppliers', perm: 'purchase.manage', say: 'Add a new supplier, or change one.' },
   { label: 'Supplier Quotes', path: '/store/enquiries', perm: 'purchase.manage', say: 'Ask suppliers for rates and compare.' },
   { label: 'Fixed Rates (Rate Contracts)', path: '/store/rate-contracts', perm: 'purchase.manage', say: 'Rates agreed with a supplier for the year.' },
   { label: 'Move Stock (Transfer)', path: '/store/hub/control/transfer', perm: 'store.control.view|store.admin', say: 'Send stock from one store to another.' },

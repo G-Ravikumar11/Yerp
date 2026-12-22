@@ -62,7 +62,7 @@ await toastsGone(page)
 // Suppliers
 await clickText(page, 'button[role=tab]', 'Suppliers')
 await page.waitForSelector('table[aria-label=Suppliers]')
-await page.evaluate(() => [...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === 'Supplier').click())
+await page.evaluate(() => [...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === 'New supplier').click())
 await page.waitForSelector('#sp-name')
 await fill(page, '#sp-name', `QA Cement Co ${stamp}`)
 await fill(page, '#sp-supplies', 'Cement')

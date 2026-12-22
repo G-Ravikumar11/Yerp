@@ -7,16 +7,18 @@ import { adoptSuppliers, ledgerKeys, useSuppliers, type Supplier } from '@/api/l
 import { StatementModal } from './StatementModal'
 import { SupplierModal } from './SupplierModal'
 import { useAction } from '@/lib/mutate'
+import { useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
 
 /** The supplier master. Names already used on orders and bills can be adopted into it in one go. */
 export function SuppliersTab() {
   const q = useSuppliers()
+  const { can } = useSession()
   const [editing, setEditing] = useState<Supplier | null>(null)
   const [creating, setCreating] = useState(false)
   const [statement, setStatement] = useState<Supplier | null>(null)
-  const adopt = useAction(() => adoptSuppliers(), { invalidate: [ledgerKeys.all, ['suppliers']], success: (r) => r.message ?? 'Done' })
+  const adopt = useAction(() => adoptSuppliers(), { invalidate: [ledgerKeys.all, ['suppliers'], ['rfq', 'suppliers']], success: (r) => r.message ?? 'Done' })
   const missing = q.data?.unregistered ?? []
   // The bank's payment file cannot pay a supplier without an account and a proper IFSC.
   const all = q.data?.suppliers ?? []
@@ -39,7 +41,7 @@ export function SuppliersTab() {
       align: 'right',
       cell: (s) => (
         <div className="flex justify-end gap-1.5">
-          <Button size="sm" variant="outline" onClick={() => setStatement(s)}>Statement</Button>
+          {can('bills.view_all') && <Button size="sm" variant="outline" onClick={() => setStatement(s)}>Statement</Button>}
           <Button size="sm" variant="outline" onClick={() => setEditing(s)}>Edit</Button>
         </div>
       ),
@@ -50,7 +52,7 @@ export function SuppliersTab() {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Button size="sm" onClick={() => setCreating(true)}><Plus /> Supplier</Button>
+        <Button size="sm" onClick={() => setCreating(true)}><Plus /> New supplier</Button>
         {missing.length > 0 && (
           <div className="rounded-lg border border-warning/50 px-3 py-2 text-[13px]">
             <strong>{missing.length}</strong> supplier name{missing.length === 1 ? '' : 's'} on orders and bills are not in the master yet ({missing.slice(0, 4).join(', ')}

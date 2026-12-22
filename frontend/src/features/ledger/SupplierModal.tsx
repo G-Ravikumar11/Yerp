@@ -18,7 +18,7 @@ function Form({ supplier, presetName, onClose }: { supplier: Supplier | null; pr
   const [f, setF] = useState<SupplierInput>(() => (supplier ? { ...blank(), ...supplier } : { ...blank(), name: presetName ?? '' }))
   const set = (k: keyof SupplierInput) => (e: React.ChangeEvent<HTMLInputElement>) => setF((s) => ({ ...s, [k]: e.target.value }))
   const up = (k: keyof SupplierInput) => (e: React.ChangeEvent<HTMLInputElement>) => setF((s) => ({ ...s, [k]: e.target.value.toUpperCase() }))
-  const save = useAction(() => saveSupplier(supplier?.id ?? null, f), { invalidate: [ledgerKeys.all, ['suppliers']], success: (r) => `${r.code} ${r.name} saved`, onSuccess: onClose })
+  const save = useAction(() => saveSupplier(supplier?.id ?? null, f), { invalidate: [ledgerKeys.all, ['suppliers'], ['rfq', 'suppliers']], success: (r) => `${r.code} ${r.name} saved`, onSuccess: onClose })
   return (
     <div>
       <div className="grid gap-4 sm:grid-cols-2">

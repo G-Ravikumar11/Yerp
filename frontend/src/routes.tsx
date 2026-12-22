@@ -56,6 +56,7 @@ export const SCREENS: Screen[] = [
   { path: '/projects/boq/rates', Component: page(() => import('@/features/boq/SiteRatesPage')) },
   { path: '/projects/boq/:id', Component: page(() => import('@/features/boq/BoqPage')) },
   { path: '/store/items', Component: page(() => import('@/features/store/items/ItemsPage')) },
+  { path: '/store/suppliers', Component: page(() => import('@/features/store/SuppliersPage')) },
   { path: '/store/rate-contracts', Component: page(() => import('@/features/items/RateContractsPage')) },
   { path: '/subcontractors/work-orders', Component: page(() => import('@/features/orders/OrdersPage')) },
   { path: '/subcontractors/measurement-book', Component: page(() => import('@/features/measurement/MeasurementBookPage')) },
