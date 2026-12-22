@@ -282,12 +282,13 @@ def test_each_single_documents_workbook_is_given_who_raised_it():
 
 
 def test_nothing_draws_a_pdf_outside_the_engines_that_put_the_line_in():
-    known = {"documents/form_pdf.py", "documents/wo_pdf.py", "services/programme_pdf.py",
-             "services/store_codes.py"}                                  # sticky labels: a QR and a code, with no foot to a page
+    unfooted = {"services/store_codes.py",      # sticky labels: a QR and a code, with no foot to a page
+                "documents/hr_letter.py"}       # a letter to the employee: the owner wants no "Raised by" on it (22 Dec 2026)
+    known = {"documents/form_pdf.py", "documents/wo_pdf.py", "services/programme_pdf.py"} | unfooted
     drawn = {p for p, t in _sources() if "BaseDocTemplate(" in t or "SimpleDocTemplate(" in t or "canvas.Canvas(" in t}
     assert drawn == known
     for p, t in _sources():
-        if p in known - {"services/store_codes.py"}:
+        if p in known - unfooted:
             assert "draw_raised_by(" in t, p
 
 
