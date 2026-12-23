@@ -63,7 +63,7 @@ export const PAGE_INFO: Record<string, string> = {
   '/subcontractors/registers': 'Recoveries and kinds of work: the material issued to contractors and taken back off their bills, and the kinds of work that orders are raised for.',
   '/subcontractors/compliance': 'Each subcontractor\'s statutory papers - registrations, insurance, licences - with expiry dates so nothing lapses unnoticed.',
 
-  '/store/items': "The store's one list: every material with what it opened with, received, issued and has now. Add material here or upload it from Excel; receipts, requests and issues are made from this list.",
+  '/store/items': "The store's one list: every material with what it opened with, received, issued and has now. Add new items here or from Excel; receipts, requests and issues are made from it. The Master can delete items.",
   '/store/suppliers': 'Everybody material is bought from: add a new supplier with their GSTIN, phone and bank details, or change one. The same list accounts uses.',
   '/store/rate-contracts': 'Rates agreed with a supplier for chosen items, usually for a year. Orders to that supplier pick them up, and you are told before a contract ends.',
   '/store/enquiries': 'Send an enquiry to several suppliers and compare their quotes side by side before ordering.',

@@ -47,7 +47,7 @@ export function ItemModal({ storeId, storeName, item, name = '', categories, uni
   const ready = !!f.name.trim() && !!f.unit && (!Number(f.stock) || f.rate !== '')
   const at = `store=${storeId}&item=${item?.item_id ?? 0}`
   return (
-    <Modal open onOpenChange={(o) => !o && onClose()} size="lg" title={item ? item.name : 'Add a material'}
+    <Modal open onOpenChange={(o) => !o && onClose()} size="lg" title={item ? item.name : 'Add new item'}
       description={item ? `${item.code} in ${storeName}` : `It goes on the item list of ${storeName}. Receipts and issues are made from this list.`}
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">

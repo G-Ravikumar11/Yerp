@@ -332,13 +332,25 @@ def read_upload(content):
     raise HTTPException(400, "The sheet needs the headings Material and Unit. Download the template to see them.")
 
 
+def new_material(db, client_id, v, code, category, who):
+    """A material of the company, not added to the session yet. A name too long for its box is cut there and kept whole in the description."""
+    from app.services.item_master import CATEGORY_BY_KIND, dup_key
+    name = v["name"]
+    short = name if len(name) <= 200 else name[:200].rsplit(" ", 1)[0].rstrip(" ,.-/")
+    fields = {"item_name": short, "units_of_measure": v["unit"], "make": v.get("make") or "", "specification": ""}
+    return models.DBItem(client_id=client_id, kind="RM", item_code=code, description=name, item_type="Purchased", category=CATEGORY_BY_KIND["RM"],
+                         sub_category="RM", item_category=category, hsn_code=v.get("hsn") or "", purchase_rate=float(v.get("rate") or 0),
+                         weight_per_piece_kg=v.get("weight"), is_active=True, dup_key=dup_key(client_id, "RM", fields),
+                         created_by_name=who, updated_by_name=who, **fields)
+
+
 def upload(db, store, content, who):
     """Put a sheet of materials on the list: all of it, or none of it and what is wrong with each row.
     Returns {added, already, created, repeated, weigh, opening: [{item_id, qty, rate, uom}]}; the caller makes the opening
     stock of the last. A material on more than one row is taken once (`repeated`), unless the rows give different stock. Steel
     counted in pieces with no weight comes in and is listed in `weigh`: until it has one it cannot be issued past the BBS check."""
     from app.services import steel_allowance as steel
-    from app.services.item_master import CATEGORY_BY_KIND, clean_code, dup_key
+    from app.services.item_master import clean_code
     given = read_upload(content)
     if not given:
         raise HTTPException(400, "There is no material on that sheet.")
@@ -403,12 +415,7 @@ def upload(db, store, content, who):
     codes = iter(issue_item_codes(db, len([p for p in fresh if not p["code"]]), codes_taken | {p["code"] for p in fresh if p["code"]}))
     known = {}
     for p in fresh:
-        short = p["name"] if len(p["name"]) <= 200 else p["name"][:200].rsplit(" ", 1)[0].rstrip(" ,.-/")
-        fields = {"item_name": short, "units_of_measure": p["unit"], "make": p["make"], "specification": ""}
-        p["item"] = models.DBItem(client_id=store.client_id, kind="RM", item_code=p["code"] or next(codes), description=p["name"], item_type="Purchased",
-                                  category=CATEGORY_BY_KIND["RM"], sub_category="RM", item_category=ensure_category(db, store.client_id, p["category"], known),
-                                  hsn_code=p["hsn"], purchase_rate=float(p["rate"] or 0), weight_per_piece_kg=p["weight"], is_active=True,
-                                  dup_key=dup_key(store.client_id, "RM", fields), created_by_name=who, updated_by_name=who, **fields)
+        p["item"] = new_material(db, store.client_id, p, p["code"] or next(codes), ensure_category(db, store.client_id, p["category"], known), who)
         db.add(p["item"])
     db.flush()
     added = [p for p in plan if p["item"].id not in on]

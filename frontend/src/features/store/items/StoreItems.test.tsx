@@ -13,8 +13,9 @@ const row = (over: Partial<StoreItemRow>): StoreItemRow => ({
 let list: StoreItemList
 const asked: string[] = []
 let canAdd = true
+let master = false
 const calls: { method: string; url: string; body?: unknown }[] = []
-vi.mock('@/lib/session', async (orig) => ({ ...(await orig<typeof import('@/lib/session')>()), useSession: () => ({ can: (p: string) => p !== 'purchase.manage' }) }))
+vi.mock('@/lib/session', async (orig) => ({ ...(await orig<typeof import('@/lib/session')>()), useSession: () => ({ masterOr: () => master, can: (p: string) => p !== 'purchase.manage' }) }))
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
   get: vi.fn(async (url: string) => (url.startsWith('/api/store/items/') ? list : url.includes('/lookup/items') ? (asked.push(url), { items: [], can_add: canAdd }) : {})),
@@ -33,6 +34,7 @@ beforeEach(() => {
   calls.length = 0
   asked.length = 0
   canAdd = true
+  master = false
   list = { store: { id: 3, code: '001', name: 'Nizampet' }, items: [row({}), row({ item_id: 2, code: '000013', name: 'Binding wire', unit: 'Kg', make: '', category: 'Steel', minimum: '20.000', opening: '0.000', received: '0.000', issued: '0.000', stock: '0.000', value: '0.00', low: true, moved: false })],
     waiting: [], low: 1, total_value: '41800.00', categories: ['Cement', 'Steel'], units: ['Bags', 'Kg', 'Cum', 'Nos'], can_keep: true, can_open: true }
 })
@@ -63,7 +65,7 @@ describe('Items & Stock: the store works from one list', () => {
   it('adds a material with what is in the store now', async () => {
     const user = userEvent.setup()
     mount()
-    await user.click(await screen.findByRole('button', { name: /Add a material/ }))
+    await user.click(await screen.findByRole('button', { name: /Add new item/ }))
     const dialog = await screen.findByRole('dialog')
     const add = within(dialog).getByRole('button', { name: 'Add to the list' }) as HTMLButtonElement
     expect(add.disabled).toBe(true)
@@ -93,11 +95,28 @@ describe('Items & Stock: the store works from one list', () => {
   it('asks the weight of a piece only where material is counted in pieces', async () => {
     const user = userEvent.setup()
     mount()
-    await user.click(await screen.findByRole('button', { name: /Add a material/ }))
+    await user.click(await screen.findByRole('button', { name: /Add new item/ }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByLabelText(/Weight of one piece/)).toBeNull()
     await user.selectOptions(within(dialog).getByLabelText(/^Unit/), 'Nos')
     expect(within(dialog).getByLabelText(/Weight of one piece/)).toBeTruthy()
+  })
+  it('lets the Master delete ticked items for good, and nobody else', async () => {
+    const user = userEvent.setup()
+    const { unmount } = mount()
+    await screen.findByText('Cement OPC 53')
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Delete/ })).toBeNull()
+    unmount()
+    master = true
+    mount()
+    await user.click(within((await screen.findByText('Binding wire')).closest('tr')!).getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Delete 1' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.textContent).toContain('every store')
+    expect(calls).toEqual([])
+    await user.click(within(dialog).getByRole('button', { name: 'Delete 1' }))
+    expect(calls[0]).toMatchObject({ method: 'post', url: '/api/master/item/bulk-delete', body: { ids: [2] } })
   })
   it('only shows the list to somebody who does not keep it', async () => {
     list = { ...list, can_keep: false, can_open: false }

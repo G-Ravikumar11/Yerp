@@ -14,6 +14,8 @@ import type { ItemRow } from '../masters/api'
 import { ItemSettingsModal } from '../masters/ItemSettingsModal'
 import { inLakhs, matching } from '../registers/api'
 import { RegisterFilters } from '../registers/RegisterParts'
+import { BulkBar, BulkDeleteDialog } from '@/components/data/BulkDelete'
+import { MasterDelete } from '@/features/deleteorder/MasterDelete'
 import { ItemModal } from './ItemModal'
 
 const PAGE = 100
@@ -23,7 +25,10 @@ const PAGE = 100
  * here (typed, or from Excel), and receipts, requests and issues are made from it. A row opens the material.
  */
 export function StoreItems({ storeId, stats = true }: { storeId: number; stats?: boolean }) {
-  const { can } = useSession()
+  const { can, masterOr } = useSession()
+  const canDelete = masterOr('records.delete')  // the Master, or whoever the Master gave "Delete records"
+  const [picked, setPicked] = useState<Set<string | number>>(new Set())
+  const [clearing, setClearing] = useState(false)
   const [params, setParams] = useSearchParams()
   const list = useStoreItems(storeId)
   const [q, setQ] = useState(params.get('q') ?? '')
@@ -53,6 +58,7 @@ export function StoreItems({ storeId, stats = true }: { storeId: number; stats?:
     { id: 'stock', header: 'In stock', align: 'right', width: '7rem', sort: (r) => Number(r.stock), cell: (r) => <span className={r.low ? 'font-semibold text-danger' : 'font-semibold'}>{qty(r.stock)}<span className="text-xs font-normal text-muted-foreground sm:hidden"> {r.unit}</span></span> },
     { id: 'min', header: 'Minimum', align: 'right', width: '6rem', hideBelow: 'lg', cell: (r) => (Number(r.minimum) ? qty(r.minimum) : '-') },
     { id: 'value', header: 'Value', align: 'right', width: '7rem', hideBelow: 'xl', sort: (r) => Number(r.value), cell: (r) => (Number(r.value) ? inLakhs(Number(r.value)) : '-') },
+    ...(canDelete ? [{ id: 'master-del', header: '', align: 'right' as const, width: '3.5rem', hideBelow: 'md' as const, cell: (r: StoreItemRow) => <MasterDelete kind="item" id={r.item_id} label={`${r.code} ${r.name}`} noun="item" /> }] : []),
   ]
   if (!storeId) return <Card className="p-6 text-sm text-muted-foreground">Choose a store to see its items.</Card>
   if (list.isError) return <p role="alert" className="text-sm text-danger">{list.error instanceof ApiError ? list.error.message : 'Could not load the items.'}</p>
@@ -69,7 +75,7 @@ export function StoreItems({ storeId, stats = true }: { storeId: number; stats?:
         <RegisterFilters q={q} onQ={setQ} storeId={storeId}>
           {cats.length > 0 && <div className="w-full sm:w-44"><Select aria-label="Category" value={category} placeholder="Any category" onChange={(e) => setCategory(e.target.value)} options={cats.map((c) => ({ value: c, label: c }))} /></div>}
           <div className="flex flex-wrap gap-2 sm:ml-auto">
-            {d?.can_keep && <Button onClick={() => setAdding(true)}><Plus /> Add a material</Button>}
+            {d?.can_keep && <Button onClick={() => setAdding(true)}><Plus /> Add new item</Button>}
             {d?.can_keep && <Button variant="outline" onClick={() => setUploading(true)}><FileUp /> Upload Excel</Button>}
             <Button variant="outline" asChild><a href={storeItemsExcel(storeId)}><FileSpreadsheet /> Excel</a></Button>
           </div>
@@ -79,8 +85,9 @@ export function StoreItems({ storeId, stats = true }: { storeId: number; stats?:
             Opening stock <Link className="font-medium underline" to={`/store/hub/inward/opening/${w.id}`}>{w.number}</Link> ({w.lines} {w.lines === 1 ? 'line' : 'lines'}) is not posted yet, so it is not counted. Open it, check it and post it.
           </p>
         ))}
-        <DataTable label="Items and stock" rows={rows.slice(0, shown)} loading={list.isPending} columns={columns} rowKey={(r) => r.item_id} onRowClick={(r) => open(r.item_id)}
-          empty={all.length ? 'No material matches.' : d?.can_keep ? 'No material on this list yet. Press Add a material, or Upload Excel to bring in many at once.' : 'No material on this list yet.'} />
+        <BulkBar count={picked.size} noun="item" shown={Math.min(shown, rows.length)} onClear={() => setPicked(new Set())} onDelete={canDelete ? () => setClearing(true) : undefined} />
+        <DataTable selection={canDelete ? { selected: picked, onChange: setPicked } : undefined} label="Items and stock" rows={rows.slice(0, shown)} loading={list.isPending} columns={columns} rowKey={(r) => r.item_id} onRowClick={(r) => open(r.item_id)}
+          empty={all.length ? 'No material matches.' : d?.can_keep ? 'No material on this list yet. Press Add new item, or Upload Excel to bring in many at once.' : 'No material on this list yet.'} />
         {rows.length > shown && (
           <div className="mt-3 flex flex-wrap items-center justify-center gap-3 text-sm text-muted-foreground">
             Showing {shown} of {rows.length.toLocaleString('en-IN')}
@@ -88,6 +95,8 @@ export function StoreItems({ storeId, stats = true }: { storeId: number; stats?:
           </div>
         )}
       </Card>
+      <BulkDeleteDialog open={clearing} onOpenChange={setClearing} kind="item" noun="item" ids={[...picked].map(Number)} onFinished={() => setPicked(new Set())}
+        detail="Each goes from every store, not only this one, with its stock and its receipts, issues and requests. This cannot be undone." />
       {d && adding && <ItemModal storeId={storeId} storeName={d.store.name} categories={d.categories} units={d.units} canKeep={d.can_keep} canOpen={d.can_open} onClose={() => setAdding(false)} />}
       {d && opened && <ItemModal key={opened.item_id} storeId={storeId} storeName={d.store.name} item={opened} categories={d.categories} units={d.units} canKeep={d.can_keep} canOpen={d.can_open} onClose={() => open(0)}
         onSettings={can(storePerm('masters')) ? () => { setSettings(opened.item_id); open(0) } : undefined} />}

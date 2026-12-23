@@ -1,0 +1,2038 @@
+code,name,unit,category
+CE0008,Loose Cement,Mt,Cement
+CE0004,Cement PPC,Bags,Cement
+CE0010,GGBS,Mt,Cement
+CE0007,White cement,Bags,Cement
+CE0003,Cement OPC 53 grade,Bags,Cement
+CE0009,Cement PSC Grade (Slag Cement),Bags,Cement
+CE0011,AAC Block Adhesive,Bag,Cement
+CE0006,Cement SRC,Bags,Cement
+SF0045,Fall Arrestor rope,Rmt,Cement
+CE0002,Cement OPC 43 grade,Bags,Cement
+CE0001,Cement Coloured,Kgs,Cement
+SA0005,Sand,Mt,Sand
+SA0056,Gravel/Murram - MT,MT,Sand
+SA0007,Imported Soil,Mt,Sand
+SA0050,Sand Local/Filling - Cum,Cum,Sand
+SA0052,Sand Fine - Cum,Cum,Sand
+SA0010,Gravel/Murram,cum,Sand
+SA0002,Borrow area sand / Non-Plastic soil,Mt,Sand
+SA0009,Soil,Mt,Sand
+SA0058,CRF Aggregate,MT,Sand
+SA0006,Fly Ash or Surkhi,Mt,Sand
+SA0001,Bajri,Kg,Sand
+SA0008,Quartz Sand,Mt,Sand
+SA0054,Dust - Cum,Cum,Sand
+SA0055,Dust - MT,MT,Sand
+SA0003,Sand Coarse - Robo Sand,Mt,Sand
+SA0051,Sand Local/Filling - Mt,Mt,Sand
+SA0004,Dry Mud - Robo Sand,Cum,Sand
+SA0053,Sand Fine - Mt,Mt,Sand
+ST0025,Steel for structural work,Mt,Steel
+ST0043,TMT 8MM,MT,Steel
+ST0042,TMT 25MM,MT,Steel
+ST0038,TMT 10 MM,MT,Steel
+ST0039,TMT 12MM,MT,Steel
+ST0040,TMT 16 MM,MT,Steel
+ST0041,TMT 20 MM,MT,Steel
+ST0021,Section Steel Tubular,Mt,Steel
+ST0081,Rods,Mt,Steel
+SW0016,TMT 16 MM - Kgs,Kgs,Steel
+ST0013,Steel(HT),Kg,Steel
+ST0030,Steel HYSD bar - 28 mm dia,Mt,Steel
+ST0046,Tubes Steel,MT,Steel
+ST0003,Angle Roofing,Sqm,Steel
+ST0006,TMT 10 MM - Kgs,Kgs,Steel
+ST0020,M S Plates,MT,Steel
+ST0083,304 /304/316 SS Section,Kgs,Steel
+ST0035,Steel HYSD bar-10 mm dia,Mt,Steel
+ST0011,Flats Steel - Hot Rolled,Mt,Steel
+ST0028,Steel HYSD bar - 20 mm dia,Mt,Steel
+ST0082,Pre-Engineered Building,NOS,Steel
+ST0085,M S Channels,MT,Steel
+ST0088,M.S Channel,MT,Steel
+ST0002,M S Angle,Mt,Steel
+ST0005,TMT 8MM - Kgs,Kgs,Steel
+ST0008,Bars Steel Square - Hot Rolled,kg,Steel
+ST0027,Steel HYSD bar - 16 mm dia,Mt,Steel
+ST0087,Plates & Sheet,MT,Steel
+ST0097,Rebar Coupler 40mm Dia,Nos,Steel
+ST0004,Angles Steel Equal - Hot Rolled,Mt,Steel
+ST0022,Sections Mild Steel Hollow,Mt,Steel
+ST0098,Bronze (Ingots),Mt,Steel
+ST0080,Modular Plates,No,Steel
+ST0090,Crash Barrier,Rmt,Steel
+ST0034,TMT 06MM,Mt,Steel
+SW0072,Ties Flat iron,rmt,Steel
+ST0100,Purlins,Mt,Steel
+ST0101,Fabricated structural steel,MT,Steel
+ST0007,Bars Steel Round - Hot Rolled,kg,Steel
+ST0026,Steel HYSD bar,Mt,Steel
+ST0089,FRP Structure,Nos,Steel
+ST0092,TMT 40 MM,MT,Steel
+ST0099,Statue Sections,Kgs,Steel
+ST0019,Angles,MT,Steel
+ST0012,Railing Material,rmt,Steel
+ST0018,M S Flats,MT,Steel
+ST0045,TMT-32 MM,MT,Steel
+ST0044,TMT 28 MM,MT,Steel
+ST0033,Steel HYSD bar - 40 mm dia,Mt,Steel
+ST0001,Angle iron,Mt,Steel
+ST0009,M S Tee,Mt,Steel
+ST0010,Beams Steel Hot Rolled,kg,Steel
+ST0031,Steel HYSD bar - 32 mm dia,Mt,Steel
+ST0091,Staineless Steel Plate,Sqm,Steel
+ST0023,Sections Steel - Hot Rolled,Mt,Steel
+ST0084,SS 316 Grade Pipe,Kgs,Steel
+ST0096,Rebar Coupler 32mm Dia,Nos,Steel
+ST0093,Rebar Coupler 16mm Dia,Nos,Steel
+ST0029,Steel HYSD bar - 25 mm dia,Mt,Steel
+ST0086,M.S.Section,MT,Steel
+ST0095,Rebar Coupler 25mm Dia,Nos,Steel
+ST0094,Rebar Coupler 20mm Dia,Nos,Steel
+ST0032,Steel HYSD bar - 36 mm dia,Mt,Steel
+ST0047,Steel HYSD bar-12 mm dia,Mt,Steel
+ME0057,Ganeuler Sub Base(GSB),Mt,Metal
+ME0003,Metal Aggregates 20 mm,Mt,Metal
+ME0055,Metal Aggregates 12/10mm - Mt,Mt,Metal
+ME0002,Metal Aggregates 12/10 mm,Cum,Metal
+ME0005,Metal Aggregates 65 mm,cum,Metal
+ME0052,Metal Aggregates 90mm - Mt,Mt,Metal
+ME0010,Rubble Trap,cum,Metal
+ME0053,Metal Aggregates 6mm - Mt,Mt,Metal
+ME0054,Metal Aggregates 65mm - Mt,Mt,Metal
+ME0009,Rubble Laterite on quarry,Nos,Metal
+ME0006,Metal Aggregates 6mm,cum,Metal
+ME0004,Metal Aggregates 40 mm,cum,Metal
+ME0007,Metal Aggregates 90 mm,cum,Metal
+SA0057,Boulder,Mt,Metal
+ME0001,Metal Aggregates 6mm - Cft,Cft,Metal
+ME0050,Metal 20mm - Cum,Cum,Metal
+ME0056,Metal Aggregates 6mm/12mm,MT,Metal
+ME0051,Metal Aggregates 40mm - Mt,Mt,Metal
+ME0058,Wet Mix Mechadam(WMM),Mt,Metal
+BR0006,Bricks Fly Ash,Nos,Brick
+BR0002,Brick aggregates,Mt,Brick
+BR0011,Brick Hollow block,Nos,Brick
+BR0008,Cover blocks,Nos,Brick
+BR0005,Brick Tiles - Clay Tiles,Nos,Brick
+BR0012,AAC Blocks,Cum,Brick
+BR0009,Fire bricks (Red Bricks),Nos,Brick
+BR0003,Brick bats - Cum,Cum,Brick
+BR0004,Brick Cove - Bricks Hallow,Nos,Brick
+BR0007,Bricks Machine moulded,Nos,Brick
+BR0001,Bricks,Nos,Brick
+BI0002,Binding Wire,mt,Binding Wire
+BI0005,Nails,Kg,Binding Wire
+BI0004,Mesh,Sqm,Binding Wire
+BI0003,Chicken mesh,Kg,Binding Wire
+BI0010,Wire rope,rmt,Binding Wire
+BI0008,Wire nails,Kg,Binding Wire
+BI0011,Wire rope clamp,No,Binding Wire
+BI0050,Chicken Mesh - No,Nos,Binding Wire
+BI0007,Wire mesh,Kg,Binding Wire
+BI0009,Wire Netting Hexagonal,Sqm,Binding Wire
+BI0006,Binding Wire - Kgs,Kgs,Binding Wire
+BI0001,Barbed Wire G I,Kgs,Binding Wire
+CO0004,Diesel,Ltr,Consumables/Fuels
+CO0011,Petrol,Ltr,Consumables/Fuels
+SW0773,Hydraulic Oil 68,Litres,Consumables/Fuels
+CO0001,Acid,Ltr,Consumables/Fuels
+CO0002,Brake Oil,Ltr,Consumables/Fuels
+CO0008,Hydraulic Oil,Litres,Consumables/Fuels
+CO0056,Gas,Kgs,Consumables/Fuels
+CO0057,85 W 140 Gear Oil,Litres,Consumables/Fuels
+SW0766,320 Gear Oil,Litres,Consumables/Fuels
+CO0005,Distilled Water,Ltr,Consumables/Fuels
+SW0767,80 W 90 Gear Oil,Litres,Consumables/Fuels
+CO0050,Grease,Kgs,Consumables/Fuels
+CO0009,Kerosene,Litres,Consumables/Fuels
+CO0006,Engine Oil,Ltr,Consumables/Fuels
+CO0003,Coolant oil,Nos,Consumables/Fuels
+CO0012,Shuttering oil,Ltr,Consumables/Fuels
+CO0059,Industrial Fuel Oil,Ltr,Consumables/Fuels
+SW0774,LDO Oil (Light Diesel Oil),Litres,Consumables/Fuels
+CO0058,Hydraulic Oil 100,Litres,Consumables/Fuels
+CO0055,Oil,Litres,Consumables/Fuels
+SW0769,15 W 40 Engine Oil,Litres,Consumables/Fuels
+CO0007,Gear Oil,Ltr,Consumables/Fuels
+SW0768,20 W 40 Engine Oil,Litres,Consumables/Fuels
+SW0771,Transmission Oil,Litres,Consumables/Fuels
+SW0770,10 W 40 Engine Oil,Litres,Consumables/Fuels
+DO0035,Doors and Windows - Sqm,Sqm,Doors & Windows
+DO0104,Doors,Nos,Doors & Windows
+DO0100,Doors and Windows - Nos,Nos,Doors & Windows
+DO0110,Louvers (Ventilators) - Sqm,Sqm,Doors & Windows
+DO0017,Glass,Sqm,Doors & Windows
+DO0005,Beading,Rmt,Doors & Windows
+DO0034,Window Steel with necessary fittings,Sqm,Doors & Windows
+DO0001,Aldrop Aluminium,Nos,Doors & Windows
+DO0014,Door frames & shutters,Sqm,Doors & Windows
+DO0028,Aluminum Sections,Sqm,Doors & Windows
+DO0107,Blinds,Sqm,Doors & Windows
+DO0008,Cleat Aluminum,Kgs,Doors & Windows
+DO0007,Channels Aluminium - Mtr,Mtr,Doors & Windows
+DO0012,Doors,Sqm,Doors & Windows
+DO0103,Gi Doors,Nos,Doors & Windows
+DO0016,Gate Steel,Kgs,Doors & Windows
+DO0105,M S Door Frames - Kgs,Kgs,Doors & Windows
+DO0024,Putty (Bags),Bags,Doors & Windows
+DO0038,Louvers (Ventilators),Nos,Doors & Windows
+DO0101,Door Frame,Rmt,Doors & Windows
+DO0031,Sliding shutter,Sqm,Doors & Windows
+HA0130,Steel windows,No,Doors & Windows
+DO0109,Glass Film,sqm,Doors & Windows
+DO0015,Door shutter,Sqm,Doors & Windows
+DO0030,Shutters,Sqm,Doors & Windows
+DO0111,Rolling Shutter,Nos,Doors & Windows
+DO0039,Putty - Kgs,Kgs,Doors & Windows
+DO0029,Doors and Windows - Kgs,Kgs,Doors & Windows
+DO0036,Bearing roller for glazed window shutter,Nos,Doors & Windows
+DO0108,Doors and Windows - Rmt,Rmt,Doors & Windows
+DO0006,Beeding Syntex - for Window Shutters,Sqm,Doors & Windows
+DO0010,Curtain glazing,Sqm,Doors & Windows
+DO0025,Rolling shutter,sqm,Doors & Windows
+DO0032,Soffit cleat,Nos,Doors & Windows
+DO0102,Glass,Nos,Doors & Windows
+DO0106,Aluminum Sections - Kgs,Kgs,Doors & Windows
+DO0033,Ventilators - Kgs,Kgs,Doors & Windows
+DO0013,Door Closer,Nos,Doors & Windows
+DO0021,Steel grill,Sqm,Doors & Windows
+EL0359,Bus duct / Raising Main,No,Electrical Material
+EL0400,Wire - Mtr,Mtr,Electrical Material
+EL0029,Wire,Nos,Electrical Material
+EL0365,Lighting arrestors,No,Electrical Material
+EL0724,EV CHARGERS / EV STATIONS,Nos,Electrical Material
+EL0408,LED light fixture,Nos,Electrical Material
+EL0404,Light Fixtures,Nos,Electrical Material
+EL0047,Panel board,No,Electrical Material
+EL0723,Facade Lights,Nos,Electrical Material
+EL0685,25mm x 6mm Copper,kg,Electrical Material
+EL0264,PVC Conduit 25mm,Mtr,Electrical Material
+EL0357,LT PANEL,No,Electrical Material
+EL0242,Cable tray GI PERPORATED,Meters,Electrical Material
+EL0265,PVC Conduit 32mm,Mtr,Electrical Material
+EL0372,Fan Exhaust,No,Electrical Material
+EL0050,Conduit pipe,Rmt,Electrical Material
+EL0373,Fan Ceiling,No,Electrical Material
+EL0002,Distribution board,No,Electrical Material
+EL0024,Energy meter,No,Electrical Material
+EL0309,MCCB 100A,No,Electrical Material
+EL0043,Junction Box,Nos,Electrical Material
+EL0627,Bends 32 mm,No,Electrical Material
+EL0389,Cable 4c x 10sq.mm Al. Ar,Mtr,Electrical Material
+EL0618,Junction Box 3 Way,No,Electrical Material
+EL0626,Bends 25 mm,No,Electrical Material
+EL0336,Cable 3C x 1.5sq.mm to 35sq.mm & above,Mtr,Electrical Material
+EL0623,Deep Junction Box 4 Way,No,Electrical Material
+EL0376,Rubber Mat,No,Electrical Material
+EL0622,Deep Junction Box 3 Way,No,Electrical Material
+EL0329,Cable 3c 1.5/2.5sq.mm CU.AR,Mtr,Electrical Material
+EL0044,MCB,Nos,Electrical Material
+EL0246,COPPER PLATE 600 x 600 x 3.15 mm,No,Electrical Material
+EL0644,DB VTPN DB as MCB Incomer IP 43 8 Way,No,Electrical Material
+EL0652,DB TPN DB 7 Segment IP 43 8 Way,No,Electrical Material
+EL0311,MCCB 160A,No,Electrical Material
+EL0720,Cable route indicators,No,Electrical Material
+EL0240,Cable Tray GI LADDER TYPE,Meters,Electrical Material
+EL0263,PVC Conduit 20mm,Mtr,Electrical Material
+EL0580,Audio- Video Sockets,No,Electrical Material
+EL0345,cable RG 6,Mtr,Electrical Material
+EL0203,Blank Plates,Nos,Electrical Material
+EL0414,Wire 1.5 Sqmm FRLS,Mtr,Electrical Material
+EL0621,Deep Junction Box 2 Way,No,Electrical Material
+EL0262,Wire 16 Sq mm,Mtr,Electrical Material
+EL0312,MCCB 200A,No,Electrical Material
+EL0617,Junction Box 2 Way,No,Electrical Material
+EL0019,Contactor,No,Electrical Material
+EL0632,DB SPN IP 43 8 Way Metal Door,No,Electrical Material
+EL0367,Base plate,No,Electrical Material
+EL0279,Switch Bell push,No,Electrical Material
+EL0006,Battery,No,Electrical Material
+EL0619,Junction Box 4 Way,No,Electrical Material
+EL0577,Switch 10A,No,Electrical Material
+EL0415,Wire 2.5 Sqmm FRLS,Mtr,Electrical Material
+EL0656,LED Bulb 9 Watts,No,Electrical Material
+EL0406,Modular Plates - Electrical,Nos,Electrical Material
+EL0014,Cable Copper,Meters,Electrical Material
+EL0642,DB VTPN DB as MCB Incomer IP 43 4 Way,No,Electrical Material
+EL0057,Starter,Nos,Electrical Material
+EL0645,DB VTPN DB as MCB Incomer IP 43 12 Way,No,Electrical Material
+EL0001,Plug,No,Electrical Material
+EL0507,50 MM PVC Pipe,Mtr,Electrical Material
+EL0405,Fire Extinguisher,Nos,Electrical Material
+EL0221,Bus BAR PIN/FORK TYPE,No,Electrical Material
+EL0282,Socket 6A,No,Electrical Material
+EL0016,Cable joint kit,No,Electrical Material
+EL0328,Cable 2c 1.5/2.5sq.mm CU.AR,Mtr,Electrical Material
+EL0049,Push button,No,Electrical Material
+EL0054,Rowal plug (wooden),No,Electrical Material
+EL0602,6 M Metal Boxes,No,Electrical Material
+EL0200,Saddle,Nos,Electrical Material
+EL0056,Sockets,No,Electrical Material
+EL0646,DB VTPN DB as MCCB Incomer IP 43 4 Way,No,Electrical Material
+EL0604,12 M Metal Boxes,No,Electrical Material
+EL0207,Electrical Conduit Pipe,Nos,Electrical Material
+EL0238,Light Flood,No,Electrical Material
+EL0209,Fan Rods,Nos,Electrical Material
+EL0313,Cable 3C x10 sqmm AL AR,Mtr,Electrical Material
+EL0218,DB VTPN DB as MCCB Incomer,No,Electrical Material
+EL0306,RCCB 25 A DP/FP,No,Electrical Material
+EL0601,4 M Metal Boxes,No,Electrical Material
+EL0062,Tube light,Nos,Electrical Material
+EL0524,MCB 63 A TP 10 KA,No,Electrical Material
+EL0310,MCCB 125A,No,Electrical Material
+EL0253,GI WIRE,kg,Electrical Material
+EL0599,2 M Metal Boxes,No,Electrical Material
+EL0033,Gang Box,No,Electrical Material
+EL0275,Switch 16A,No,Electrical Material
+EL0636,DB TPN IP 43 4 Way Metal Door,No,Electrical Material
+EL0272,Switch 6A,No,Electrical Material
+EL0634,DB SPN IP 43 16 Way Metal Door,No,Electrical Material
+EL0639,DB TPN IP 43 12 Way Metal Door,No,Electrical Material
+EL0661,Tube light LED 4 ft 20 Watt,No,Electrical Material
+EL0651,DB TPN DB 7 Segment IP 43 6 Way,No,Electrical Material
+EL0648,DB VTPN DB as MCCB Incomer IP 43 8 Way,No,Electrical Material
+EL0040,Insulation Tape,Nos,Electrical Material
+EL0633,DB SPN IP 43 12 Way Metal Door,No,Electrical Material
+EL0236,Light Bulk Head,No,Electrical Material
+EL0251,GI STRIP,kg,Electrical Material
+EL0630,DB SPN IP 43 4 Way Metal Door,No,Electrical Material
+EL0600,3 M Metal Boxes,No,Electrical Material
+EL0015,Cable glands,No,Electrical Material
+EL0003,Adapter,Nos,Electrical Material
+EL0231,Light 2 Feet x 2 Feet,No,Electrical Material
+EL0286,Socket TV antena,No,Electrical Material
+EL0689,RCCB 32 A FP 30/100/300mA,No,Electrical Material
+EL0220,Metal Clad Plug & Socket,No,Electrical Material
+EL0603,8 M Metal Boxes,No,Electrical Material
+EL0288,Buzzer,No,Electrical Material
+EL0064,Welding rod,Nos,Electrical Material
+EL0048,Pendent holder,No,Electrical Material
+EL0393,Geyser,Nos,Electrical Material
+EL0650,DB TPN DB 7 Segment IP 43 6 Way,No,Electrical Material
+EL0657,LED Bulb 10 Watts,No,Electrical Material
+EL0204,Tester,Nos,Electrical Material
+EL0557,RCCB 40 A DP 300 mA,No,Electrical Material
+EL0403,Capacitor Panel,Nos,Electrical Material
+EL0583,16 A 3 Pin Plug,No,Electrical Material
+EL0284,Socket 16A,No,Electrical Material
+EL0051,Regulator,Nos,Electrical Material
+EL0039,Indicator lamp,No,Electrical Material
+EL0658,LED Bulb 15 Watts,No,Electrical Material
+EL0005,Lugs,No,Electrical Material
+EL0616,Junction Box 1 Way,No,Electrical Material
+EL0625,Bends 20 mm,No,Electrical Material
+EL0201,Gatti,Nos,Electrical Material
+EL0010,Bulbs,Nos,Electrical Material
+EL0718,Cable glands (PVC ) all sizes,No,Electrical Material
+EL0581,6 A 3 Pin Plug,No,Electrical Material
+EL0066,Wire Anchor (Wire Aluminium),Nos,Electrical Material
+EL0202,Ceiling Roses,Nos,Electrical Material
+EL0212,D.G Set,Nos,Electrical Material
+EL0225,Encloser FP,No,Electrical Material
+EL0256,Funnel,No,Electrical Material
+EL0267,MS Conduit 32mm,Mtr,Electrical Material
+EL0295,MCB 6/10/16/20/32 A DP 10 kA,No,Electrical Material
+EL0420,Cable 3c x4 sq.mm Al. Ar,Mtr,Electrical Material
+EL0556,RCCB 40 A DP 100 mA,No,Electrical Material
+EL0568,RCBO 16/25 A SPN & 2 P,No,Electrical Material
+EL0570,RCBO 40 A SPN & 2 P,No,Electrical Material
+EL0613,FRONT PLATES 12 M,No,Electrical Material
+EL0683,50 mm x 6mm GI Flat,kg,Electrical Material
+EL0717,MPCB 63A,No,Electrical Material
+EL0215,DB TPN 7 SEGMENT,No,Electrical Material
+EL0307,RCCB 63 A DP/4P,No,Electrical Material
+EL0317,Cable 3.5 C x95 sqmm AL AR,Mtr,Electrical Material
+EL0342,cable 30 Pair 0.5 mm dia,Mtr,Electrical Material
+EL0350,Pole Street light,No,Electrical Material
+EL0391,Cable 3c x 2.5sq.mm Al. Ar,Mtr,Electrical Material
+EL0440,Cable 4C x70 sqmm AL AR,Mtr,Electrical Material
+EL0467,Cable 3C x70 sqmm CU AR,Mtr,Electrical Material
+EL0519,MCB 50 A DP 10 KA,No,Electrical Material
+EL0694,ELCB 32 A DP 30/100/300mA,No,Electrical Material
+EL0452,Cable 3C x 70 sqmm 6.6KV UE/11KV E AL AR,Mtr,Electrical Material
+EL0525,MCB 100 A TP 10 KA,No,Electrical Material
+EL0537,ISOLATOR 40 A DP 240 V,No,Electrical Material
+EL0559,RCCB 63 A DP 300 mA,No,Electrical Material
+EL0638,DB TPN IP 43 8 Way Metal Door,No,Electrical Material
+EL0695,ELCB 40 A DP 30/100/300mA,No,Electrical Material
+EL0721,RCCB testing meter,No,Electrical Material
+EL0728,Stainless steel Straight Connector,Nos,Electrical Material
+EL0216,DB PHASE SELECTOR,No,Electrical Material
+EL0320,Cable 3.5 C x185 sqmm AL AR,Mtr,Electrical Material
+EL0337,Cable 3C x 150 sqmm 6.6KV UE/11KV E AL AR,Mtr,Electrical Material
+EL0375,Foam Fire Exitinguishers,No,Electrical Material
+EL0381,Danger plate,No,Electrical Material
+EL0432,Cable 3C x400sqmm AL AR,Mtr,Electrical Material
+EL0455,Cable 3C x 185 sqmm 6.6KV UE/11KV E AL AR,Mtr,Electrical Material
+EL0547,ISOLATOR 32 A 4P 440 V,No,Electrical Material
+EL0025,Fan Clamp,Nos,Electrical Material
+EL0026,Fan Roofing,Nos,Electrical Material
+EL0297,MCB 80/100/125 A DP 10 KA,No,Electrical Material
+EL0469,Cable 3C x120 sqmm CU AR,Mtr,Electrical Material
+EL0528,MCB 63 A TPN 10 kA,No,Electrical Material
+EL0545,ISOLATOR 100 A TP 440 V,No,Electrical Material
+EL0607,FRONT PLATES 1 M,No,Electrical Material
+EL0666,Light Street IP 65/66 - 36 Watt,No,Electrical Material
+EL0671,Light Street IP 65/66 - 90 Watt,No,Electrical Material
+EL0680,25mm x 3mm GI Flat,kg,Electrical Material
+EL0701,ELCB 40 A FP 30/100/300mA,No,Electrical Material
+EL0022,Distribution consumer unit,No,Electrical Material
+EL0269,MS Conduit 50mm,Mtr,Electrical Material
+EL0343,cable 50 pair 0.5 mm dia,Mtr,Electrical Material
+EL0380,4nos 9.5ltrs GI Bucket,No,Electrical Material
+EL0425,Cable 3C x50 sqmm AL AR,Mtr,Electrical Material
+EL0573,RCBO 32 A TPN & FP,No,Electrical Material
+EL0690,RCCB 40 A FP 30/100/300mA,No,Electrical Material
+EL0692,ELCB 16 A DP 30/100/300mA,No,Electrical Material
+EL0699,ELCB 25 A FP 30/100/300mA,No,Electrical Material
+IT0013,Switch,Nos,Electrical Material
+EL0023,ELCB,No,Electrical Material
+EL0042,Jack Telephone,Nos,Electrical Material
+EL0210,Round Sheets/Dummy Sheets,Nos,Electrical Material
+EL0222,Encloser SP,No,Electrical Material
+EL0249,GI PLATE 600 x 600 x 6 mm,No,Electrical Material
+EL0276,Switch with indicator 16A,No,Electrical Material
+EL0371,Wall mounted Fan,No,Electrical Material
+EL0423,Cable 3C x25 sqmm AL AR,Mtr,Electrical Material
+EL0445,Cable 4C x240 sqmm AL AR,Mtr,Electrical Material
+EL0450,Cable 3C x 35 sqmm 6.6KV UE/11KV E AL AR,Mtr,Electrical Material
+EL0466,Cable 3C x50 sqmm CU AR,Mtr,Electrical Material
+EL0553,RCCB 25 A DP 100 mA,No,Electrical Material
+EL0631,DB SPN IP 43 6 Way Metal Door,No,Electrical Material
+EL0649,DB VTPN DB as MCCB Incomer IP 43 12 Way,No,Electrical Material
+EL0665,Tube light LED 4 ft 36 Watt,No,Electrical Material
+EL0693,ELCB 25 A DP 30/100/300mA,No,Electrical Material
+EL0726,Aluminium alloy Solid Round Conductor,Meters,Electrical Material
+EL0290,MCB 6/10/16/20/32 A SP 10 kA,No,Electrical Material
+EL0377,First Aid Box,No,Electrical Material
+EL0453,Cable 3C x 95 sqmm 6.6KV UE/11KV E AL AR,Mtr,Electrical Material
+EL0461,Cable 3C x 240 sqmm 11KV UE E AL AR,Nos,Electrical Material
+EL0502,CCTV 3+1,Mtr,Electrical Material
+EL0540,ISOLATOR 125 A DP 240 V,No,Electrical Material
+EL0571,RCBO 63 A SPN & 2 P,No,Electrical Material
+EL0578,Switch 10A 2way,No,Electrical Material
+EL0725,Copper Bonded solid Steel round conductor,Meters,Electrical Material
+EL0021,Copper wire,Kgs,Electrical Material
+EL0232,Light 1 x 18w Down Lighter,No,Electrical Material
+EL0296,MCB 40/50/63 A DP 10 KA,No,Electrical Material
+EL0302,MCB 40/50/63 A TPN 10 KA,No,Electrical Material
+EL0318,Cable 3.5 C x120 sqmm AL AR,Mtr,Electrical Material
+EL0334,Cable 1c x 70 sq.mm Cu.Ar.XLPE Cable,Mtr,Electrical Material
+EL0361,supports,No,Electrical Material
+EL0382,Tele phone Set,No,Electrical Material
+EL0412,Wire 0.75 Sqmm FRLS,Mtr,Electrical Material
+EL0451,Cable 3C x 50 sqmm 6.6KV UE/11KV E AL AR,Mtr,Electrical Material
+EL0503,CCTV 4+1,Mtr,Electrical Material
+EL0664,Tube light LED 4 ft 30 Watt,No,Electrical Material
+EL0007,Black pendent holder,No,Electrical Material
+EL0045,Mercury lamp,Nos,Electrical Material
+EL0315,Cable 3.5 C x50 sqmm AL AR,Mtr,Electrical Material
+EL0322,Cable 3.5 C x300 sqmm AL AR,Mtr,Electrical Material
+EL0370,Package type Substation,No,Electrical Material
+EL0409,Decorate light fixture,Nos,Electrical Material
+EL0460,Cable 3C x 185 sqmm 11KV UE E AL AR,Mtr,Electrical Material
+EL0462,Cable 3C x 300 sqmm 11KV UE E AL AR,Mtr,Electrical Material
+EL0523,MCB 50 A TP 10 KA,No,Electrical Material
+EL0606,18 M Metal Boxes,No,Electrical Material
+EL0722,Solar Modules,Nos,Electrical Material
+EL0734,AHU Fan,Nos,Electrical Material
+EL0252,CU STRIP,kg,Electrical Material
+EL0274,Switch 6A 2Way,No,Electrical Material
+EL0277,Switch 20A DP,No,Electrical Material
+EL0354,Double arm Bracker,No,Electrical Material
+EL04256,Cable 3C x95 sqmm AL AR,Mtr,Electrical Material
+EL0437,Cable 3.5 C x500 sqmm AL AR,Mtr,Electrical Material
+EL0468,Cable 3C x95 sqmm CU AR,Mtr,Electrical Material
+EL0534,MCB 100 A 4P 10 KA,No,Electrical Material
+EL0046,One way switch,No,Electrical Material
+EL0385,Emergency light with battery back up,Nos,Electrical Material
+EL0419,Wire 16 Sq mm FRLS,Mtr,Electrical Material
+EL0471,Cable 3C x185 sqmm CU AR,Mtr,Electrical Material
+EL0478,Cable 3.5 C x95 sqmm CU AR,Mtr,Electrical Material
+EL0490,Cable 4C x150 sqmm CU AR,Mtr,Electrical Material
+EL0541,ISOLATOR 32 A TP 440 V,No,Electrical Material
+EL0569,RCBO 32 A SPN & 2 P,No,Electrical Material
+EL0686,32 mm x 6mm GI Copper,kg,Electrical Material
+EL0324,Cable 4C x4 sqmm AL AR,Mtr,Electrical Material
+EL0464,Cable 3C x25 sqmm CU AR,Mtr,Electrical Material
+EL0530,MCB 100 A TPN 10 KA,No,Electrical Material
+EL0565,RCBO 40 A SPN,No,Electrical Material
+EL0576,ACCL SPN 30/3A to 30A,No,Electrical Material
+EL0640,DB TPN IP 43 16 Way Metal Door,No,Electrical Material
+EL0704,MCCB 250A,No,Electrical Material
+EL0714,MPCB 25A,No,Electrical Material
+EL0727,Multi Conductor Bonding Clamp Copper Coated,Nos,Electrical Material
+EL0237,Light Street Light Fitting,No,Electrical Material
+EL0366,Danger Board,No,Electrical Material
+EL0374,CO2 Fire Exitinguisher,No,Electrical Material
+EL0473,Cable 3C x300 sqmm CU AR,Mtr,Electrical Material
+EL0487,Cable 4C x70 sqmm CU AR,Mtr,Electrical Material
+EL0531,MCB 125 A TPN 10 KA,No,Electrical Material
+EL0316,Cable 3.5 C x70 sqmm AL AR,Mtr,Electrical Material
+EL0386,Switched socket outlet,Nos,Electrical Material
+EL0491,Cable 4C x185 sqmm CU AR,Mtr,Electrical Material
+EL0587,Wall mount Fan 400,No,Electrical Material
+EL0641,DB TPN IP 43 18 Way Metal Door,No,Electrical Material
+EL0732,"VAT 500mm length of material Al, Mg, Si of diameter 16/10 mm crimped (Spike)",Nos,Electrical Material
+EL0325,Cable 4C x6 sqmm AL AR,Mtr,Electrical Material
+EL0330,Cable 2C 4-35sq.mm CU.AR,Mtr,Electrical Material
+EL0429,Cable 3C x185 sqmm AL AR,Mtr,Electrical Material
+EL0444,Cable 4C x185 sqmm AL AR,Mtr,Electrical Material
+EL0457,Cable 3C x 95 sqmm 11KV UE E AL AR,Mtr,Electrical Material
+EL0463,Cable 3C x 400 sqmm 11KV UE E AL AR,Mtr,Electrical Material
+EL0554,RCCB 25 A DP 300 mA,No,Electrical Material
+EL0663,Tube light LED 4 ft 24 Wa,No,Electrical Material
+EL0700,ELCB 32 A FP 30/100/300mA,No,Electrical Material
+EL0710,MPCB (1.60-2.50)A,No,Electrical Material
+EL0052,Relay,No,Electrical Material
+EL0234,Light Spot,No,Electrical Material
+EL0243,Cable Tray MS PERPORATED,Meters,Electrical Material
+EL0259,Wire 4 Sqmm,Mtr,Electrical Material
+EL0390,Cable 4c x 2.5 sq.mm Al. Ar,Mtr,Electrical Material
+EL0506,40 MM PVC Pipe,Mtr,Electrical Material
+EL0560,RCCB 80 A DP 30 mA,No,Electrical Material
+EL0586,Wall mount Fan 300,No,Electrical Material
+EL0035,Halogen Lamp,nos,Electrical Material
+EL0036,Holder,Nos,Electrical Material
+EL0041,Isolater,Nos,Electrical Material
+EL0301,MCB 6/10/16/20/32 A TPN10 kA,No,Electrical Material
+EL0417,Wire 6 Sqmm FRLS,Mtr,Electrical Material
+EL0474,Cable 3.5 C x25 sqmm CU AR,Mtr,Electrical Material
+EL0476,Cable 3.5 C x50 sqmm CU AR,Mtr,Electrical Material
+EL0520,MCB 63 A DP 10 KA,No,Electrical Material
+EL0522,MCB 125 A DP 10 KA,No,Electrical Material
+EL0538,ISOLATOR 63 A DP 240 V,No,Electrical Material
+EL0546,ISOLATOR 125 A TP 440 V,No,Electrical Material
+EL0614,FRONT PLATES 16 M,No,Electrical Material
+EL0668,Light Street IP 65/66 - 60 Watt,No,Electrical Material
+EL0684,25mm x 3mm Copper,kg,Electrical Material
+EL0691,RCCB 63 A FP 30/100/300mA,No,Electrical Material
+EL0280,One 35 Pin 6 Amps switch Sockeet Outlet with indipendent wiring switch boards and switch boxes etc,No,Electrical Material
+EL0292,MCB 80/100/125 A SP 10 KA,No,Electrical Material
+EL0352,Terminal Box,No,Electrical Material
+EL0358,AMF Panel,No,Electrical Material
+EL0493,Cable 4C x300 sqmm CU AR,Mtr,Electrical Material
+EL0532,MCB 50 A 4P 10 KA,No,Electrical Material
+EL0667,Light Street IP 65/66 - 45 Watt,No,Electrical Material
+EL0009,Box electrical (Metal Boxes Electrical),Nos,Electrical Material
+EL0211,Bentonite Powder,Kgs,Electrical Material
+EL0254,CU WIRE,kg,Electrical Material
+EL0255,HEAVY DUTY CI COVER,No,Electrical Material
+EL0258,Wire 2.5 Sqmm,Mtr,Electrical Material
+EL0383,Cable Cat 6 networking cable,Mtr,Electrical Material
+EL0424,Cable 3C x35 sqmm AL AR,Mtr,Electrical Material
+EL0465,Cable 3C x35 sqmm CU AR,Mtr,Electrical Material
+EL0477,Cable 3.5 C x70 sqmm CU AR,Mtr,Electrical Material
+EL0494,cable 1 Pair 0.5 mm dia,Mtr,Electrical Material
+EL0595,Fan Exhaust 200 mm Metal,No,Electrical Material
+EL0660,Tube light LED 4 ft 18 Watt,No,Electrical Material
+EL0662,Tube light LED 4 ft 22 Watt,No,Electrical Material
+EL0669,Light Street IP 65/66 - 72 Watt,No,Electrical Material
+EL0715,MPCB 32A,No,Electrical Material
+EL0018,Choke,No,Electrical Material
+EL0031,Fuse Safety,Nos,Electrical Material
+EL0241,Race ways,Meters,Electrical Material
+EL0257,Wire 1.5 Sqmm,Mtr,Electrical Material
+EL0401,Fire Alarm Panels,Nos,Electrical Material
+EL0411,Wire 1 Sqmm FR,Mtr,Electrical Material
+EL0418,Wire 10 Sqmm FRLS,Mtr,Electrical Material
+EL0495,cable 3 Pair 0.5 mm dia,Mtr,Electrical Material
+EL0551,ISOLATOR 100 A 4P 440 V,No,Electrical Material
+EL0558,RCCB 63 A DP 100 mA,No,Electrical Material
+EL0620,Deep Junction Box 1 Way,No,Electrical Material
+EL0629,Bends 50 mm,No,Electrical Material
+EL0034,Grip,Nos,Electrical Material
+EL0223,Encloser DP,No,Electrical Material
+EL0250,MS STRIP,kg,Electrical Material
+EL0266,MS Conduit 20mm,Mtr,Electrical Material
+EL0447,Cable 4C x400 sqmm AL AR,Mtr,Electrical Material
+EL0584,Angle Lamp Holder,No,Electrical Material
+EL0597,Fan Exhaust 300 mm Metal,No,Electrical Material
+EL0670,Light Street IP 65/66 - 75 Watt,No,Electrical Material
+EL0027,Fiber board,No,Electrical Material
+EL0219,DB FLEXY,No,Electrical Material
+EL0273,Switch with indicator 6A,No,Electrical Material
+EL0364,HG Fuse Unit,No,Electrical Material
+EL0609,FRONT PLATES 3 M,No,Electrical Material
+EL0610,FRONT PLATES 4 M,No,Electrical Material
+EL0030,Fuse Wire,Rmt,Electrical Material
+EL0326,Cable 4C x 25 sqmm AL AR,Mtr,Electrical Material
+EL0439,Cable 4C x50 sqmm AL AR,Mtr,Electrical Material
+EL0514,MCB 50 A SPN 10 KA,No,Electrical Material
+EL0527,MCB 50 A TPN 10 kA,No,Electrical Material
+EL0628,Bends 40 mm,No,Electrical Material
+EL0675,Light Street IP 65/66 - 150 Watt,No,Electrical Material
+EL0698,ELCB 16 A FP 30/100/300mA,No,Electrical Material
+EL0719,Bollard Light,No,Electrical Material
+EL0032,Fuse Unit,No,Electrical Material
+EL0244,Cable tray 300 x 100 x 2mm thk.Perforated,Meters,Electrical Material
+EL0347,30 Pair Tag Block,No,Electrical Material
+EL0427,Cable 3C x120 sqmm AL AR,Mtr,Electrical Material
+EL0435,Cable 3.5 C x25 sqmm AL AR,Mtr,Electrical Material
+EL0548,ISOLATOR 40 A 4P 440 V,No,Electrical Material
+EL0550,ISOLATOR 80 A 4P 440 V,No,Electrical Material
+EL0563,RCCB 125A 4P RCCB­100mA,No,Electrical Material
+EL0037,HRC fuse links,No,Electrical Material
+EL0061,TPN main switch,No,Electrical Material
+EL0293,MCB 6/10/16/20/32 A SPN10 kA,No,Electrical Material
+EL0335,Cable 2C x 1.5sq.mm to 35sq.mm & above,Mtr,Electrical Material
+EL0339,Cable 3C x 400 sqmm 6.6KV UE/11KV E AL AR,Mtr,Electrical Material
+EL0353,Single arm Bracket,No,Electrical Material
+EL0407,DG set accessories and spares,Nos,Electrical Material
+EL0504,CCTV 4+1 ARMOURED,Mtr,Electrical Material
+EL0672,Light Street IP 65/66 - 100 Watt,No,Electrical Material
+EL0709,MPCB (0.63-1.00)A,No,Electrical Material
+EL0712,MPCB 16A,No,Electrical Material
+EL0300,MCB 80/100/125 A TP 10 KA,No,Electrical Material
+EL0340,cable 2 Pair 0.5 mm dia,Mtr,Electrical Material
+EL0703,ELCB 100 A FP 30/100/300mA,No,Electrical Material
+EL0341,cable 10 Pair 0.5 mm dia,Mtr,Electrical Material
+EL0567,RCBO 40 A TPN,No,Electrical Material
+EL0575,RCBO 40 A TPN & FP,No,Electrical Material
+EL0590,Fan Exhaust 200 mm PVC,No,Electrical Material
+EL0592,Fan Exhaust 300 mm PVC,No,Electrical Material
+EL0677,Light Street IP 65/66 - 180 Watt,No,Electrical Material
+EL0247,COPPER PLATE 600 x 600 x 6 mm,No,Electrical Material
+EL0248,GI PLATE 600 x 600 x 3.15 mm,No,Electrical Material
+EL0271,GI Conduit 50mm,Mtr,Electrical Material
+EL0511,MCB 100 A SP 10 KA,No,Electrical Material
+EL0549,ISOLATOR 63 A 4P 440 V,No,Electrical Material
+EL0594,Fan Exhaust 150 mm Metal,No,Electrical Material
+EL0729,Diagonal MS clamp,Nos,Electrical Material
+EL0053,Ring socket,No,Electrical Material
+EL0291,MCB 40/50/63 A SP 10 KA,No,Electrical Material
+EL0323,Cable 3.5 C x400 sqmm AL AR,Mtr,Electrical Material
+EL0500,cable RG-11,Mtr,Electrical Material
+EL0542,ISOLATOR 40 A TP 440 V,No,Electrical Material
+EL0611,FRONT PLATES 6 M,No,Electrical Material
+EL0653,DB TPN DB 7 Segment IP 43 12 Way,No,Electrical Material
+EL0681,25mm x 6mm GI Flat,kg,Electrical Material
+EL0004,Cable Aluminum,Mtr,Electrical Material
+EL0017,Cables lugs (all sizes),Nos,Electrical Material
+EL0268,MS Conduit 40mm,Mtr,Electrical Material
+EL0319,Cable 3.5 C x150 sqmm AL AR,Mtr,Electrical Material
+EL0349,10 Pair Tag Block,No,Electrical Material
+EL0356,ACSR CONDUCTOR,No,Electrical Material
+EL0392,Air handling Unit,Nos,Electrical Material
+EL0489,Cable 4C x120 sqmm CU AR,Mtr,Electrical Material
+EL0593,Fan Exhaust 100 mm Metal,No,Electrical Material
+EL0058,Regulator,Nos,Electrical Material
+EL0308,RCCB 100A TPN RCCB­100mA,No,Electrical Material
+EL0388,Cable 4c x 16sq.mm Al. Ar,Mtr,Electrical Material
+EL0410,Wire 0.75 Sqmm FR,Mtr,Electrical Material
+EL0480,Cable 3.5 C x150 sqmm CU AR,Mtr,Electrical Material
+EL0482,Cable 3.5 C x240 sqmm CU AR,Mtr,Electrical Material
+EL0513,MCB 40 A SPN 10 KA,No,Electrical Material
+EL0526,MCB 125 A TP 10 KA,No,Electrical Material
+EL0544,ISOLATOR 80 A TP 440 V,No,Electrical Material
+EL0596,Fan Exhaust 250 mm Metal,No,Electrical Material
+EL0702,ELCB 63 A FP 30/100/300mA,No,Electrical Material
+EL0008,Welding Glass,No,Electrical Material
+EL0481,Cable 3.5 C x185 sqmm CU AR,Mtr,Electrical Material
+EL0488,Cable 4C x95 sqmm CU AR,Mtr,Electrical Material
+EL0536,ISOLATOR 32 A DP 240 V,No,Electrical Material
+EL0574,RCBO 40 A TPN & FP,No,Electrical Material
+EL0713,MPCB 20A,No,Electrical Material
+EL0213,DB SPN,No,Electrical Material
+EL0360,RSJ POLE,No,Electrical Material
+EL0421,Cable 3c x6 sq.mm Al. Ar,Mtr,Electrical Material
+EL0454,Cable 3C x 120 sqmm 6.6KV UE/11KV E AL AR,Mtr,Electrical Material
+EL0456,Cable 3C x 300 sqmm 6.6KV UE/11KV E AL AR,Mtr,Electrical Material
+EL0533,MCB 63 A 4P 10 KA,No,Electrical Material
+EL0688,RCCB 25 A FP 30/100/300mA,No,Electrical Material
+EL0205,Telephone cable,Meters,Electrical Material
+EL0217,DB VTPN DB as MCB Incomer,No,Electrical Material
+EL0270,GI Conduit 40mm,Mtr,Electrical Material
+EL0287,Socket RJ 45,No,Electrical Material
+EL0321,Cable 3.5 C x240 sqmm AL AR,Mtr,Electrical Material
+EL0387,Weather proof Switched socket outlet,Nos,Electrical Material
+EL0434,Cable 3C x500sqmm AL AR,Mtr,Electrical Material
+EL0442,Cable 4C x120 sqmm AL AR,Mtr,Electrical Material
+EL0535,MCB 125 A 4P 10 KA,No,Electrical Material
+EL0543,ISOLATOR 63 A TP 440 V,No,Electrical Material
+EL0564,RCBO 6/10/16/20/25/32 A SPN,No,Electrical Material
+EL0020,Lamp,No,Electrical Material
+EL0063,Welding holder,No,Electrical Material
+EL0289,FRONT PLATES,No,Electrical Material
+EL0485,Cable 4C x35 sqmm CU AR,Mtr,Electrical Material
+EL0499,cable 100 Pair 0.5 mm dia,Mtr,Electrical Material
+EL0605,16 M Metal Boxes,No,Electrical Material
+EL0612,FRONT PLATES 8 M,No,Electrical Material
+EL0682,32 mm x 6mm GI Flat,kg,Electrical Material
+EL0696,ELCB 63 A DP 30/100/300mA,No,Electrical Material
+EL0733,HVAC Inline Fan,Nos,Electrical Material
+EL0038,HRC main switch,No,Electrical Material
+EL0224,Encloser TP,No,Electrical Material
+EL0344,cable 200 pair 0.5 mm dia,Mtr,Electrical Material
+EL0351,Rewirable Fuse,No,Electrical Material
+EL0431,Cable 3C x300sqmm AL AR,Mtr,Electrical Material
+EL0505,19 MM PVC Pipe,Nos,Electrical Material
+EL0515,MCB 63 A SPN 10 KA,No,Electrical Material
+EL0521,MCB 100 A DP 10 KA,No,Electrical Material
+EL0591,Fan Exhaust 250 mm PVC,No,Electrical Material
+EL0598,1 M Metal Boxes,No,Electrical Material
+EL0615,FRONT PLATES 18 M,No,Electrical Material
+EL0654,LED Bulb 5 Watts,No,Electrical Material
+EL0708,MPCB (0.16-0.40)A,No,Electrical Material
+EL0711,MPCB (4.0-6.30)A,Nos,Electrical Material
+EL0060,TPN box,No,Electrical Material
+EL0227,Cable End Box,No,Electrical Material
+EL0294,MCB 40/50/63 A SPN 10 KA MCB,No,Electrical Material
+EL0369,Disc Insulators,No,Electrical Material
+EL0443,Cable 4C x150 sqmm AL AR,Mtr,Electrical Material
+EL0446,Cable 4C x300 sqmm AL AR,Mtr,Electrical Material
+EL0484,Cable 4C x 25 sqmm CU AR,Mtr,Electrical Material
+EL0643,DB VTPN DB as MCB Incomer IP 43 6 Way,No,Electrical Material
+EL0647,DB VTPN DB as MCCB Incomer IP 43 6 Way,No,Electrical Material
+EL0678,Light Street IP 65/66 - 210 Watt,No,Electrical Material
+EL0261,Wire 10 Sqmm,Mtr,Electrical Material
+EL0363,AB switch,No,Electrical Material
+EL0378,Shock Treatment Chart,No,Electrical Material
+EL0441,Cable 4C x95 sqmm AL AR,Mtr,Electrical Material
+EL0448,Cable 4C x500 sqmm AL AR,Mtr,Electrical Material
+EL0472,Cable 3C x240 sqmm CU AR,Mtr,Electrical Material
+EL0512,MCB 125 A SP 10 KA,No,Electrical Material
+EL0011,Batton Holder,Nos,Electrical Material
+EL0206,T.V. Cable,Meters,Electrical Material
+EL0235,Light High BAY,No,Electrical Material
+EL0346,400 pair Tag Block,No,Electrical Material
+EL0479,Cable 3.5 C x120 sqmm CU AR,Mtr,Electrical Material
+EL0516,MCB 80 A SPN 10 KA,No,Electrical Material
+EL0539,ISOLATOR 100 A DP 240 V,No,Electrical Material
+EL0659,LED Bulb 20 Watts,No,Electrical Material
+EL0673,Light Street IP 65/66 - 120 Watt,No,Electrical Material
+EL0676,Light Street IP 65/66 - 160 Watt,No,Electrical Material
+EL0283,socket 616A,No,Electrical Material
+EL0332,Cable 3C 16.0sq.mm CU.AR,Mtr,Electrical Material
+EL0338,Cable 3C x 240 sqmm 6.6KV UE/11KV E AL AR,Mtr,Electrical Material
+EL0379,safety induction chart,No,Electrical Material
+EL0428,Cable 3C x150 sqmm AL AR,Mtr,Electrical Material
+EL0430,Cable 3C x240sqmm AL AR,Mtr,Electrical Material
+EL0498,cable 20 Pair 0.5 mm dia,Mtr,Electrical Material
+EL0517,MCB 100 A SPN 10 KA,No,Electrical Material
+EL0608,FRONT PLATES 2 M,No,Electrical Material
+EL0655,LED Bulb 7 Watts,No,Electrical Material
+EL0233,Light 2 x 18w Down Lighter,No,Electrical Material
+EL0281,TWO WAY LIGHT POINTS with 2 Nos. 5 A Switches,No,Electrical Material
+EL0303,MCB 6/10/16/20/32 A 4P 10 KA,No,Electrical Material
+EL0496,cable 4 Pair 0.5 mm dia,Mtr,Electrical Material
+EL0674,Light Street IP 65/66 - 135 Watt,No,Electrical Material
+EL0697,ELCB 100 A DP 30/100/300mA,No,Electrical Material
+EL0705,MCCB 320A,No,Electrical Material
+EL0228,Per Phase Isolation Kit,No,Electrical Material
+EL0230,Light 4 Feet 2 x 36w,No,Electrical Material
+EL0305,MCB 80/100/125 A 4P 10 KA,No,Electrical Material
+EL0333,Cable 8c x 2.5sq.mm XLPE Cu. Ar Control Cable,Mtr,Electrical Material
+EL0384,Tele phone Krone box,Nos,Electrical Material
+EL0413,Wire 1 Sqmm FRLS,Mtr,Electrical Material
+EL0483,Cable 3.5 C x300 sqmm CU AR,Mtr,Electrical Material
+EL0561,RCCB 80 A DP 100 mA,No,Electrical Material
+EL0585,Fan Ceiling 1400 MM,No,Electrical Material
+EL0706,MCCB 400A,No,Electrical Material
+EL0239,Light Post Top Lantern,No,Electrical Material
+EL0245,Cable Tray 150 x 100 x 2mm thk.Perforated,Meters,Electrical Material
+EL0368,pin Insulators,No,Electrical Material
+EL0497,cable 5 Pair 0.5 mm dia,Mtr,Electrical Material
+EL0501,cable RG-11-CCS,Nos,Electrical Material
+EL0508,25 MM MS Pipe,Mtr,Electrical Material
+EL0552,ISOLATOR 125 A 4P 440 V,No,Electrical Material
+EL0730,SS Conductor Holder,Nos,Electrical Material
+EL0065,Welding shield,Nos,Electrical Material
+EL0298,MCB 6/10/16/20/32 A TP 10 kA,No,Electrical Material
+EL0304,MCB 40/50/63 A 4P 10 KA,No,Electrical Material
+EL0314,Cable 3C x70 sqmm AL AR,Mtr,Electrical Material
+EL0327,Cable 4C x35 sqmm AL AR,Mtr,Electrical Material
+EL0416,Wire 4 Sqmm FRLS,Mtr,Electrical Material
+EL0422,Cable 3C x16 sqmm AL AR,Mtr,Electrical Material
+EL0449,Cable 4C x630 sqmm AL AR,Mtr,Electrical Material
+EL0492,Cable 4C x240 sqmm CU AR,Mtr,Electrical Material
+EL0529,MCB 80 A TPN 10 KA,No,Electrical Material
+EL0572,RCBO 16/25 A TPN & FP,No,Electrical Material
+EL0687,50 mm x 6mm Copper,kg,Electrical Material
+EL0707,MCCB 500A,No,Electrical Material
+EL0716,MPCB 40A,No,Electrical Material
+EL0735,AXIAL FLOW FAN,Nos,Electrical Material
+EL0229,Light 4 Feet 1 x 36w,No,Electrical Material
+EL0260,Wire 6 Sqmm,Mtr,Electrical Material
+EL0278,Switch 32A,No,Electrical Material
+EL0299,MCB 40/50/63 A TP 10 KA,No,Electrical Material
+EL0331,Cable 3C 4-35sq.mm CU.AR,Mtr,Electrical Material
+EL0355,Terminal,No,Electrical Material
+EL0459,Cable 3C x 150 sqmm 11KV UE E AL AR,Mtr,Electrical Material
+EL0470,Cable 3C x150 sqmm CU AR,Mtr,Electrical Material
+EL0510,MCB 63 A SP 10 KA,No,Electrical Material
+EL0582,6 A Multiplug Adaptor,No,Electrical Material
+EL0226,Encloser MCCB,No,Electrical Material
+EL0433,Cable 3C x500sqmm AL AR,Mtr,Electrical Material
+EL0458,Cable 3C x 120 sqmm 11KV UE E AL AR,Mtr,Electrical Material
+EL0679,Light Street IP 65/66 - 250 Watt,No,Electrical Material
+EL0208,Insulations,Nos,Electrical Material
+EL0214,DB TPN,No,Electrical Material
+EL0285,Socket RG 11,No,Electrical Material
+EL0348,50 Pair Tag Block,No,Electrical Material
+EL0402,HT Panel,Nos,Electrical Material
+EL0436,Cable 3.5 C x35 sqmm AL AR,Mtr,Electrical Material
+EL0509,MCB 50 A SP 10 KA,No,Electrical Material
+EL0518,MCB 125 A SPN 10 KA,No,Electrical Material
+EL0588,Fan Exhaust 100 mm PVC,No,Electrical Material
+EL0624,Bends 19 mm,No,Electrical Material
+EL0635,DB SPN IP 43 18 Way Metal Door,No,Electrical Material
+EL0637,DB TPN IP 43 6 Way Metal Door,No,Electrical Material
+EL0731,Stainless steel 304 Grade Universal Connector,Nos,Electrical Material
+SW0762,TILES 600 x 600MM,Sqm,Flooring / Roofing
+FL0110,TILES 600 x 1200MM,SQM,Flooring / Roofing
+FL0099,TILES 300 x 450MM,Sqm,Flooring / Roofing
+FL0013,Tiles,Sqm,Flooring / Roofing
+FL0104,TILES 300 X 600MM,Sqm,Flooring / Roofing
+FL0092,Paver Block,Nos,Flooring / Roofing
+FL0098,TILES 300 x 300MM,SQM,Flooring / Roofing
+FL0100,TILES 800 x 800MM,Sqm,Flooring / Roofing
+FL0112,TILES 800 x 1200MM,SQM,Flooring / Roofing
+FL0111,ACP cladding/Terracotta Cladding/Zinc cladding,Sqm,Flooring / Roofing
+FL0006,Rafters,Nos,Flooring / Roofing
+FL0113,Roof Puf Panel,Sqm,Flooring / Roofing
+FL0115,TILES 800 x 1800MM,Sqm,Flooring / Roofing
+FL0091,Border Tiles,Pieces,Flooring / Roofing
+FL0011,Structural glazing,Sqm,Flooring / Roofing
+FL0105,Korian Top(Acrylic Soild Surface),Sft,Flooring / Roofing
+FL0007,Carpet,Sqm,Flooring / Roofing
+FL0001,Skirting,Rmt,Flooring / Roofing
+FL0080,M.S.Sheets,Kgs,Flooring / Roofing
+FL0003,Floor Hardening Compound Metallic,no,Flooring / Roofing
+FL0102,TILES 400 x 400MM,SQM,Flooring / Roofing
+FL0103,False ceiling accessories,Nos,Flooring / Roofing
+FL0106,Kalzip Aluminium Roofing System,Sqm,Flooring / Roofing
+SW0759,TILES 200 x 200MM,Sqm,Flooring / Roofing
+FL0090,Venier,Sqm,Flooring / Roofing
+FL0096,Deck Sheet,Sqm,Flooring / Roofing
+FL0116,Paver Block - SQF,sqft,Flooring / Roofing
+FL0093,Tiles - Sft,Sft,Flooring / Roofing
+FL0009,Sheets,Nos,Flooring / Roofing
+FL0095,False Ceiling,Sqm,Flooring / Roofing
+FL0010,Strips Alluminium,Nos,Flooring / Roofing
+FL0012,Tee Sections,Nos,Flooring / Roofing
+FL0097,TILES 300x200 MM,Sqm,Flooring / Roofing
+FL0004,Flooring/Roofing Material,Sqm,Flooring / Roofing
+FL0114,TILES 800 x 1600 MM,Sqm,Flooring / Roofing
+FL0002,Expanded Metal Sheets,sqm,Flooring / Roofing
+FL0094,GI Sheets,Kgs,Flooring / Roofing
+FL0101,TILES 1000 x 1000MM,Sqm,Flooring / Roofing
+FL0107,Zinc Titanium Profiled Sheets,Sqm,Flooring / Roofing
+HA0071,Hinges,Nos,Hardware Material
+HA0142,Tower Bolt,Nos,Hardware Material
+HA0068,Handles,Nos,Hardware Material
+HA0002,Aldrop,Nos,Hardware Material
+HA0107,Water stopper,Rmt,Hardware Material
+HA0004,Anchor,nos,Hardware Material
+HA0038,Door stopper,Nos,Hardware Material
+HA0037,Door Lock,No,Hardware Material
+HA0435,TMT Jointing Adhesive,Nos,Hardware Material
+HA0051,Fastener,no,Hardware Material
+HA0422,Weights,Nos,Hardware Material
+HA0116,Screw,Nos,Hardware Material
+HA0104,Polythene Sheets,kg,Hardware Material
+HA0048,Expansion Joint (Mastic Pads),Nos,Hardware Material
+HA0426,Rods,Meters,Hardware Material
+HA0106,Pulley,Nos,Hardware Material
+HA0411,Gammellas,Nos,Hardware Material
+MS0001,general items,No,Hardware Material
+HA0055,Flange,No,Hardware Material
+HA0406,Locks,Nos,Hardware Material
+HA0136,Tarpaulin,Set,Hardware Material
+HA0432,Silicon Sealant Tube,Nos,Hardware Material
+HA0033,Cutting blade,Nos,Hardware Material
+HA0424,Bolts & Nuts - Nos,Nos,Hardware Material
+HA0421,Blade,Nos,Hardware Material
+HA0016,Bolts & Nuts,Kgs,Hardware Material
+HA0433,Aluminium U Channel,Nos,Hardware Material
+HA0135,Tape,Nos,Hardware Material
+HA0050,Fan hook box type,Nos,Hardware Material
+HA0031,Crow Bows,Nos,Hardware Material
+HA0044,Rubber Gasket,kg,Hardware Material
+HA0402,Araldite,Kgs,Hardware Material
+HA0063,Hacksaw blade,No,Hardware Material
+HA0001,Adhesive,Nos,Hardware Material
+HA0086,M-seal,No,Hardware Material
+HA0122,Spade,No,Hardware Material
+HA0042,Drill bit for structural steel,No,Hardware Material
+HA0003,Allen Key,Set,Hardware Material
+HA0005,LDPE Geomembrance Sheet,Sqm,Hardware Material
+HA0043,Dynamite,Nos,Hardware Material
+HA0400,Waste Oil,Litres,Hardware Material
+HA0425,Rock Bolt,Sets,Hardware Material
+HA0061,GUGU bolt,No,Hardware Material
+HA0119,Shovel,No,Hardware Material
+HA0410,Metna,Nos,Hardware Material
+HA0030,Coupler bolt,No,Hardware Material
+HA0035,Detonator,kg,Hardware Material
+HA0088,Neoprene,Nos,Hardware Material
+HA0094,Oil paper,Kg,Hardware Material
+HA0097,Pickaxe with handle (Rope),Rmt,Hardware Material
+HA0127,Spring (coiled type),Nos,Hardware Material
+HA0146,Water meter,No,Hardware Material
+HA0009,Barrel Pump,No,Hardware Material
+HA0105,Rope,Rmt,Hardware Material
+HA0091,Nose Plier,No,Hardware Material
+HA0006,Water Filter,No,Hardware Material
+HA0029,Corrugated sheet,Sqm,Hardware Material
+HA0087,Mumty,No,Hardware Material
+HA0144,Umbrella,No,Hardware Material
+HA0409,Line Dori,Nos,Hardware Material
+HA0025,Cleaning Eye,no,Hardware Material
+HA0041,Sealant,ltr,Hardware Material
+HA0069,Hangers Strap,kg,Hardware Material
+HA0137,Thermocool,Sqm,Hardware Material
+HA0076,Insertion Rubber,Nos,Hardware Material
+HA0126,Sponge,No,Hardware Material
+HA0143,Turnbuckles,Nos,Hardware Material
+HA0046,Empty Bags,no,Hardware Material
+HA0078,Latch,Nos,Hardware Material
+HA0085,Mortice Lock,Nos,Hardware Material
+HA0138,Tin cutter,No,Hardware Material
+HA0053,Fevicol,Kgs,Hardware Material
+HA0099,Pipe wrench,No,Hardware Material
+HA0012,Blasting powder,Kgs,Hardware Material
+HA0065,Hammer,No,Hardware Material
+HA0079,Laths,Nos,Hardware Material
+HA0098,Copper Pin,No,Hardware Material
+HA0428,Two arm fin spider,Nos,Hardware Material
+HA0023,Chisel,Nos,Hardware Material
+HA0123,Spade handle,No,Hardware Material
+HA0145,Washers,Kgs,Hardware Material
+HA0077,Drum,No,Hardware Material
+HA0034,Cutting Plier,No,Hardware Material
+HA0081,LPG Cylinder,Nos,Hardware Material
+HA0036,Barrel,Nos,Hardware Material
+HA0062,Gumboot,Nos,Hardware Material
+HA0112,Road Reflectors,no,Hardware Material
+HA0024,Circlip Pliers,No,Hardware Material
+HA0075,Housing box to rolling shutter,kg,Hardware Material
+HA0147,Well Pulley,Nos,Hardware Material
+HA0060,Godrej lock small,Nos,Hardware Material
+HA0108,Rain coat with cap,No,Hardware Material
+HA0139,Tool Box,No,Hardware Material
+HA0093,Nylon,No,Hardware Material
+HA0117,Section Roofing,rmt,Hardware Material
+HA0405,Pawada Handiles,Nos,Hardware Material
+CO0014,Armature,Nos,Hardware Material
+HA0017,Box,No,Hardware Material
+HA0431,RSF Fixed Bolts and Nuts,Nos,Hardware Material
+CO0018,Bearings,Nos,Hardware Material
+HA0022,Chain Mechanical device (Casorina Poles(Ballies)),Mt,Hardware Material
+HA0149,Wire grinding stone,No,Hardware Material
+HA0057,CD Fuse,kg,Hardware Material
+HA0427,Single arm fin spider,Nos,Hardware Material
+HA0014,Block Plastic cover,Sqm,Hardware Material
+HA0021,Casorina Poles,No,Hardware Material
+HA0090,Nipple for fastening detonator,kg,Hardware Material
+HA0134,Studs,No,Hardware Material
+HA0018,Building paper,Nos,Hardware Material
+HA0032,Crowbar chisel,No,Hardware Material
+HA0049,Expansion joint filler,No,Hardware Material
+HA0070,Hessian cloth,Meters,Hardware Material
+HA0128,Yarn,Kgs,Hardware Material
+HA0153,Dummy Caps,Nos,Hardware Material
+HA0011,Bench vice,No,Hardware Material
+HA0080,Lead Pig,kg,Hardware Material
+HA0401,Wood Care(Terminate),Litres,Hardware Material
+PA0197,Rings,Nos,Hardware Material
+HA0100,Plastic Can,No,Hardware Material
+HA0114,Rubber packing,Kg,Hardware Material
+HA0096,Panels Syntex,Nos,Hardware Material
+HA0110,Ring spanner,No,Hardware Material
+HA0152,Iron Pans,Nos,Hardware Material
+HA0420,Casorina Poles - MT,Mt,Hardware Material
+CO0015,Field coil,Nos,Hardware Material
+HA0056,Flat file,No,Hardware Material
+HA0084,Mortar Pans,Kgs,Hardware Material
+HA0101,Plastic pot,No,Hardware Material
+HA0125,Spirit level,Set,Hardware Material
+HA0404,Hole Pass,Nos,Hardware Material
+PA0196,Spring,Nos,Hardware Material
+HA0408,Gatti,Nos,Hardware Material
+HA0423,Trowel,Nos,Hardware Material
+HA0039,Dowels,no,Hardware Material
+HA0058,Bucket,No,Hardware Material
+HA0403,Gum Bottle,Nos,Hardware Material
+HA0111,Rivet,No,Hardware Material
+HA0133,String,no,Hardware Material
+HA0407,Jumper,Nos,Hardware Material
+HA0429,Three arm fin spider,Nos,Hardware Material
+HA0045,Emory paper,Nos,Hardware Material
+HA0064,Hacksaw Frame,Set,Hardware Material
+HA0067,Hand rail,Nos,Hardware Material
+HA0019,Carbide grinding stone,No,Hardware Material
+HA0083,Measurement tape,No,Hardware Material
+HA0115,Runners,Kg,Hardware Material
+CO0016,Vibrator pin inner core wire (Vibrator Sparess),Nos,Hardware Material
+HA0059,Gauge bolt,Nos,Hardware Material
+HA0073,Hooks,Nos,Hardware Material
+HA0131,Steplon tape,No,Hardware Material
+HA0434,SS pipe - 304 Grade,Nos,Hardware Material
+HA0066,Hand gloves,No,Hardware Material
+HA0074,Hose,No,Hardware Material
+HA0430,Four arm fin spider,Nos,Hardware Material
+HA0118,Set spanner,No,Hardware Material
+HA0007,Backer rod,No,Hardware Material
+HA0054,Fire Hydrant,no,Hardware Material
+HA0124,Spanner,no,Hardware Material
+HA0132,Stopper for steel window,Nos,Hardware Material
+HA0140,Tor steel Cutting Machine Blade,No,Hardware Material
+HA0095,Painting brush,No,Hardware Material
+HA0141,Torch,Set,Hardware Material
+HA0020,Casing cap,Nos,Hardware Material
+HA0102,Plumb Bob,No,Hardware Material
+HA0129,Steel tape,No,Hardware Material
+HA0008,Blade - Bar cutting machine,No,Hardware Material
+HA0010,Bees wax (Wax),Kgs,Hardware Material
+HA0015,Bolt Sliding Door,Nos,Hardware Material
+HA0013,Bleaching Powder,kg,Hardware Material
+PA0001,Admixture,kg,Painting Material / Chemicals
+PA0025,Grout,kg,Painting Material / Chemicals
+PA0017,Epoxy coal tar,kg,Painting Material / Chemicals
+PA0074,Turpentine,Litres,Painting Material / Chemicals
+PA0046,Paint Synthetic enamel,Litres,Painting Material / Chemicals
+PA0076,Water proofing Compund,Kg,Painting Material / Chemicals
+PA0073,Thinner,Litres,Painting Material / Chemicals
+PA0205,Black Oxide,Litres,Painting Material / Chemicals
+PA0042,Paint Red oxide,Litres,Painting Material / Chemicals
+PA0036,Paint Enamelled /flat,Litres,Painting Material / Chemicals
+PA0028,Lime powder,Kgs,Painting Material / Chemicals
+PA0012,Brushes,Nos,Painting Material / Chemicals
+PA0039,Paint Polymer based,Litres,Painting Material / Chemicals
+PA0060,Sand paper Scraping,Litres,Painting Material / Chemicals
+PA0022,Glue,Ltr,Painting Material / Chemicals
+PA0150,Tarpent Oil,Ltr,Painting Material / Chemicals
+PA0203,Savemix,Nos,Painting Material / Chemicals
+PA0207,Pilamber,Kgs,Painting Material / Chemicals
+PA0032,Paint Acrylic,kg,Painting Material / Chemicals
+PA0038,Paint Plastic emulsion,Litres,Painting Material / Chemicals
+PA0212,Fire Paint,Bags,Painting Material / Chemicals
+PA0021,Gelatine,kg,Painting Material / Chemicals
+PA0077,Wax Polish,Kg,Painting Material / Chemicals
+PA0002,Aluming powder,kg,Painting Material / Chemicals
+PA0051,Paint Zinc Based Oil,Ltr,Painting Material / Chemicals
+PA0058,Rustonil - Rust Remover,Litres,Painting Material / Chemicals
+PA0210,Water Proofing membrane,sqm,Painting Material / Chemicals
+PA0018,Epoxy paint,Litres,Painting Material / Chemicals
+PA0024,Iron hold fast,Kgs,Painting Material / Chemicals
+PA0004,Distemper - Kgs,Kgs,Painting Material / Chemicals
+PA0009,Bitumen Pad,Nos,Painting Material / Chemicals
+PA0006,Bitumen compund,kg,Painting Material / Chemicals
+PA0023,Hardener,kg,Painting Material / Chemicals
+PA0047,Paint Synthetic Polymer,Litres,Painting Material / Chemicals
+PA0016,Distemper,Litres,Painting Material / Chemicals
+PA0075,Varnish,Litres,Painting Material / Chemicals
+PA0031,Neel Indigo,kg,Painting Material / Chemicals
+PA0040,Paint Primer,Litres,Painting Material / Chemicals
+PA0056,Red Power(Geru),Kg,Painting Material / Chemicals
+PA0010,Bitumen washer,Nos,Painting Material / Chemicals
+PA0027,Lime filler for bituminous works,Nos,Painting Material / Chemicals
+PA0204,Grouting Liquid,Litres,Painting Material / Chemicals
+PA0050,Paint Lead,Kg,Painting Material / Chemicals
+PA0062,Paint Dawn,Bags,Painting Material / Chemicals
+PA0200,Gypsum,Mt,Painting Material / Chemicals
+PA0029,Lime slaked (fine lime),kg,Painting Material / Chemicals
+PA0043,Paint Road Marking,Litres,Painting Material / Chemicals
+PA0037,Paint,Litres,Painting Material / Chemicals
+PA0049,Paint Water-proof cement,Kg,Painting Material / Chemicals
+PA0053,Polish French,Litres,Painting Material / Chemicals
+PA0211,BITCOTE Primer,sqm,Painting Material / Chemicals
+PA0019,Filler Joint,no,Painting Material / Chemicals
+PA0057,Resin - Phenyl formalydehyde synthetic,kg,Painting Material / Chemicals
+PA0048,Paint Thermoplastic,kg,Painting Material / Chemicals
+PA0201,Emlusion,Litres,Painting Material / Chemicals
+PA0005,Bitumen,Mt,Painting Material / Chemicals
+PA0054,Power Bond,Nos,Painting Material / Chemicals
+PA0070,Spirit for wood polishing,Litres,Painting Material / Chemicals
+PA0206,Damber,Litres,Painting Material / Chemicals
+PA0209,Chemical Emulsion,Litres,Painting Material / Chemicals
+PA0007,Bitumen Emulsion,MT,Painting Material / Chemicals
+PA0202,Lubricant,Litres,Painting Material / Chemicals
+PA0011,Bitumenous felt,Nos,Painting Material / Chemicals
+PA0020,Flow control agents,kg,Painting Material / Chemicals
+PA0072,Tar paper,Sqm,Painting Material / Chemicals
+PA0052,Pigment Light/dark Shade (cement),Kg,Painting Material / Chemicals
+PA0059,Salignum,Kgs,Painting Material / Chemicals
+PA0208,Brush Roller,Nos,Painting Material / Chemicals
+PA0008,Bitumen filters,Sqm,Painting Material / Chemicals
+PA0034,Paint Antifungus roof,Litres,Painting Material / Chemicals
+PA0035,Paint Cement,Litres,Painting Material / Chemicals
+PA0014,Coal Tar,Kg,Painting Material / Chemicals
+PA0061,Sarkanda (Admixer),Litres,Painting Material / Chemicals
+PA0030,Lime unslaked,Litres,Painting Material / Chemicals
+PA0003,Anti-termite Liquid,Ltr,Painting Material / Chemicals
+PA0041,Paint Ready-mixed,Litres,Painting Material / Chemicals
+PA0045,Paint Shalijet primer,Litres,Painting Material / Chemicals
+PA0069,Sirki,no,Painting Material / Chemicals
+PA0071,Tar felt,rmt,Painting Material / Chemicals
+PA0044,Paint Seal cement,Litres,Painting Material / Chemicals
+PA0055,Pumic powder,Kg,Painting Material / Chemicals
+PA0026,Lime,Litres,Painting Material / Chemicals
+PA0033,Paint Anti corrosive black bitumastic,Litres,Painting Material / Chemicals
+RM0001,R M C,Cum,Ready Mix Concrete
+RM0003,RMC M-30,Cum,Ready Mix Concrete
+RM0002,RMC M-15,Cum,Ready Mix Concrete
+RM0004,Misc RMC-15,Ls,Ready Mix Concrete
+RM0005,Misc RMC-30,Ls,Ready Mix Concrete
+SF0027,Fog Machine,Nos,Safety Materials
+SF0024,Sodium Hydrochloride,Ltr,Safety Materials
+SF0022,Safety Material,Nos,Safety Materials
+SF0004,Impeller shaft,Nos,Safety Materials
+SF0047,ABC fire extinguisher,Nos,Safety Materials
+SF0060,Reflective Jacket - Worker,Nos,Safety Materials
+SF0053,Breath Analyzer,Nos,Safety Materials
+SF0026,Hand Wash,Ltr,Safety Materials
+SF0036,Shoulder Pad,Nos,Safety Materials
+SF0062,Scaffolding Tag,Nos,Safety Materials
+SF0003,Helmet Safety Executive,Nos,Safety Materials
+SF0008,Safety helmet Belt,No,Safety Materials
+SF0029,Sanitize Blower,Nos,Safety Materials
+SF0035,Gumboots,Nos,Safety Materials
+SF0046,CO2 fire extinguisher,Nos,Safety Materials
+SF0020,Rubber Boots,Nos,Safety Materials
+SF0051,Lux Meter,Nos,Safety Materials
+SF0064,Reflective Tape,Rmt,Safety Materials
+SF0005,Safety Baricade tape,Rmt,Safety Materials
+SF0021,Supporting Rods,Nos,Safety Materials
+SF0001,Face mask,No,Safety Materials
+SF0059,Reflective Jacket - Staff,Nos,Safety Materials
+SF0007,Safety Goggles,Nos,Safety Materials
+SF0025,Sanitizer,Ltr,Safety Materials
+SF0043,Fall Arrestor grab,Nos,Safety Materials
+SF0056,Stretcher,Nos,Safety Materials
+SF0039,Signages,Sqft,Safety Materials
+SF0048,Garden net,Rmt,Safety Materials
+SF0063,Mega Phone,Nos,Safety Materials
+SF0010,Safety pump shoe,Nos,Safety Materials
+SF0052,Batten Lights,Nos,Safety Materials
+SF0006,Safety belt,No,Safety Materials
+SF0031,Rubber hand gloves,Nos,Safety Materials
+SF0040,Ear plugs,Nos,Safety Materials
+SW0058,Staff Safety Shoes,Nos,Safety Materials
+SF0061,Rebar Cap,Nos,Safety Materials
+SF0055,Water Barrier,Nos,Safety Materials
+SF0002,Gloves Safety,No,Safety Materials
+SF0057,Welding Hand Sleeves,Nos,Safety Materials
+SF0011,Labour Safety Shoes,Nos,Safety Materials
+SF0065,Decibel Meter,Nos,Safety Materials
+SF0030,Black Goggles,Nos,Safety Materials
+SF0023,Safety Nets,Nos,Safety Materials
+SF0042,Face sheild,Nos,Safety Materials
+SF0038,Welding Shield,Nos,Safety Materials
+SF0044,PP Rope,Rmt,Safety Materials
+SF0050,Earth Test Megger,Nos,Safety Materials
+SF0009,Safety helmet,Nos,Safety Materials
+SF0066,BOOM BARRIER,Nos,Safety Materials
+SF0028,PPE Suit,Set,Safety Materials
+SF0032,Leather hand gloves,Nos,Safety Materials
+SF0037,Welding Apron,Nos,Safety Materials
+SF0058,Welding Leg Sleeves,Nos,Safety Materials
+SF0033,Shockproof Hand Gloves,Nos,Safety Materials
+SF0034,PU Coated hand Gloves,Nos,Safety Materials
+SF0049,RCCB Testing Machine,Nos,Safety Materials
+SF0041,Ear Muffler,Nos,Safety Materials
+SF0067,BOOM BARRIER Accessories,Nos,Safety Materials
+SW0012,Cock,Nos,Sanitary & Water Supply
+SW0600,Flush Doors,Sft,Sanitary & Water Supply
+SW0086,Wall mixer,Nos,Sanitary & Water Supply
+SW0613,Europaean Water Closet(EWC),Nos,Sanitary & Water Supply
+SW0093,Trap,Nos,Sanitary & Water Supply
+SW0007,Brackets,Nos,Sanitary & Water Supply
+SW0617,GI Pipe,Rmt,Sanitary & Water Supply
+SW0636,CPVC/PPR Pipe,Nos,Sanitary & Water Supply
+SW0635,PVC Pipe,Nos,Sanitary & Water Supply
+SW0031,Glass shelf,Nos,Sanitary & Water Supply
+SW0070,Tee,Nos,Sanitary & Water Supply
+SW0059,Shower rose,Nos,Sanitary & Water Supply
+SW0026,Elbow,Nos,Sanitary & Water Supply
+SW0073,Toilet Paper Holder,Nos,Sanitary & Water Supply
+SW0062,Soap dish,Nos,Sanitary & Water Supply
+SW0041,Manhole cover,Nos,Sanitary & Water Supply
+SW0553,Health Faucets,Nos,Sanitary & Water Supply
+SW0074,Towel rail with brackets,Nos,Sanitary & Water Supply
+SW0606,Pressure switch,No,Sanitary & Water Supply
+SW0087,Wash Basin,Nos,Sanitary & Water Supply
+SW0645,CPVC Solvent Cement,Litres,Sanitary & Water Supply
+SW0626,SWR Pipe,Rmt,Sanitary & Water Supply
+SW0036,Jali,No,Sanitary & Water Supply
+SW0020,Coupling,Nos,Sanitary & Water Supply
+SW0612,RCC Pipe,Nos,Sanitary & Water Supply
+SW0641,CPVC/PPR Pipe - Rmt,Rmt,Sanitary & Water Supply
+SW0043,Nipple,Nos,Sanitary & Water Supply
+SW0649,HDPE Pipe,Rmt,Sanitary & Water Supply
+SW0646,PVC Solvent Cement,Litres,Sanitary & Water Supply
+SW0060,Sink,Nos,Sanitary & Water Supply
+SW0079,Valve,no,Sanitary & Water Supply
+SW0604,Curing Pipe,Nos,Sanitary & Water Supply
+SW0738,PLAIN Y 100MM,Nos,Sanitary & Water Supply
+SW0709,SOCKET 100MM,Nos,Sanitary & Water Supply
+SW0615,Waste Pipe,Nos,Sanitary & Water Supply
+SW0078,Urinal,Nos,Sanitary & Water Supply
+SW0092,Bush /Reducer,Nos,Sanitary & Water Supply
+SW0028,Foot Rest,Nos,Sanitary & Water Supply
+SW0737,PLAIN Y 75MM,Nos,Sanitary & Water Supply
+SW0660,BUTTER FLY VALVE 150MM,Nos,Sanitary & Water Supply
+SW0656,BALL VALVE 50MM,Nos,Sanitary & Water Supply
+SW0736,DOOR BEND 100mm,Nos,Sanitary & Water Supply
+SW0010,Clamps,Nos,Sanitary & Water Supply
+SW0048,Plaster of Paris,No,Sanitary & Water Supply
+SW0681,PLUG / DUMMY 15MM,Nos,Sanitary & Water Supply
+SW0758,PIPES 100MM,Rmt,Sanitary & Water Supply
+SW0067,Strainer,Nos,Sanitary & Water Supply
+SW0705,SOCKET 40MM,Nos,Sanitary & Water Supply
+SW0014,Collar,Nos,Sanitary & Water Supply
+SW0009,Cistern,Nos,Sanitary & Water Supply
+SW0648,Adapter - Sanitary,Nos,Sanitary & Water Supply
+SW0735,DOOR BEND 75mm,Nos,Sanitary & Water Supply
+SW0687,PLUG / DUMMY 65MM,Nos,Sanitary & Water Supply
+SW0640,Pipe - Nos,Nos,Sanitary & Water Supply
+SW0670,ELBOW 150MM,Nos,Sanitary & Water Supply
+SW0027,Flushing tank,Nos,Sanitary & Water Supply
+SW0721,TEE 15MM,Nos,Sanitary & Water Supply
+SW0746,UNION 50MM,Nos,Sanitary & Water Supply
+SW0022,Cowl Vent,Nos,Sanitary & Water Supply
+SW0046,Pipe,Rmt,Sanitary & Water Supply
+SW0743,UNION 25MM,Nos,Sanitary & Water Supply
+SW0076,Trap Gully,Nos,Sanitary & Water Supply
+SW0713,REDUCER TEE 25,Nos,Sanitary & Water Supply
+SW0063,Socket,Nos,Sanitary & Water Supply
+SW0673,NIPPLE 25,Nos,Sanitary & Water Supply
+SW0699,REDUCER SOCKET 100,Nos,Sanitary & Water Supply
+SW0706,SOCKET 50MM,Nos,Sanitary & Water Supply
+SW0745,UNION 40MM,Nos,Sanitary & Water Supply
+SW0667,ELBOW 65MM,Nos,Sanitary & Water Supply
+SW0729,TEE 100MM,Nos,Sanitary & Water Supply
+SW0703,SOCKET 25MM,Nos,Sanitary & Water Supply
+SW0054,Seat and lid/cover,Nos,Sanitary & Water Supply
+SW0005,Bends,Nos,Sanitary & Water Supply
+SW0723,TEE 25MM,Nos,Sanitary & Water Supply
+SW0021,Covers,Nos,Sanitary & Water Supply
+SW0081,Valve non return,Nos,Sanitary & Water Supply
+SW0655,BALL VALVE 40MM,Nos,Sanitary & Water Supply
+SW0739,PLAIN T 75MM,Nos,Sanitary & Water Supply
+SW0018,Connectors,Nos,Sanitary & Water Supply
+SW0033,Gutter,Mt,Sanitary & Water Supply
+SW0677,NIPPLE 65,Nos,Sanitary & Water Supply
+SW0013,Water Treatment Plant,Nos,Sanitary & Water Supply
+SW0065,Spout Stoneware,no,Sanitary & Water Supply
+SW0607,Orissa Pan,Nos,Sanitary & Water Supply
+SW0629,SWR Y Junction,Each,Sanitary & Water Supply
+SW0034,Hemp rope,rmt,Sanitary & Water Supply
+SW0668,ELBOW 80MM,Nos,Sanitary & Water Supply
+SW0717,REDUCER TEE 65,Nos,Sanitary & Water Supply
+SW0751,PIPES 15MM,Rmt,Sanitary & Water Supply
+SW0025,Draining board,Nos,Sanitary & Water Supply
+SW0037,Junctions,Nos,Sanitary & Water Supply
+SW0061,Siphon,Nos,Sanitary & Water Supply
+SW0085,Ventilators,no,Sanitary & Water Supply
+SW0623,SWG Tee,Each,Sanitary & Water Supply
+SW0631,CI/DI Bend,Each,Sanitary & Water Supply
+SW0024,Crane Rail Sections,Nos,Sanitary & Water Supply
+SW0711,REDUCER TEE 15,Nos,Sanitary & Water Supply
+SW0040,Linseed oil Boiled,Nos,Sanitary & Water Supply
+SW0053,Seal Ring,Nos,Sanitary & Water Supply
+SW0066,Stay Aluminum,rmt,Sanitary & Water Supply
+SW0069,Tap,no,Sanitary & Water Supply
+SW0621,GI/MS Tee,Each,Sanitary & Water Supply
+SW0691,REDUCER SOCKET 15,Nos,Sanitary & Water Supply
+SW0011,Clips Connecting,Nos,Sanitary & Water Supply
+SW0039,Lining Rubber,Nos,Sanitary & Water Supply
+SW0610,Cement Cover,Nos,Sanitary & Water Supply
+SW0724,TEE 32MM,Nos,Sanitary & Water Supply
+SW0740,PLAIN T 100MM,Nos,Sanitary & Water Supply
+SW0761,Urinal Pannels,Nos,Sanitary & Water Supply
+SW0676,NIPPLE 50,Nos,Sanitary & Water Supply
+SW0638,Pipe Wraping Sheet,Mt,Sanitary & Water Supply
+SW0718,REDUCER TEE 80,Nos,Sanitary & Water Supply
+SW0605,Water Meter,Nos,Sanitary & Water Supply
+SW0624,SWG Socket,Rmt,Sanitary & Water Supply
+SW0659,BUTTER FLY VALVE 100MM,Nos,Sanitary & Water Supply
+SW0671,NIPPLE 15,Nos,Sanitary & Water Supply
+SW0674,NIPPLE 32,Nos,Sanitary & Water Supply
+SW0684,PLUG / DUMMY 32MM,Nos,Sanitary & Water Supply
+SW0029,Fountain jet,Nos,Sanitary & Water Supply
+SW0628,SWR Tee,Each,Sanitary & Water Supply
+SW0639,Solar Heating System,Nos,Sanitary & Water Supply
+SW0654,BALL VALVE 32MM,Nos,Sanitary & Water Supply
+SW0688,PLUG / DUMMY 80MM,Nos,Sanitary & Water Supply
+SW0719,REDUCER TEE 100,Nos,Sanitary & Water Supply
+SW0742,UNION 20MM,Nos,Sanitary & Water Supply
+SW0008,Chain,Nos,Sanitary & Water Supply
+SW0083,Valve Sluice,Nos,Sanitary & Water Supply
+SW0651,Ball Valve 15MM,Nos,Sanitary & Water Supply
+SW0015,Colour powder yellow earth,Nos,Sanitary & Water Supply
+SW0663,ELBOW 25MM,Nos,Sanitary & Water Supply
+SW0731,DOOR TEE 75mm,Nos,Sanitary & Water Supply
+SW0002,Ballustards Precast decorative type Rcc for railing,Nos,Sanitary & Water Supply
+SW0744,UNION 32MM,Nos,Sanitary & Water Supply
+SW0077,Union,Nos,Sanitary & Water Supply
+SW0714,REDUCER TEE 32,Nos,Sanitary & Water Supply
+SW0035,Inlet connection,rmt,Sanitary & Water Supply
+SW0601,Pipe M S,Mt,Sanitary & Water Supply
+SW0633,CI/DI Y Junction,Each,Sanitary & Water Supply
+SW0657,AIR RELIFE VALVE,Nos,Sanitary & Water Supply
+SW0050,Ridge cap(plain GI),Sqm,Sanitary & Water Supply
+SW0051,Ridging (serrated and unserrated) AC,rmt,Sanitary & Water Supply
+SW0614,PVC/CI/RCC Steps,Nos,Sanitary & Water Supply
+SW0644,Pipe M S - Rmt,Rmt,Sanitary & Water Supply
+SW0664,ELBOW 32MM,Nos,Sanitary & Water Supply
+SW0732,DOOR TEE 100mm,Nos,Sanitary & Water Supply
+SW0662,ELBOW 20MM,Nos,Sanitary & Water Supply
+SW0683,PLUG / DUMMY 25MM,Nos,Sanitary & Water Supply
+SW0750,UNION 150MM,Nos,Sanitary & Water Supply
+SW0695,REDUCER SOCKET 40,Nos,Sanitary & Water Supply
+SW0064,solvent cement,Kgs,Sanitary & Water Supply
+SW0075,Towel Rod with Clamps,Nos,Sanitary & Water Supply
+SW0634,Connection Pipe,Rmt,Sanitary & Water Supply
+SW0047,Pipe Clips,Nos,Sanitary & Water Supply
+SW0603,Janata Paste,Kgs,Sanitary & Water Supply
+SW0650,Drain,Rmt,Sanitary & Water Supply
+SW0757,PIPES 80MM,Rmt,Sanitary & Water Supply
+SW0658,BUTTER FLY VALVE 80MM,Nos,Sanitary & Water Supply
+SW0042,Mirror,Nos,Sanitary & Water Supply
+SW0611,SWG Pipe,Nos,Sanitary & Water Supply
+SW0666,ELBOW 50MM,Nos,Sanitary & Water Supply
+SW0669,ELBOW 100MM,Nos,Sanitary & Water Supply
+SW0680,NIPPLE 150,Nos,Sanitary & Water Supply
+SW0685,PLUG / DUMMY 40MM,Nos,Sanitary & Water Supply
+SW0690,PLUG / DUMMY 150MM,Nos,Sanitary & Water Supply
+SW0715,REDUCER TEE 40,Nos,Sanitary & Water Supply
+SW0023,Cramps Gun Metal,Kgs,Sanitary & Water Supply
+SW0552,Seal,Nos,Sanitary & Water Supply
+SW0030,Gasket,No,Sanitary & Water Supply
+SW0642,Curing Pipe - Rmt,Rmt,Sanitary & Water Supply
+SW0756,PIPES 65MM,Rmt,Sanitary & Water Supply
+SW0698,REDUCER SOCKET 80,Nos,Sanitary & Water Supply
+SW0701,SOCKET 15MM,Nos,Sanitary & Water Supply
+SW0727,TEE 65MM,Nos,Sanitary & Water Supply
+SW0090,Water closet,Nos,Sanitary & Water Supply
+SW0551,Hole Tight,Nos,Sanitary & Water Supply
+SW0602,Shalak,Nos,Sanitary & Water Supply
+SW0550,Reducer,No,Sanitary & Water Supply
+SW0622,SWG Bend,Each,Sanitary & Water Supply
+SW0672,NIPPLE 20,Nos,Sanitary & Water Supply
+SW0682,PLUG / DUMMY 20MM,Nos,Sanitary & Water Supply
+SW0647,Lubricant - Kgs,Kgs,Sanitary & Water Supply
+SW0678,NIPPLE 80,Nos,Sanitary & Water Supply
+SW0708,SOCKET 80MM,Nos,Sanitary & Water Supply
+SW0712,REDUCER TEE 20,Nos,Sanitary & Water Supply
+SW0749,UNION 100MM,Nos,Sanitary & Water Supply
+SW0704,SOCKET 32MM,Nos,Sanitary & Water Supply
+SW0609,Cement Rings,Nos,Sanitary & Water Supply
+SW0627,SWR Bend,Each,Sanitary & Water Supply
+SW0653,BALL VALVE 25MM,Nos,Sanitary & Water Supply
+SW0697,REDUCER SOCKET 65,Nos,Sanitary & Water Supply
+SW0089,Water Meter Box with Lock,Nos,Sanitary & Water Supply
+SW0700,REDUCER SOCKET 160,Nos,Sanitary & Water Supply
+SW0722,TEE 20MM,Nos,Sanitary & Water Supply
+SW0754,PIPES 32MM,Rmt,Sanitary & Water Supply
+SW0032,Grating,Nos,Sanitary & Water Supply
+SW0068,Tank,Nos,Sanitary & Water Supply
+SW0734,DOOR Y 100mm,Nos,Sanitary & Water Supply
+SW0752,PIPES 20MM,Rmt,Sanitary & Water Supply
+SW0001,Ballcock,Nos,Sanitary & Water Supply
+SW0004,Bathroom Mirror,Nos,Sanitary & Water Supply
+SW0080,Valve Flush,Nos,Sanitary & Water Supply
+SW0082,Valve Wheel,Nos,Sanitary & Water Supply
+SW0088,Water Jetter Liquid Soap Container,Nos,Sanitary & Water Supply
+SW0720,REDUCER TEE 160,Nos,Sanitary & Water Supply
+SW0741,UNION 15MM,Nos,Sanitary & Water Supply
+SW0748,UNION 80MM,Nos,Sanitary & Water Supply
+SW0710,SOCKET 160MM,Nos,Sanitary & Water Supply
+SW0760,Toilet Cubicles,Nos,Sanitary & Water Supply
+SW0019,Counter Sink,Nos,Sanitary & Water Supply
+SW0630,CI/DI Pipe,Rmt,Sanitary & Water Supply
+SW0733,DOOR Y 75mm,Nos,Sanitary & Water Supply
+SW0618,GI/MS bend,Each,Sanitary & Water Supply
+SW0679,NIPPLE 100,Nos,Sanitary & Water Supply
+SW0689,PLUG / DUMMY 100MM,Nos,Sanitary & Water Supply
+SW0696,REDUCER SOCKET 50,Nos,Sanitary & Water Supply
+SW0730,TEE 150MM,Nos,Sanitary & Water Supply
+SW0038,Liner Netlon,Nos,Sanitary & Water Supply
+SW0702,SOCKET 20MM,Nos,Sanitary & Water Supply
+SW0716,REDUCER TEE 50,Nos,Sanitary & Water Supply
+SW0725,TEE 40MM,Nos,Sanitary & Water Supply
+SW0006,Towel Ring,Nos,Sanitary & Water Supply
+SW0620,GI/MS Socket,Rmt,Sanitary & Water Supply
+SW0625,SWG Valve,Each,Sanitary & Water Supply
+SW0675,NIPPLE 40,Nos,Sanitary & Water Supply
+SW0692,REDUCER SOCKET 20,Nos,Sanitary & Water Supply
+SW0707,SOCKET 65MM,Nos,Sanitary & Water Supply
+SW0045,Pedestal,Nos,Sanitary & Water Supply
+SW0643,Curing Pipe - Kgs,Kgs,Sanitary & Water Supply
+SW0686,PLUG / DUMMY 50MM,Nos,Sanitary & Water Supply
+SW0694,REDUCER SOCKET 32,Nos,Sanitary & Water Supply
+SW0755,PIPES 40MM,Rmt,Sanitary & Water Supply
+SW0049,Plug Rawl,nos,Sanitary & Water Supply
+SW0632,CI/DI Tee,Each,Sanitary & Water Supply
+SW0747,UNION 65MM,Nos,Sanitary & Water Supply
+SW0017,Connecting clips,No,Sanitary & Water Supply
+SW0554,Solution,Nos,Sanitary & Water Supply
+SW0652,BALL VALVE 20MM,Nos,Sanitary & Water Supply
+SW0661,ELBOW 15MM,Nos,Sanitary & Water Supply
+SW0728,TEE 80MM,Nos,Sanitary & Water Supply
+SW0753,PIPES 25MM,Rmt,Sanitary & Water Supply
+SW0052,Ring Rubber,Nos,Sanitary & Water Supply
+SW0665,ELBOW 40MM,Nos,Sanitary & Water Supply
+SW0693,REDUCER SOCKET 25,Nos,Sanitary & Water Supply
+SW0726,TEE 50MM,Nos,Sanitary & Water Supply
+SW0763,Duct Insulation,Meters,Sanitary & Water Supply
+SW0003,Bath Tub,Nos,Sanitary & Water Supply
+SW0071,Terminal,Nos,Sanitary & Water Supply
+SW0084,Vent PVC,Nos,Sanitary & Water Supply
+SW0608,Tail Piece,Nos,Sanitary & Water Supply
+SW0619,GI/MS Union,Each,Sanitary & Water Supply
+SW0637,STP,Nos,Sanitary & Water Supply
+SH0030,Spigot,Nos,Shuttering Material
+SH0016,Plywood,Nos,Shuttering Material
+SH0020,Props Type C - 2M (2.00m to 3.25m),Nos,Shuttering Material
+SH0014,GuGu Spanner,Nos,Shuttering Material
+SH0110,Props Type C - 3M (2.00m to 3.75m),Nos,Shuttering Material
+SH0104,Spigot,Nos,Shuttering Material
+SH0026,Spans LO + LI (3.75m to 5.50m),Nos,Shuttering Material
+SH0102,Base Plate Fixed,Nos,Shuttering Material
+SH0033,Stirrup Head Adjustable 650mm,Nos,Shuttering Material
+SH0122,Shuttering Plate / Colum Boxes,MT,Shuttering Material
+SH0029,Spans SO + LI (3.05m to 4.75m),Nos,Shuttering Material
+SH0019,Props Type C - 1M (1.50m to 2.75m),Nos,Shuttering Material
+SH0003,Base Plate Fixed,Nos,Shuttering Material
+SH0107,Stirrup Head Adjustable 650mm,Nos,Shuttering Material
+SH0006,Clips Single,Nos,Shuttering Material
+SH0025,Spans ESO + SI (2.35m to 3.40m),Nos,Shuttering Material
+SH0108,Stirrup Head Adjustable 450mm,Nos,Shuttering Material
+SH0012,Expansion Pin Joint,Nos,Shuttering Material
+SH0031,Stirrup Head Adjustable,Nos,Shuttering Material
+SH0023,Soldiers,Nos,Shuttering Material
+SH0112,Cuplock Vertical,Nos,Shuttering Material
+SH0113,Cuplock Horizontal,Nos,Shuttering Material
+SH0032,Stirrup Head Adjustable 450mm,Nos,Shuttering Material
+SH0106,Spans SO + LI (3.05m to 4.75m),Nos,Shuttering Material
+SH0121,Clamps - Fixed Assets,Nos,Shuttering Material
+SH0013,Floorform,Nos,Shuttering Material
+SH0028,Spans SO + ESI (2.46m to 4.15m),Nos,Shuttering Material
+SH0005,Clips Bridge,Nos,Shuttering Material
+SH0115,Props - MT,MT,Shuttering Material
+SH0008,Coupler,Nos,Shuttering Material
+SH0118,Aluminium Form Work Accessories,Nos,Shuttering Material
+SH0017,Poling Boards,Nos,Shuttering Material
+SH0004,Prop Type C 2.5 - 4.25mtr,Nos,Shuttering Material
+SH0007,Corner Angle Exterior,Rft,Shuttering Material
+SH0119,MS JALI,KGs,Shuttering Material
+SH0109,Props Type C - 4M (3.00m to 4.65m),Nos,Shuttering Material
+SH0117,Grooves,Mtr,Shuttering Material
+SH0120,Pipe - Fixed Asset,Nos,Shuttering Material
+SH0114,Channels (Fixed Asset),Kgs,Shuttering Material
+SH0022,Props Type C - 4M (3.00m to 4.65m),Nos,Shuttering Material
+SH0111,Props Type C - 2M (2.00m to 3.25m),Nos,Shuttering Material
+SH0001,Adjustable props + heads,Nos,Shuttering Material
+SH0015,H Frame,Nos,Shuttering Material
+SH0103,Corner Angle Exterior(Fixed Asset),Nos,Shuttering Material
+SH0009,Cross Bracing,Nos,Shuttering Material
+SH0101,Base Plate Adjustable,Nos,Shuttering Material
+SH0105,Spans SO + ESI (2.46m to 4.15m),Nos,Shuttering Material
+SH0021,Props Type C - 3M (2.00m to 3.75m),Nos,Shuttering Material
+SH0034,Wallform,Nos,Shuttering Material
+SH0002,Base Plate Adjustable,Nos,Shuttering Material
+SH0010,Cuplock Ledger,Nos,Shuttering Material
+SH0011,Cuplock Vertical,Nos,Shuttering Material
+SH0018,Props Type C - 0M (1.10m to 1.75m),Nos,Shuttering Material
+SH0116,Aluminium Form Work,Sqm,Shuttering Material
+SH0027,Spans LO + SI (3.15m to 4.90m),Nos,Shuttering Material
+SH0024,Spans ESO + ESI (1.75m to 2.70m),Nos,Shuttering Material
+SH0100,Adjustable props + heads,Nos,Shuttering Material
+SN0016,Stone,Nos,Stone
+SN0105,Stone Dust - MT,Mt,Stone
+SN0003,Broken china tiles,Nos,Stone
+SN0104,Kadapa Stone,Sqm,Stone
+SN0001,Bond Stone,Nos,Stone
+SN0013,R R Stone,Cum,Stone
+SN0005,Corner stones,sqm,Stone
+SN0004,Broken mosaic tiles,Nos,Stone
+SN0017,Stone Chips,cum,Stone
+SN0014,Sand Stone,Sqm,Stone
+SN0012,Polish Tandur For steps,Sqm,Stone
+SN0102,Marble,Sqm,Stone
+SN0009,Marble name plate,Sqm,Stone
+SN0103,Kota Stone,Sqm,Stone
+SN0015,Size Stone,cum,Stone
+SN0101,Granite,Sqm,Stone
+SN0002,Boulders,cum,Stone
+SN0018,Stone Dust,cum,Stone
+SN0011,Marble Stone,Sqm,Stone
+SN0006,Marble chips,Sqm,Stone
+SN0007,Marble colour powder,Sqm,Stone
+SN0008,Marble dust,Mt,Stone
+SN0010,Marble powder,Sqm,Stone
+SN0100,Tandoor Stone,Sqm,Stone
+WO0017,Lamination Sheet,Nos,Wood/Plywood
+WO0004,Board Laminated,Sqm,Wood/Plywood
+WO0012,Girder T.W (joist),rmt,Wood/Plywood
+WO0001,Ballies/Struts,No,Wood/Plywood
+WO0052,Wood Log/Wood Runners,Cum,Wood/Plywood
+WO0011,Frame,Nos,Wood/Plywood
+WO0002,Battern Teak wood,Sqm,Wood/Plywood
+WO0006,Bullies,Nos,Wood/Plywood
+WO0026,Wood planks,rmt,Wood/Plywood
+WO0019,Salitex board,Sqm,Wood/Plywood
+WO0021,Timber,cum,Wood/Plywood
+WO0018,Plank Teak Wood,Cft,Wood/Plywood
+WO0050,Ballies - Mt,Mt,Wood/Plywood
+WO0009,Face veneer board,Sqm,Wood/Plywood
+WO0014,Gypsum Board,Sqm,Wood/Plywood
+WO0028,Wood scantling,Mt,Wood/Plywood
+WO0010,Firewood,Kgs,Wood/Plywood
+WO0008,Decorative ply,Nos,Wood/Plywood
+WO0013,Gypboard,Mt,Wood/Plywood
+WO0005,Board Particle,Sqm,Wood/Plywood
+WO0023,Wailing,Nos,Wood/Plywood
+WO0015,Hard Board,Sqm,Wood/Plywood
+WO0051,Wooden Boards,Nos,Wood/Plywood
+WO0003,Board Accoustic,Nos,Wood/Plywood
+WO0016,Planks,Sqm,Wood/Plywood
+WO0020,Teak wood,rmt,Wood/Plywood
+WO0024,Wood Non-teak/Jungle wood,Cum,Wood/Plywood
+WO0025,Wood Pinewood,Cum,Wood/Plywood
+WO0007,Chalies,Kgs,Wood/Plywood
+WO0022,Venner,Sqm,Wood/Plywood
+WO0027,Wood Sal,Nos,Wood/Plywood
+PM0281,Levelling Instrument,No,FA-Plant & Machinery
+PM0256,JCB,Nos,FA-Plant & Machinery
+PM0275,Motor (Fixed Asset),Nos,FA-Plant & Machinery
+PM0031,Roller,Nos,FA-Plant & Machinery
+PM0038,Mixer - Transit Mixer,Nos,FA-Plant & Machinery
+PM0276,Pump (Fixed Asset),Nos,FA-Plant & Machinery
+PM0303,Solar Systems,Nos,FA-Plant & Machinery
+PM0032,Compresor - Air,Nos,FA-Plant & Machinery
+PM0051,Rollers (Vibratory/Static),Nos,FA-Plant & Machinery
+PM0079,Tile Cutting Machine,Nos,FA-Plant & Machinery
+PM0302,Bitumen Sprayer,Nos,FA-Plant & Machinery
+PM0183,Grouting Pumps,Nos,FA-Plant & Machinery
+PM0297,Tower (Fixed Assets),Mtr,FA-Plant & Machinery
+PM0029,Crane,Nos,FA-Plant & Machinery
+PM0055,Shovel,Nos,FA-Plant & Machinery
+PM0096,Bar/Plate Bending Machine,Nos,FA-Plant & Machinery
+PM0268,Bull Loader,Nos,FA-Plant & Machinery
+PM0283,Lift(Fixed Asset),Nos,FA-Plant & Machinery
+PM0050,Rammer - Mechanical Plate Vibrator Rammer,Nos,FA-Plant & Machinery
+PM0296,Clamps (Fixed Assets),Nos,FA-Plant & Machinery
+PM0053,D.G Set (Fixed Asset),Nos,FA-Plant & Machinery
+PM0139,Hot Mix/Wetmix Plant,Nos,FA-Plant & Machinery
+PM0280,D.G. Sets above 30 KVA upto 100 KVA,Nos,FA-Plant & Machinery
+PM0005,Batching Plant,Nos,FA-Plant & Machinery
+PM0193,Sand Blasting Machine,Nos,FA-Plant & Machinery
+PM0269,Chipping Machine,Nos,FA-Plant & Machinery
+PM0270,Concrete Pump - Fixed Asset,Nos,FA-Plant & Machinery
+PM0019,Mixer - Machine,Nos,FA-Plant & Machinery
+PM0255,Loader Backhoe,Nos,FA-Plant & Machinery
+PM0251,Practical Machinery Charges - Cum,Cum,FA-Plant & Machinery
+PM0284,Lab Equipment/Survey Instruments,Nos,FA-Plant & Machinery
+PM0013,Batching Plant mini,Nos,FA-Plant & Machinery
+PM0003,Crusher,Nos,FA-Plant & Machinery
+PM0257,Batching Plant,Nos,FA-Plant & Machinery
+PM0085,Bulldozer,Nos,FA-Plant & Machinery
+PM0252,Practical Machinery Charges - Rmt,Rmt,FA-Plant & Machinery
+PM0300,Light Tower,Nos,FA-Plant & Machinery
+PM0037,Crane - Gantry,Nos,FA-Plant & Machinery
+PM0025,Hollow/Solid Block Machine Concrete,Nos,FA-Plant & Machinery
+PM0272,Control Panel,Nos,FA-Plant & Machinery
+PM0250,Practical Machinery Charges - Sqm,Sqm,FA-Plant & Machinery
+PM0286,Equipment,Nos,FA-Plant & Machinery
+PM0048,Placer - Surface Concrete,Nos,FA-Plant & Machinery
+PM0273,Petrol Vibrator,Nos,FA-Plant & Machinery
+PM0298,Mobile Toilet Cabin,Nos,FA-Plant & Machinery
+PM0021,Paver - Concreter - Dry Lean,Nos,FA-Plant & Machinery
+PM0274,Lift (Fixed Asset),Nos,FA-Plant & Machinery
+PM0134,Pump Hand,Nos,FA-Plant & Machinery
+PM0301,Transformer - Fixed Asset,Nos,FA-Plant & Machinery
+PM0271,Mixer - Pan,Nos,FA-Plant & Machinery
+PM0278,Transformer (Fixed Assets),Nos,FA-Plant & Machinery
+PM0285,Instrument,Nos,FA-Plant & Machinery
+PM0084,Ditch Wich Machine,Nos,FA-Plant & Machinery
+PM0282,Sieves,Nos,FA-Plant & Machinery
+PM0033,Bar Bending & Shearing Machine,Nos,FA-Plant & Machinery
+PM0253,Practical Machinery Charges - Ls,Ls,FA-Plant & Machinery
+TP001,Tipper / Truck,Nos,FA-Tippers
+F-F0035,Sofa set(Fixed Asset),Nos,FA-Furniture & Fixtures
+F-F0012,Cushion Chair,Nos,FA-Furniture & Fixtures
+F-F0041,Executive Chair,Nos,FA-Furniture & Fixtures
+F-F0020,Bed - Single,Nos,FA-Furniture & Fixtures
+F-F0037,Steel Locker,Nos,FA-Furniture & Fixtures
+F-F0005,Cupboard - Small Size,Nos,FA-Furniture & Fixtures
+F-F0044,Stool,Nos,FA-Furniture & Fixtures
+F-F0031,Mattresses,Nos,FA-Furniture & Fixtures
+F-F0002,Conference table,Nos,FA-Furniture & Fixtures
+F-F0015,Desk,Nos,FA-Furniture & Fixtures
+F-F0028,Slotted Angle Rack,Nos,FA-Furniture & Fixtures
+F-F0027,Glass Table,Nos,FA-Furniture & Fixtures
+F-F0025,White Marker Board,Nos,FA-Furniture & Fixtures
+F-F0039,Office Chair,Nos,FA-Furniture & Fixtures
+F-F0007,Computer table,Nos,FA-Furniture & Fixtures
+F-F0034,Reception table,Nos,FA-Furniture & Fixtures
+F-F0032,Green Cloth Notice Board,Nos,FA-Furniture & Fixtures
+F-F0006,Cupboard - Large Size,Nos,FA-Furniture & Fixtures
+F-F0010,Filing Cabinet,Nos,FA-Furniture & Fixtures
+F-F0026,Glass Teapoy,Nos,FA-Furniture & Fixtures
+F-F0043,Dining Table & Chairs,Nos,FA-Furniture & Fixtures
+F-F0017,Desk - Executive,Nos,FA-Furniture & Fixtures
+F-F0023,Visitor Chair,Nos,FA-Furniture & Fixtures
+F-F0042,Drawer Unit,Nos,FA-Furniture & Fixtures
+F-F0045,Sheets (Fixed Asset),Nos,FA-Furniture & Fixtures
+F-F0004,Chair without Arm,Nos,FA-Furniture & Fixtures
+F-F0040,Pin Board,Nos,FA-Furniture & Fixtures
+F-F0029,Wodden Chairs,Nos,FA-Furniture & Fixtures
+F-F0013,Coffee Table,Nos,FA-Furniture & Fixtures
+F-F0019,Center table,Nos,FA-Furniture & Fixtures
+F-F0021,Bed - Double,Nos,FA-Furniture & Fixtures
+F-F0030,Security Cabin,Nos,FA-Furniture & Fixtures
+F-F0003,Cabinet Almirah,No,FA-Furniture & Fixtures
+F-F0036,Television,Nos,FA-Furniture & Fixtures
+F-F0033,Plastic Chair,Nos,FA-Furniture & Fixtures
+F-F0080,Wasing Machine,Nos,FA-Furniture & Fixtures
+IT0031,Software Applications,Nos,FA-IT Equipments
+IT0034,Data Card,Nos,FA-IT Equipments
+IT0010,Dotmatrix Printer,Nos,FA-IT Equipments
+IT0035,Biometric System - Fixed Asset,Nos,FA-IT Equipments
+IT0027,Laptop,Nos,FA-IT Equipments
+IT0026,UPS,Nos,FA-IT Equipments
+IT0006,Scanner,Nos,FA-IT Equipments
+IT0014,Server,Nos,FA-IT Equipments
+IT0040,Software Applications - Fixed Asset,Nos,FA-IT Equipments
+IT0005,C P U,Nos,FA-IT Equipments
+IT0008,Monitor,Nos,FA-IT Equipments
+IT0028,Monitor,Nos,FA-IT Equipments
+IT0029,Laserjet Printer,Nos,FA-IT Equipments
+IT0007,Router,Nos,FA-IT Equipments
+IT0039,Network Cable,Mtr,FA-IT Equipments
+IT0012,Deskjet Printer,Nos,FA-IT Equipments
+IT0038,Surveillance System,Nos,FA-IT Equipments
+IT0025,System - Fixed Asset,Nos,FA-IT Equipments
+IT0033,Firewall,Nos,FA-IT Equipments
+IT0030,Multi Function Printer/Scanner/Fax,Nos,FA-IT Equipments
+IT0003,UPS Batteries,Nos,FA-IT Equipments
+IT0041,IT System Accessories,Nos,FA-IT Equipments
+IT0032,Computer Accessories -Fixed Assets,Nos,FA-IT Equipments
+CO0017,Petrol vibrator,Nos,FA-Machinery Spares
+MS0024,Armature,Nos,FA-Machinery Spares
+MSP001,Tyre,Nos,FA-Misc Spares
+MSP002,Tube,Nos,FA-Misc Spares
+OE0006,Water Cooler,Nos,FA-Office Equipment
+OE0012,Mobile Phones,Nos,FA-Office Equipment
+OE0015,Analog Phone Instrument,Nos,FA-Office Equipment
+OE0002,Desert Cooler,Nos,FA-Office Equipment
+OE0004,Projector,Nos,FA-Office Equipment
+OE0018,Geyser,Nos,FA-Office Equipment
+OE0042,Gym Items,Nos,FA-Office Equipment
+OE0021,Photocopying Machine,Nos,FA-Office Equipment
+OE0029,Air Cooler,Nos,FA-Office Equipment
+OE0025,Exhaust Fan,Nos,FA-Office Equipment
+OE0010,Walkie Talkie,Nos,FA-Office Equipment
+OE0027,Chilled Water Storage Machine,Nos,FA-Office Equipment
+OE0040,Camera - Fixed Asset,Nos,FA-Office Equipment
+OE0007,FAX Machine,Nos,FA-Office Equipment
+OE0014,EPABX,Nos,FA-Office Equipment
+OE0020,Inverter - Fixed Asset,No,FA-Office Equipment
+OE0024,Colour T.V & Accessories,Nos,FA-Office Equipment
+OE0008,Shredder,Nos,FA-Office Equipment
+OE0017,Fire Exitngusher,Nos,FA-Office Equipment
+OE0009,Projector Screen,Nos,FA-Office Equipment
+OE0041,Pre-Engineered Building,Nos,FA-Office Equipment
+OE0033,Porta Cabin,Nos,FA-Office Equipment
+OE0013,Digital Phone Instrument,Nos,FA-Office Equipment
+OE0034,Air Conditioner (Fixed Assets),Nos,FA-Office Equipment
+OE0035,Fan (Fixed Assets),Nos,FA-Office Equipment
+OE0036,Refrigerator,Nos,FA-Office Equipment
+OE0016,Lamination Machine,Nos,FA-Office Equipment
+OE0028,Coffee Vending Machine,Nos,FA-Office Equipment
+OE0039,GPS Tracking System,Nos,FA-Office Equipment
+VH0008,Chassis,Nos,FA-Vehicles
+VH0007,Car,Nos,FA-Vehicles
+VH0003,Water Tanker,Nos,FA-Vehicles
+VH0006,Cycle,Nos,FA-Vehicles
+VH0002,Tractor Trailer,Nos,FA-Vehicles
+VH0004,Bike,Nos,FA-Vehicles
+VH0010,Auto,Nos,FA-Vehicles
+VH0005,Jeep,Nos,FA-Vehicles
+PM0137,Tar Boiler Machine,Nos,FA-Others
+PM0146,Bitumen Testing - Standard Tar Viscometer (As Per Is:1206),Nos,FA-Others
+PM0158,General Equipments - Lechatilier Water Bath - Thermostatically Controlled,Nos,FA-Others
+PM0174,Bitumen Test - Ductility Test Machine,Nos,FA-Others
+PM0177,Bitumen Testing - Proving Ring 300kgf Capacity,Nos,FA-Others
+PM0002,Screen for Aggregate (Rotary/Vibratory),Nos,FA-Others
+PM0009,Silo - Cement (Batching Plant),Nos,FA-Others
+PM0044,Tilting Bucket With Trolley,Nos,FA-Others
+PM0168,Concrete Testing - Slump Test Apparatus (As Per Is:7320),Nos,FA-Others
+PM0043,Vibrators - Poker - Diesel,Nos,FA-Others
+PM0098,Soil Testing Equipments - Rapid Moisture Metre,Nos,FA-Others
+PM0127,Stirrup forming machine,Nos,FA-Others
+PM0062,Grinding Machine,Nos,FA-Others
+PM0074,Plastic Joint Machine,Nos,FA-Others
+PM0092,Concrete Demolishing Machine,Nos,FA-Others
+PM0099,Bored Pile Rig,Nos,FA-Others
+PM0133,Ladder,Nos,FA-Others
+PM0016,Jack - Hydraulic Lifting,Nos,FA-Others
+PM0130,Gearbox,Nos,FA-Others
+PM0156,Concrete Testing - Lechatilier Mould (As Per Is:5514),Nos,FA-Others
+PM0182,Agitator for grout pump,Nos,FA-Others
+PM0115,Pump - Electric Pump above 7.5 H.P upto 30 H.P,Nos,FA-Others
+PM0179,Bitumen Testing - Laboratory Mixer - 2speed Motorised With S.S. Bowl & Jacket.,Nos,FA-Others
+PM0023,Mixer - Concrete Electrical 10/7 cft,Nos,FA-Others
+PM0112,Pump - Electric Pump above 30 H.P,Nos,FA-Others
+PM0160,General Equipments - Pressure Gauge,Nos,FA-Others
+PM0190,Rigger for erection/lifting,Nos,FA-Others
+PM0181,Bitumen Testing - Flash & Fire Point Test Apparatus (As Per Is:1448),Nos,FA-Others
+PM0011,Hoist - Builders Hoist- Passanger,Nos,FA-Others
+PM0018,Batcher - Mechanical Weigh,Nos,FA-Others
+PM0024,Mixer - Concrete Diesel 10/7 cft,Nos,FA-Others
+PM0142,Well Point System Electric,Nos,FA-Others
+PM0161,Soil Testing Equipments - Oven-Thermostatically Controlled,Nos,FA-Others
+PM0189,Welding Machine - (Mig/Arc/Plasma/SubmergedArc),Nos,FA-Others
+PM0020,Mixer - Concrete Hand,Nos,FA-Others
+PM0039,Vibrators - Plate - Diesel,Nos,FA-Others
+PM0058,Chain Pulley Block,Nos,FA-Others
+PM0065,Pulling & Lifting Machine (1.5-5t),Nos,FA-Others
+PM0072,Drilling Machine,Nos,FA-Others
+PM0126,Theodolite,No,FA-Others
+PM0145,Pump - Jet Pumps,Nos,FA-Others
+PM0030,Crane - Crawler,Nos,FA-Others
+PM0091,Pavement Breaker,Nos,FA-Others
+PM0124,Wild Precission Dumpy Level,Nos,FA-Others
+PM0047,Tensioning Machine,Nos,FA-Others
+PM0083,Excavator - Crawler,Nos,FA-Others
+PM0138,Paver Finisher,Nos,FA-Others
+PM0175,Bitumen Test - Centrifug Type Bitumen Extractor,Nos,FA-Others
+PM0184,Trowel - Power Trowel,Nos,FA-Others
+PM0187,Trimix Machine Set,Nos,FA-Others
+PM0040,Vibrators - Plate - Electrical,Nos,FA-Others
+PM0066,Pug Machine,Nos,FA-Others
+PM0132,Winch Tower,Nos,FA-Others
+PM0106,Surface Plates,Nos,FA-Others
+PM0027,Weighing Machine,Nos,FA-Others
+PM0045,Tough Rider,Nos,FA-Others
+PM0069,Grinder - Flexible Grinder,Nos,FA-Others
+PM0046,Mixer - Transit Mixer 4 cum,Nos,FA-Others
+PM0178,Bitumen Testing - Softening Point Apparatus (As Per Is:1205),Nos,FA-Others
+PM0192,Drill - Standing Drill Machine,Nos,FA-Others
+PM0061,D.G. Sets above 30 KVA upto 100 KVA (Fixed Asset),Nos,FA-Others
+PM0068,Gantry - Fabrication Yard Gantry,Nos,FA-Others
+PM0070,Gas Cutting Machine,Nos,FA-Others
+PM0151,Concrete Testing - Aggregate Impact Tester,Nos,FA-Others
+PM0101,Holiday Detector,Nos,FA-Others
+PM0113,Pump - Hydraulic Test Pump,Nos,FA-Others
+PM0185,Vibration Screen,Nos,FA-Others
+PM0188,Grinder - Table Grinder,Nos,FA-Others
+PM0041,Vibrators - Poker - High Frequency,Nos,FA-Others
+PM0056,Alco Meter,Nos,FA-Others
+PM0094,Concrete Saw Machine,Nos,FA-Others
+PM0109,Inside Micrometre (0.1500mm),Nos,FA-Others
+PM0114,Pump - Electric Pump upto 7.5 H.P,Nos,FA-Others
+PM0163,Soil Testing Equipments - Core Cutter & Dolley Etc.,Nos,FA-Others
+PM0012,Hoist - Builders Hoist - Concrete,Nos,FA-Others
+PM0164,General Equipments - Density Measures,Nos,FA-Others
+PM0167,Concrete Testing - Vicat Apparatus With Dashpot (As Per Is:5513),Nos,FA-Others
+PM0042,Vibrators - Poker - Electrical,Nos,FA-Others
+PM0049,Jack - Prestressing,Nos,FA-Others
+PM0057,Angle Girder,Nos,FA-Others
+PM0064,Drill - Magnetic Drill Machine,Nos,FA-Others
+PM0081,Excavator - Loader cum Backhoe Tire Mounted,Nos,FA-Others
+PM0088,Hammer - Jack Hammer,Nos,FA-Others
+PM0010,Chilling Plant,Nos,FA-Others
+PM0054,High Frequency Low Voltage Convertor,Nos,FA-Others
+PM0102,Dial Gauge,Nos,FA-Others
+PM0117,Pump - Curing Pumps Low Head - Electrical,Nos,FA-Others
+PM0180,Bitumen Testing - Hot Plates 1500w With Energy Regulator,Nos,FA-Others
+HA0052,Fencing(Barcading),Sqm,FA-Others
+PM0060,D.G. Sets upto 30 KVA (Fixed Assets),Nos,FA-Others
+PM0090,Pipe Bending Machine,Nos,FA-Others
+PM0104,Outside Micrometre (0.1000mm),Nos,FA-Others
+PM0118,Pump - Diesel Pump above 30 H.P,Nos,FA-Others
+PM0140,Pump - Sumbersible Pump upto 15 H.P,Nos,FA-Others
+PM0154,Concrete Testing - Sand Replacement Appratus,Nos,FA-Others
+PM0135,Boiler Machine,Nos,FA-Others
+PM0162,Soil Testing Equipments - Liquid Limit Device,Nos,FA-Others
+PM0153,Concrete Testing - Rifle Sampler40mm Chutes,Nos,FA-Others
+PM0067,Hacksaw - Power Hacksaw,Nos,FA-Others
+PM0095,Concrete Cutting Machine,Nos,FA-Others
+PM0116,Pump - Curing Pumps Low Head - Diesel/Petrol,Nos,FA-Others
+PM0150,Concrete Testing - Cement Testing Machine,Nos,FA-Others
+PM0169,Concrete Testing - Sieve Shaker,Nos,FA-Others
+PM0087,Jacks - Hydraulic Jacks (10-100 T),Nos,FA-Others
+PM0103,Sheet Pile Rig,Nos,FA-Others
+PM0148,Concrete Testing - Aggregate Crushing Value Appratus (As Per Is:2386),Nos,FA-Others
+PM0191,Stress Bench,Nos,FA-Others
+PM0007,Screen Sand Screening Machine,Nos,FA-Others
+PM0176,Bitumen Testing - Marshall Stability Tester (As Per Astm D-1559),Nos,FA-Others
+PM0035,AirBlower,Nos,FA-Others
+PM0075,Road Breaker,Nos,FA-Others
+PM0077,Wood Cutting Machine,Nos,FA-Others
+PM0120,X-Ray Viwer Machine,Nos,FA-Others
+PM0186,Vaccume Dewatering Machine,Nos,FA-Others
+PM0008,Conveyor - Cement Screw,Nos,FA-Others
+PM0100,Driven Pile Rig,Nos,FA-Others
+PM0111,Pump - Diesel Pump upto 7.5 H.P,Nos,FA-Others
+PM0129,Floating Platform,Nos,FA-Others
+PM0172,Slip Forming,Nos,FA-Others
+PM0152,Concrete Testing - Pycnometer,Nos,FA-Others
+PM0165,General Equipments - Dial Gauge,Nos,FA-Others
+PM0078,Tube Bending Machine,Nos,FA-Others
+PM0105,Straight Edge (1.5-5.0m),Nos,FA-Others
+PM0108,Master Level,Nos,FA-Others
+PM0170,Polishing machine,Nos,FA-Others
+PM0071,Drilling Machine Electric,Nos,FA-Others
+PM0089,Pipe Cutting & Bevelling Machine,Nos,FA-Others
+PM0121,Telescope Gauges,Nos,FA-Others
+PM0076,Stone Cutting Machine,Nos,FA-Others
+PM0107,Micro Head/Master Level,Nos,FA-Others
+PM0157,Concrete Testing - Flakiness & Elongation Index,Nos,FA-Others
+PM0026,Vibrators,Nos,FA-Others
+PM0034,Bar Cutting Machine,Nos,FA-Others
+PM0149,Concrete Testing - Cube Testing Machine/Compression Testing Machine,Nos,FA-Others
+PM0173,Bitumen Testing - Electric Stirrer,Nos,FA-Others
+PM0097,Bar Straightening Machine,Nos,FA-Others
+PM0014,Roller - Concrete Vibratory,Nos,FA-Others
+PM0144,Pump - Pressure Grouting Pump,Nos,FA-Others
+PM0147,Bitumen Testing - Straight Edge 3m Long,Nos,FA-Others
+PM0015,Batcher - Double Bucket,Nos,FA-Others
+PM0082,Excavator - Loader Tire Mounted,Nos,FA-Others
+PM0086,Wooden Plan Cutter Machine Electric,Nos,FA-Others
+PM0119,Pump - Curing Pumps High Head - Electrical,Nos,FA-Others
+PM0128,Chisels,Nos,FA-Others
+PM0166,General Equipments - Electronic Balance,Nos,FA-Others
+PM0036,Crane - Tower,Nos,FA-Others
+PM0059,Air Plasma Cutting Machine,Nos,FA-Others
+PM0136,Graders,Nos,FA-Others
+PM0063,Jack - Hydraulic Pulley Jack,Nos,FA-Others
+PM0093,Concrete Exploder/Breaker,Nos,FA-Others
+PM0141,Well Point System Diesel,Nos,FA-Others
+PM0073,Coat Meter,Nos,FA-Others
+PM0155,Concrete Testing - Los Angeles Abrasion Machine (As Per Is:2386),Nos,FA-Others
+PM0143,Pump - Sumbersible Pump above 15 H.P,Nos,FA-Others
+PM0171,Moulds (Sleepercasting),Nos,FA-Others
+GI0039,Miscl Electrical & Hardware,Nos,General items
+GI0033,Freight Inward,Nos,General items
+GI0014,bamboo,Nos,General items
+GI0019,Coal,Mt,General items
+GI0023,PVC Caping,Rmt,General items
+GI0034,Handling / Other Charges,Nos,General items
+GI0015,Cotton,Kgs,General items
+GI0028,Anodizing,Sqm,General items
+CO0052,Gunny Cloth,Meters,General items
+GI0018,Salt,Kg,General items
+GI0005,Food Grains,Kgs,General items
+GI0008,Tea,Kgs,General items
+GI0009,Coffee,Kgs,General items
+GI0012,Statue,Nos,General items
+GI0038,Handling / Other Charges - Fixed Asset,Nos,General items
+GI0041,Room Freshner,Nos,General items
+SW0779,Grader Blade / Cutting Edge,Nos,General items
+GI0029,Landscape - Nos,Nos,General items
+GI0030,Landscape - Sqm,Sqm,General items
+GI0001,Brooms,Nos,General items
+GI0027,Powder Coating,Kgs,General items
+GI0040,Floor Cleaner,Nos,General items
+GI0022,PVC Coving,Rmt,General items
+GI0013,Porta Cabin,Nos,General items
+GI0024,Road Marker,Kgs,General items
+GI0016,Memory Card,Nos,General items
+GI0037,Freight Inward - Fixed Assets,Nos,General items
+CO0021,Water drum,Nos,General items
+GI0036,Admin General Item,Nos,General items
+GI0011,Gift Articles,Nos,General items
+GI0006,Flour,Kgs,General items
+GI0045,T-Shirts,Nos,General items
+CO0051,Bell,Nos,General items
+GI0002,Stationary,Nos,General items
+GI0035,Scrap Sales,Nos,General items
+SW0777,Excavator Teeth 130,Nos,General items
+GI0007,Rava,Kgs,General items
+GI0031,Wallpaper,Sqm,General items
+GI0003,Threads,Nos,General items
+GI0010,Tomato Soup,Kgs,General items
+GI0021,Rice,Kgs,General items
+GI0046,Fright Inward/Labour Charges/Handling Cfharges,Nos,General items
+CO0054,Sponge,Nos,General items
+GI0026,Sports and Accessories,Set,General items
+GI0044,Jute Bag,Nos,General items
+GI0017,Rice,Kgs,General items
+GI0004,Tadakalu,Nos,General items
+GI0025,Glass Beads,Kgs,General items
+SW0778,Excavator Teeth 210,Nos,General items
+GI0032,Fixed Assets,Nos,General items
+SW0775,Leaf Spring/Comman Patti,Nos,General items
+CO0053,Gunny Cloth,Meters,General items
+SW0776,Bellcrank,Nos,General items
+EV0001,Aluminium Composite Panel,Sqm,Elevation
+EV0002,Aluminium Composite Panel - Sft,Sft,Elevation
+PM0110,Pump,Nos,Project Specific
+IT0037,Project Specific Item,Nos,Project Specific
+PS0021,Polycarbonate Sheet,SQM,Project Specific
+PM0197,Trolley,Nos,Project Specific
+PM0131,Motor,Nos,Project Specific
+IT0015,RAM,No,Project Specific
+F-F0016,Wall Units,Nos,Project Specific
+PM0017,Mixer - Pan,Nos,Project Specific
+PS0005,Audio Visual System,Nos,Project Specific
+F-F0024,Chair,Nos,Project Specific
+PM0195,Transformer,Nos,Project Specific
+IT0009,Laserjet Printer,Nos,Project Specific
+PM0254,Lift,Nos,Project Specific
+F-F0011,Garbage Bin,Nos,Project Specific
+PS0003,Interior,Sqm,Project Specific
+IT0016,Cartridge/Toner,Nos,Project Specific
+IT0036,System,Nos,Project Specific
+MS0003,RAM - Concrete Pump,No,Project Specific
+OE0003,Digital Still Camera,Nos,Project Specific
+OE0043,Inverter,Nos,Project Specific
+PS0008,Bar Code Tags,Nos,Project Specific
+IT0021,Firewall,Nos,Project Specific
+OE0038,Chiller,Nos,Project Specific
+IT0002,UPS,Nos,Project Specific
+MS0002,Vibrator Spares,Nos,Project Specific
+PM0006,Bar Cutting Machine,Nos,Project Specific
+PM0123,Levelling Instrument,Nos,Project Specific
+IT0023,Antivirus,Nos,Project Specific
+F-F0008,Table,Nos,Project Specific
+PM0004,Bar Bending Machine,Nos,Project Specific
+PS0014,Moveable Aluminium Scaffolding,Nos,Project Specific
+PS0016,Telescopic Cleaning Pole,Nos,Project Specific
+PS0004,Public Address System,Nos,Project Specific
+IT0004,Laptop,No,Project Specific
+PS0018,External & Internal Signages,Nos,Project Specific
+PS0009,Fire Alarm System,Nos,Project Specific
+PS0017,Drinking Water Fountain,Nos,Project Specific
+PM0022,Concrete Pump,Nos,Project Specific
+PS0011,Sprinkler,Nos,Project Specific
+IT0024,DVD/CD Writer,Nos,Project Specific
+F-F0046,Steel Locker,Nos,Project Specific
+PS0015,Telescopic Ladder,Nos,Project Specific
+F-F0009,Sofa Set,Nos,Project Specific
+IT0020,Remote,Nos,Project Specific
+OE0037,HVAC,Nos,Project Specific
+PM0299,Load Cell,Nos,Project Specific
+IT0001,Data Card,No,Project Specific
+PS0006,Video Wall,Nos,Project Specific
+IT0019,Computer Accessories,Nos,Project Specific
+PM0122,Dumpy level,Nos,Project Specific
+IT0018,Hard Disk,No,Project Specific
+PM0159,General Equipments - Physical Balance,Nos,Project Specific
+PS0012,Elevators/Escalator,Nos,Project Specific
+PM0196,Pipeline with accessories,Set,Project Specific
+PS0023,Toll Plaza Equipment,Nos,Project Specific
+PS0019,Smoke Cabin,LS,Project Specific
+MS0004,D - Shakle,No,Project Specific
+PM0052,Scrapers,Nos,Project Specific
+PS0002,Modular,Nos,Project Specific
+PS0020,Policarbonate,Sqm,Project Specific
+F-F0022,Modular Kitchen Cabinet,Nos,Project Specific
+PM0198,Chipping Machine,Nos,Project Specific
+OE0032,Camera,Nos,Project Specific
+PM0277,Pump Hand,Nos,Project Specific
+PS0001,Security system,Nos,Project Specific
+PS0013,Aerial Articulated Boom Lift,Nos,Project Specific
+PM0279,D.G. Sets upto 30 KVA,Nos,Project Specific
+IT0022,Biometric System,Nos,Project Specific
+VH0009,Ambulance,Nos,Project Specific
+PS0010,Toll plaza management system,Nos,Project Specific
+F-F0014,Drawer Unit,Nos,Project Specific
+OE0019,Refrigerator,Nos,Project Specific
+PM0194,JCB,Nos,Project Specific
+PS0022,Organic Waste Composting Machine,Nos,Project Specific
+F-F0018,Cutlery Unit,Nos,Project Specific
+F-F0047,Cubicals,Nos,Project Specific
+IT0011,Multi Function Printer/Scanner/Fax,Nos,Project Specific
+IT0017,Software Applications,No,Project Specific
+OE0005,Microwave Oven,Nos,Project Specific
+PM0080,Bull Loader,Nos,Project Specific
+PS0007,Nurse Calling System,Nos,Project Specific
+BM0005,Admixture Bitumen,Kgs,Bitumen
+BM0001,Bitumen VG 30,Mt,Bitumen
+BM0002,Bitumen VG 40,Mt,Bitumen
+BM0003,Emulsion RS 1,Mt,Bitumen
+BM0004,Emulsion SS 1,Mt,Bitumen
+FF0001,Gas Suppression System,Each,Fire Fighting
+CO0019,Tyre,Nos,Spares
+MS0047,Boom Placer Concrete Pump Spares,NOs,Spares
+MS0043,Transit Mixer Spares,NOs,Spares
+CO0040,General Spare Parts,Nos,Spares
+OE0030,Air Conditioner,Nos,Spares
+MS0041,Bachoe Loader Spares,Nos,Spares
+MS0027,Batching Plant Spares,Nos,Spares
+MS0029,DG Spares,Nos,Spares
+MS0015,End Cap,Nos,Spares
+MS0033,Excavator Spares,Nos,Spares
+MS0005,Sustended Platform Rope,Sets,Spares
+MS0028,Wet Mix Plant Spares,Nos,Spares
+MS0006,Filter,Nos,Spares
+MS0016,Governer Wheel,Nos,Spares
+PM0028,Belt,Nos,Spares
+MS0012,End Tip,Nos,Spares
+MS0032,JCB Teeth Back,Nos,Spares
+MS0023,Chain Wheel,Nos,Spares
+MS0048,Silo Accessories,NOs,Spares
+MS0009,Wearing Packing,Nos,Spares
+OE0022,Stabilizer,Nos,Spares
+MS0044,Tipper/Dumper Spares,NOs,Spares
+MS0045,Soil Compactor Spares,NOs,Spares
+MS0039,Air Filter,Nos,Spares
+MS0017,Accelator Governer,Nos,Spares
+OE0026,Fan,Nos,Spares
+MS0025,Crusher Spares,Nos,Spares
+MS0034,Wheel Loader Teech,Nos,Spares
+CO0020,Tube,Nos,Spares
+MS0042,Skid/Bob Cat Spares,NOs,Spares
+MS0007,Rotor,Nos,Spares
+MS0053,Crane Spares,Nos,Spares
+MS0013,O'Ring For Needle,Nos,Spares
+MSP004,Tube - Mtr,Mtr,Spares
+MS0019,Chipping Machinary Spare,Nos,Spares
+MS0035,Rubber Buffer/Shock Mounting,Nos,Spares
+MS0008,Hose,Nos,Spares
+MS0021,Shaft,Nos,Spares
+MS0022,Impeller,Nos,Spares
+MS0031,JCB Teeth Front,Nos,Spares
+MS0020,Seal,Nos,Spares
+MS0030,Paver Spares,Nos,Spares
+MS0026,Hot Mix Spares,Nos,Spares
+MS0036,Engine Oil Filter,Nos,Spares
+MS0018,Petrol Pipe,Nos,Spares
+MS0011,Needle Oil Seal,Nos,Spares
+MS0038,Hydraulic Filter,Nos,Spares
+MS0051,Weigh Bridge Spares,NOs,Spares
+MS0052,Light Motor Vehicle Spares,NOs,Spares
+MS0040,Transmission Filter,Nos,Spares
+MS0049,Batching Plant Accessories,NOs,Spares
+MS0010,Inner Rotor,Nos,Spares
+MS0014,Vibrator Housing Adaptor,Nos,Spares
+MS0046,Concrete Pump Spares,Nos,Spares
+OE0031,Speaker/Amplifier/Mike,Nos,Spares
+MS0037,Diesel Filter,Nos,Spares
+MS0050,Tractor Spares,NOs,Spares
+SE0022,5 HP Pump - 70 Mtr,SET,Solar Electrical
+SE0002,5 HP MOUNTING STRUCTURE,KGS,Solar Electrical
+SE0004,3 HP 30 MTR PUMP ACCESSORIES,SET,Solar Electrical
+SE0016,3 HP Pump - 30 Mtr,SET,Solar Electrical
+SE0015,3HP 100 MTR PUMP ACCESSORIES,SET,Solar Electrical
+SE0021,5 HP Pump - 50 Mtr,SET,Solar Electrical
+SE0011,7.5 HP 30 MTR PUMP ACCESSORIES,SET,Solar Electrical
+SE0019,3 HP Pump - 100 Mtr,SET,Solar Electrical
+SE0027,7.5 HP Pump - 100 Mtr,SET,Solar Electrical
+SE0007,5HP 30 MTR PUMP ACCESSORIES,SET,Solar Electrical
+SE0001,3 HP MOUNTING STRUCTURE,Kgs,Solar Electrical
+SE0009,5 HP 70 MTR PUMP ACCESSORIES,SET,Solar Electrical
+SE0025,7.5 HP Pump - 50 Mtr,SET,Solar Electrical
+SE0014,7.5 HP 100 MTR PUMP ACCESSORIES,SET,Solar Electrical
+SE0020,5 HP Pump - 30 Mtr,SET,Solar Electrical
+SE0018,3 HP Pump - 70 Mtr,SET,Solar Electrical
+SE0017,3 HP Pump - 50 Mtr,SET,Solar Electrical
+SE0010,5 HP 100 MTR PUMP ACCESSORIES,SET,Solar Electrical
+SE0026,7.5 HP Pump - 70 Mtr,SET,Solar Electrical
+SE0005,3HP 50 MTR PUMP ACCESSORIES,SET,Solar Electrical
+SE0012,7.5 HP 50 MTR PUMP ACCESSORIES,SET,Solar Electrical
+SE0003,7.5 HP MOUNTING STRUCTURE,KGS,Solar Electrical
+SE0023,5 HP Pump - 100 Mtr,SET,Solar Electrical
+SE0008,5HP 50 MTR PUMP ACCESSORIES,SET,Solar Electrical
+SE0013,7.5 HP 70 MTR PUMP ACCESSORIES,SET,Solar Electrical
+SE0024,7.5 HP Pump - 30 Mtr,SET,Solar Electrical
+SE0006,3HP 70 MTR PUMP ACCESSORIES,SET,Solar Electrical

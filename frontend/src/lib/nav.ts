@@ -68,7 +68,7 @@ export const STORE_MORE: { label: string; path: string; perm: string; say: strin
   { label: 'Reports', path: '/store/hub/reports', perm: 'store.reports.view|store.admin', say: 'Stock, use and cost reports.' },
   { label: 'Supplier Bill Check', path: '/store/invoice-tracker', perm: 'stores.receive|stores.manage|purchase.manage|bills.view_all', say: "Check suppliers' bills against what came." },
   { label: 'E-way Bills', path: '/store/eway', perm: 'accounts.manage|stores.manage|stores.receive|bills.view_all|store.inward.view|store.outward.view', say: 'Goods on the road.' },
-  { label: 'Store Settings', path: '/store/hub/masters', perm: 'store.masters.view|store.admin', say: 'Stores and the people in each store.' },
+  { label: 'Store Settings', path: '/store/hub/masters', perm: 'store.masters.view|store.admin', say: 'Stores and the people in each store. The Master deletes a store here.' },
   { label: 'All Store Screens', path: '/store/hub', perm: STORE_ANY, say: 'Every store screen in one place.' },
 ]
 

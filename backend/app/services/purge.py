@@ -74,6 +74,7 @@ KINDS = {
     "allocation": ("plant_allocations", "DBPlantAllocation", "allocation", "start_date"),
     "service": ("asset_services", "DBAssetService", "service record", "number"),
     "machine_log": ("asset_logs", "DBAssetLog", "machine log", "log_date"),
+    "store": ("store_store", "DBStore", "store", "code"),
 }
 
 # Kinds whose rows carry no company of their own: they belong to the company of the record they hang off.
@@ -108,6 +109,11 @@ POLY = {
     "equipment_checks": {"files": ["equipment_check"]},
     # the quotation a supplier sent, and one sent through his link without rates
     "rfq_quotes": {"files": ["rfq_quote"]}, "rfq_invites": {"files": ["rfq_invite"]},
+    # the challans, certificates and photos kept against a store's records (services/store_files.py)
+    **{t: {"files": [t]} for t in ("store_grn", "store_grn_line", "store_purchase_return", "store_client_supply", "store_opening", "store_rejection",
+                                   "store_issue", "store_issue_return", "store_indent", "store_gate_pass", "store_tool", "store_transfer",
+                                   "store_count", "store_scrap")},
+    "store_writeoff_request": {"files": ["store_writeoff"]},
 }
 
 # Kept, with the link to the project cleared, when a project goes: they exist before and apart from it.
@@ -146,10 +152,10 @@ def purge(db, table, ids, counts=None, _depth=0):
                 _in(db, "UPDATE %s SET %s = NULL WHERE %s IN :ids" % (child, col, col), ids)
             continue
         if nullable and (child, col) not in OWNED:
-            n = _in(db, "UPDATE %s SET %s = NULL WHERE %s IN :ids" % (child, col, col), ids).rowcount
-            if n and n > 0:
-                kept = counts.setdefault("_kept", {})
-                kept[child] = kept.get(child, 0) + n
+            if pk == ["id"]:
+                counts.setdefault("_kept", {}).setdefault(child, set()).update(
+                    r[0] for r in _in(db, "SELECT id FROM %s WHERE %s IN :ids" % (child, col), ids).fetchall())
+            _in(db, "UPDATE %s SET %s = NULL WHERE %s IN :ids" % (child, col, col), ids)
             continue
         if pk == ["id"]:
             kids = [r[0] for r in _in(db, "SELECT %s FROM %s WHERE %s IN :ids" % (pk[0], child, col), ids).fetchall()]
@@ -167,6 +173,9 @@ def explain(db, table, ids):
     """What a delete would take with it, without taking it: run it and roll it back. Under "_kept", what stays but
     loses its link to it."""
     counts = purge(db, table, ids)
+    # A row unlinked from one thing on the way may have gone with another: only what is still there is kept.
+    kept = {t: _in(db, "SELECT COUNT(*) FROM %s WHERE id IN :ids" % t, rows).scalar() for t, rows in counts.pop("_kept", {}).items()}
+    counts["_kept"] = {t: n for t, n in kept.items() if n}
     db.rollback()
     return {k: v for k, v in counts.items() if v}
 
@@ -191,6 +200,15 @@ LABELS = {
     "plant_rental_invoices": "rental invoices", "plant_rental_extensions": "rental extensions",
     "plant_rental_providers": "rental providers", "plant_allocations": "allocations", "asset_services": "service records",
     "plant_expenses": "plant expenses", "plant_fuel": "fuel records", "employees": "employees", "worker_screenings": "screened workers", "suppliers": "suppliers", "contractors": "vendors",
+    "store_store": "stores", "store_bin": "bins", "store_user_assignment": "people assigned", "store_list_item": "item list entries",
+    "store_stock_ledger": "stock entries", "store_grn": "store receipts", "store_grn_line": "store receipt lines", "store_opening": "opening stock sheets",
+    "store_opening_line": "opening stock lines", "store_client_supply": "client supplies", "store_client_supply_line": "client supply lines",
+    "store_purchase_return": "returns to suppliers", "store_purchase_return_line": "supplier return lines", "store_rejection": "rejected goods records",
+    "store_issue": "material issues", "store_issue_line": "material issue lines", "store_issue_return": "returns from site",
+    "store_issue_return_line": "site return lines", "store_indent": "material requests", "store_indent_line": "material request lines",
+    "store_gate_pass": "gate passes", "store_recovery": "recoveries from contractors", "store_writeoff_request": "write-off requests",
+    "store_transfer": "transfers", "store_transfer_line": "transfer lines", "store_count": "stock counts", "store_count_line": "stock count lines",
+    "store_scrap": "scrap records", "store_scrap_line": "scrap lines", "store_tool": "tools", "store_batch": "lots",
 }
 
 
@@ -226,8 +244,45 @@ def record(db, client_id, kind, rec_id):
     return row, table, noun, str(getattr(row, col, "") or "") or "#%d" % row.id
 
 
+def blockers(db, kind, row):
+    """Why this one must stay, for the Master to read; empty when it may go. A store, or a material, takes its receipts with
+    it, so none that a supplier's bill was drawn from may go while the bill stands; and stock sent to another store came
+    from somewhere."""
+    if kind not in ("store", "item"):
+        return []
+    from app.models.store_control import DBStoreTransfer
+    from app.models.store_inward import DBStoreGrn, DBStoreGrnLine
+    from app.services.invoicing import BILL_DEAD
+    from sqlalchemy import or_
+    out = []
+    bills = db.query(models.DBBill.number).filter(models.DBBill.client_id == row.client_id,
+                                                  or_(models.DBBill.status.is_(None), ~models.DBBill.status.in_(BILL_DEAD)))
+    # A bill keeps a store receipt's id with a minus sign (services/receipt_bills.py), its lines the receipt line's.
+    if kind == "store":
+        bills = bills.filter(models.DBBill.grn_id.in_(db.query(-DBStoreGrn.id).filter(DBStoreGrn.store_id == row.id)))
+    else:
+        bills = bills.join(models.DBBillLineItem, models.DBBillLineItem.bill_id == models.DBBill.id).filter(
+            models.DBBillLineItem.grn_line_id.in_(db.query(-DBStoreGrnLine.id).filter(DBStoreGrnLine.item_id == row.id)))
+    numbers = sorted({n or "" for (n,) in bills.all()})
+    if numbers:
+        out.append("Supplier bill%s %s %s made from its receipts. Delete %s first." % (
+            "" if len(numbers) == 1 else "s", ", ".join(numbers[:5]) + (" and %d more" % (len(numbers) - 5) if len(numbers) > 5 else ""),
+            "was" if len(numbers) == 1 else "were", "it" if len(numbers) == 1 else "them"))
+    if kind == "store":
+        sent = db.query(DBStoreTransfer.number).filter(or_(DBStoreTransfer.store_id == row.id, DBStoreTransfer.to_store_id == row.id),
+                                                       DBStoreTransfer.receipt_status != "").order_by(DBStoreTransfer.id).limit(5).all()
+        if sent:
+            out.append("Material has moved between it and another store (%s), so the other store's stock depends on it. "
+                       "Take it out of use instead." % ", ".join(n for (n,) in sent))
+    return out
+
+
 def delete_one(db, request, client, kind, rec_id):
     row, table, noun, label = record(db, client.id, kind, rec_id)
+    stay = blockers(db, kind, row)
+    if stay:
+        from fastapi import HTTPException
+        raise HTTPException(409, "%s cannot be deleted. %s" % (label, " ".join(stay)))
     if kind == "drawing":
         # Something may have been built to a drawing released Good for construction: it stays on the register.
         from app.services.drawing_rules import ever_gfc

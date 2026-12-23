@@ -41,9 +41,10 @@ def kinds(request: Request, db: Session = Depends(get_read_db)):
 def preview(kind: str, rec_id: int, request: Request, db: Session = Depends(get_db)):
     client = _actor(request, db, kind)
     row, table, noun, label = purge.record(db, client.id, kind, rec_id)
+    stay = purge.blockers(db, kind, row)
     raw = purge.explain(db, table, [row.id])
     return {"numbers": [label], "noun": noun, "counts": purge.human(raw), "kept": purge.human(raw.get("_kept", {})),
-            "blockers": [], "warnings": [], "can_delete": True}
+            "blockers": stay, "warnings": [], "can_delete": not stay}
 
 
 def _delete(db, request, client, kind, rec_id):

@@ -6,6 +6,7 @@ import { useProjects, projectLabel } from '@/api/projects'
 import { useSession } from '@/lib/session'
 import { useAction } from '@/lib/mutate'
 import { storeDelete, storePerm, storePost, storePut, useScanning, useStoreMeta } from '@/api/store'
+import { MasterDelete } from '@/features/deleteorder/MasterDelete'
 import { mastersInvalidate, useAssignments, useBins, useEmployeeOptions, useStores, type AssignRow, type BinRow, type StoreRow } from './api'
 
 /** What a person does in a store (the server holds the same list). What they may do comes from their access level. */
@@ -44,6 +45,7 @@ export default function StoresPage() {
       width: '7rem',
       cell: (s) => (s.frozen ? <Badge tone="warning" dot>Frozen</Badge> : s.is_active ? <Badge tone="success" dot>In use</Badge> : <Badge dot>Out of use</Badge>),
     },
+    { id: 'master-del', header: '', align: 'right', width: '3.5rem', cell: (s) => <MasterDelete kind="store" id={s.id} label={`${s.code} ${s.name}`} noun="store" /> },
   ]
 
   return (

@@ -24,6 +24,7 @@ from app.models.store_core import (
     DBStore, DBStoreBin, DBStoreDocSequence, DBStoreFreeze, DBStoreItemSettings, DBStoreStockBalance, DBStoreStockLedger,
     DBStoreUomConversion, DBStoreUserAssignment, ItemCategory, StoreType,
 )
+from app.services import store_defaults
 from app.services.stock_ledger import assert_store_access
 from app.services.store_codes import bin_tag, check_barcode, labels_pdf
 
@@ -180,6 +181,7 @@ def add_store(body: StoreIn, request: Request, db: Session = Depends(get_db)):
     store = DBStore(client_id=actor.client.id, code=code, name=name, type=kind, project_id=body.project_id or None, address=address, is_active=True)
     db.add(store)
     db.flush()
+    store_defaults.put_on(db, store)               # it starts with the company's material list
     log_audit(db, actor.client.id, "store_added", "store", store.id, store.code, "%s %s" % (kind, name), **_who(actor, request))
     # A new store has no bins, staff, stock or freeze yet: the row is answered from what is in hand, before the commit
     # expires it, rather than with five more round trips to count nothing (each one slow on a distant database).
