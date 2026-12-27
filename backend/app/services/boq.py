@@ -744,15 +744,19 @@ def bv_chain_rows(db, vid):
     return chain_rows(db, "boq_variation", vid)
 
 
+def bv_route_plan(db, client_id, submitter_id, job_id):
+    """Who signs a change to the BOQ this person sends, first to last. The organization chart reads it too."""
+    rungs = []
+    if submitter_id and not raised_by_owner(db, client_id, submitter_id):
+        rungs = hierarchy_chain(db, client_id, submitter_id, "subcontracts.approve", job_id, owner_signs=True)
+    return rungs or [chain_rung(None, db, client_id)]
+
+
 def bv_start_chain(db, client_id, vo, submitter_id):
     forget_chain(db, "boq_variation", vo.id)
     db.query(models.DBApprovalChain).filter(
         models.DBApprovalChain.entity_type == "boq_variation", models.DBApprovalChain.entity_id == vo.id).delete(synchronize_session=False)
-    if submitter_id and not raised_by_owner(db, client_id, submitter_id):
-        rungs = hierarchy_chain(db, client_id, submitter_id, "subcontracts.approve", vo.job_id, owner_signs=True)
-    else:
-        rungs = []
-    rungs = rungs or [chain_rung(None, db, client_id)]
+    rungs = bv_route_plan(db, client_id, submitter_id, vo.job_id)
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     for i, rung in enumerate(rungs, 1):
         db.add(models.DBApprovalChain(client_id=client_id, entity_type="boq_variation", entity_id=vo.id, employee_id=submitter_id,

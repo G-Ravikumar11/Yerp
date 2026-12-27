@@ -99,6 +99,7 @@ export const SCREENS: Screen[] = [
   { path: '/money/bank-payments', Component: page(() => import('@/features/money/BankPaymentsPage')) },
   { path: '/store/purchase-orders', Component: page(() => import('@/features/purchaseorders/PurchaseOrdersPage')) },
   { path: '/people/departments', Component: page(() => import('@/features/people/DepartmentsPage')) },
+  { path: '/people/org-chart', Component: page(() => import('@/features/people/orgchart/OrgChartPage')) },
   { path: '/people/employees', Component: page(() => import('@/features/people/EmployeesPage')) },
   { path: '/people/employees/:id', Component: page(() => import('@/features/people/EmployeePage')) },
   { path: '/projects/safety', Component: page(() => import('@/features/safety/SafetyPage')) },

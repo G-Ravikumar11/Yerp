@@ -9,6 +9,7 @@ from app import models
 from app.constants.approvals import (
     APPROVAL_MODELS,
     APPROVE_RIGHT,
+    ANYBODY_DECIDES,
     AUTO_BELOW_KEY,
     BILL_APPROVED_FOR_PAYMENT,
     BILL_AWAITING_APPROVAL,
@@ -29,8 +30,30 @@ from app.core.audit import log_audit
 from app.core.currency import formatted_money, inr, money, qty3
 from app.core.permissions import employee_can, raising_rank, role_rank
 from app.core.auth import refuse_colleague
-from app.core.queries import by_id, chain_rows, prime, prime_chains
+from app.core.queries import by_id, chain_rows, prime, prime_chains, primed_staff
 from app.core.tenant_settings import tenant_setting
+
+
+def _on_staff(db, client_id, employee_id):
+    """This person, if they are still with the company."""
+    held = primed_staff(db, client_id)
+    if held is not None:
+        emp = held["by_id"].get(employee_id)
+        return emp if emp is not None and emp.status not in GONE_STATUSES else None
+    return db.query(models.DBEmployee).filter(
+        models.DBEmployee.id == employee_id,
+        models.DBEmployee.client_id == client_id,
+        or_(models.DBEmployee.status.is_(None), models.DBEmployee.status.notin_(GONE_STATUSES))
+    ).first()
+
+
+def _employee(db, client_id, employee_id):
+    if not employee_id:
+        return None
+    held = primed_staff(db, client_id)
+    if held is not None:
+        return held["by_id"].get(employee_id)
+    return db.query(models.DBEmployee).filter(models.DBEmployee.id == employee_id).first()
 
 
 def build_approval_chain(employee_id, client_id, db):
@@ -46,21 +69,13 @@ def build_approval_chain(employee_id, client_id, db):
         if not current_id or current_id in visited:
             break
         visited.add(current_id)
-        emp = db.query(models.DBEmployee).filter(
-            models.DBEmployee.id == current_id,
-            models.DBEmployee.client_id == client_id,
-            or_(models.DBEmployee.status.is_(None), models.DBEmployee.status.notin_(GONE_STATUSES))
-        ).first()
+        emp = _on_staff(db, client_id, current_id)
         if not emp:
             break
         # The manager is the person this employee reports to
         if not emp.reports_to:
             break  # reached top of chain
-        manager = db.query(models.DBEmployee).filter(
-            models.DBEmployee.id == emp.reports_to,
-            models.DBEmployee.client_id == client_id,
-            or_(models.DBEmployee.status.is_(None), models.DBEmployee.status.notin_(GONE_STATUSES))
-        ).first()
+        manager = _on_staff(db, client_id, emp.reports_to)
         if not manager:
             break
         chain.append({
@@ -235,10 +250,11 @@ def finance_approver_for(db, client_id, exclude_ids):
     """Somebody whose access lets them release payment, for the extra rung on
     a large cost. Returns None when nobody holds that access, in which case the
     chain is simply the reporting line."""
-    for emp in db.query(models.DBEmployee).filter(
+    held = primed_staff(db, client_id)
+    for emp in ([e for e in held["rows"] if e.status == "active"] if held is not None else db.query(models.DBEmployee).filter(
         models.DBEmployee.client_id == client_id,
         models.DBEmployee.status == "active",
-    ).order_by(models.DBEmployee.id).all():
+    ).order_by(models.DBEmployee.id).all()):
         if emp.id in exclude_ids:
             continue
         if employee_can(emp, "bills.pay"):
@@ -300,6 +316,56 @@ def owner_confirms_own(db, client_id, doc, entity_type, request, actor=""):
             "message": "Waiting for your own approval - approve it on the order or in Approvals to place it."}
 
 
+def approval_route(db, client_id, entity_type, submitted_by, job_id=None, total=0, over_budget=False):
+    """Who signs a bill, a purchase order or a client work order this person raises, first to last - None when it is the
+    Master's own. Worked out here for a document being sent and for the organization chart alike, so what the chart says is
+    what happens."""
+    if entity_type == "work_order":
+        # A work order climbs the whole hierarchy, as a subcontract order does:
+        # the manager set for the raiser, each rank above, then the owner.
+        chain = hierarchy_chain(db, client_id, submitted_by, APPROVE_RIGHT["work_order"],
+                                job_id, owner_signs=wo_owner_signs(db, client_id))
+        if not chain:
+            return None
+    else:
+        # Bills and purchase orders climb the hierarchy too: the manager set
+        # for the raiser, then one approver at each rank above that may
+        # approve them. The owner is asked only when nobody on the staff is
+        # above - not as a shortcut past the people who are.
+        if raised_by_owner(db, client_id, submitted_by):
+            return None
+        chain = hierarchy_chain(db, client_id, submitted_by, APPROVE_RIGHT.get(entity_type, "bills.approve"),
+                                job_id, owner_signs=False)
+    if not chain:
+        # Nobody set as this person's manager - which is most people, since
+        # nobody fills that field in. Rather than wave the paper through, it
+        # goes up the departments: the nearest rank above them that may
+        # approve this kind of document, and from the top of the staff to the
+        # owner. Only the owner raising their own paper needs nobody.
+        up = ladder_approver(db, client_id, submitted_by, entity_type, job_id)
+        chain = [chain_rung(up)] if up else []
+
+    # A large cost gets an extra rung, if there is anybody who can hold it.
+    _, finance_above = approval_thresholds(db, client_id)
+    if finance_above and total >= finance_above:
+        already = {step["employee_id"] for step in chain} | {submitted_by}
+        purse = finance_approver_for(db, client_id, already)
+        if purse:
+            # Before the owner's final signature, where the owner signs last.
+            if chain and chain[-1]["employee_id"] is None:
+                chain.insert(len(chain) - 1, chain_rung(purse))
+            else:
+                chain.append(chain_rung(purse))
+
+    if not chain:
+        # Nobody on the staff above them: the owner signs.
+        chain = [chain_rung(None, db, client_id)]
+    if over_budget:
+        # Past the project's budget: the Master signs it, then the MD last (the Master alone when there is no MD).
+        chain = to_budget_approver(chain, db, client_id, exclude={submitted_by})
+    return chain
+
+
 def start_approval(db, client_id, doc, entity_type, submitted_by, request, actor=""):
     """Put a document into the workflow and return what happened.
 
@@ -319,7 +385,7 @@ def start_approval(db, client_id, doc, entity_type, submitted_by, request, actor
     ).delete()
 
     total = money(getattr(doc, "total", 0) or 0)
-    auto_below, finance_above = approval_thresholds(db, client_id)
+    auto_below, _ = approval_thresholds(db, client_id)
     over_order = bill_exceeds_its_order(db, doc, entity_type)
     # A bill for goods not received (or for more than arrived) is never approved on the nod: finance looks at it.
     ahead = bill_held_for_goods(db, doc, entity_type)
@@ -335,54 +401,12 @@ def start_approval(db, client_id, doc, entity_type, submitted_by, request, actor
             f"Approved automatically: under the {formatted_money(db, client_id, auto_below)} "
             "sign-off limit.")
 
-    if entity_type == "work_order":
-        # A work order climbs the whole hierarchy, as a subcontract order does:
-        # the manager set for the raiser, each rank above, then the owner.
-        chain = hierarchy_chain(db, client_id, submitted_by, APPROVE_RIGHT["work_order"],
-                                getattr(doc, "job_id", None), owner_signs=wo_owner_signs(db, client_id))
-        if not chain:
+    chain = approval_route(db, client_id, entity_type, submitted_by, getattr(doc, "job_id", None), total, over_budget)
+    if chain is None:
+        if entity_type == "work_order":
             return owner_confirms_own(db, client_id, doc, entity_type, request, actor)
-    else:
-        # Bills and purchase orders climb the hierarchy too: the manager set
-        # for the raiser, then one approver at each rank above that may
-        # approve them. The owner is asked only when nobody on the staff is
-        # above - not as a shortcut past the people who are.
-        if raised_by_owner(db, client_id, submitted_by):
-            return finish_approval(db, client_id, doc, entity_type, submitted_by, request, actor,
-                                   "Approved: raised by the Master.")
-        chain = hierarchy_chain(db, client_id, submitted_by, APPROVE_RIGHT.get(entity_type, "bills.approve"),
-                                getattr(doc, "job_id", None), owner_signs=False)
-    if not chain:
-        # Nobody set as this person's manager - which is most people, since
-        # nobody fills that field in. Rather than wave the paper through, it
-        # goes up the departments: the nearest rank above them that may
-        # approve this kind of document, and from the top of the staff to the
-        # owner. Only the owner raising their own paper needs nobody.
-        if raised_by_owner(db, client_id, submitted_by):
-            return finish_approval(
-                db, client_id, doc, entity_type, submitted_by, request, actor,
-                "Approved: raised by the Master.")
-        up = ladder_approver(db, client_id, submitted_by, entity_type,
-                             getattr(doc, "job_id", None))
-        chain = [chain_rung(up)] if up else []
-
-    # A large cost gets an extra rung, if there is anybody who can hold it.
-    if finance_above and total >= finance_above:
-        already = {step["employee_id"] for step in chain} | {submitted_by}
-        purse = finance_approver_for(db, client_id, already)
-        if purse:
-            # Before the owner's final signature, where the owner signs last.
-            if chain and chain[-1]["employee_id"] is None:
-                chain.insert(len(chain) - 1, chain_rung(purse))
-            else:
-                chain.append(chain_rung(purse))
-
-    if not chain:
-        # Nobody on the staff above them: the owner signs.
-        chain = [chain_rung(None, db, client_id)]
-    if over_budget:
-        # Past the project's budget: the Master signs it, then the MD last (the Master alone when there is no MD).
-        chain = to_budget_approver(chain, db, client_id, exclude={submitted_by})
+        return finish_approval(db, client_id, doc, entity_type, submitted_by, request, actor,
+                               "Approved: raised by the Master.")
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     for i, step in enumerate(chain):
@@ -582,6 +606,11 @@ def holders_of(db, client_id, permission, exclude=()):
     skip = {e for e in (exclude or ()) if e}
     # Anybody who can sign in counts - staff added and never moved off
     # "onboarding" were left off every route, so approvals skipped them.
+    held = primed_staff(db, client_id)
+    if held is not None:
+        if permission not in held["holders"]:
+            held["holders"][permission] = [e for e in held["rows"] if (e.status or "active") not in GONE_STATUSES and employee_can(e, permission)]
+        return [e for e in held["holders"][permission] if e.id not in skip]
     return [e for e in db.query(models.DBEmployee).filter(
                 models.DBEmployee.client_id == client_id).order_by(models.DBEmployee.id).all()
             if (e.status or "active") not in GONE_STATUSES and e.id not in skip and employee_can(e, permission)]
@@ -589,8 +618,9 @@ def holders_of(db, client_id, permission, exclude=()):
 
 def raised_by_owner(db, client_id, employee_id):
     """The owner's own staff record - theirs is the last word anyway."""
-    emp = db.query(models.DBEmployee).filter(models.DBEmployee.id == employee_id).first()
-    client = db.query(models.DBClient).filter(models.DBClient.id == client_id).first()
+    emp = _employee(db, client_id, employee_id)
+    client = by_id(db, models.DBClient, client_id) if primed_staff(db, client_id) is not None \
+        else db.query(models.DBClient).filter(models.DBClient.id == client_id).first()
     if not emp or not client:
         return False
     return ((emp.permission_role or "") == "owner"
@@ -607,7 +637,7 @@ def ladder_approver(db, client_id, submitted_by, entity_type, job_id=None):
     and the owner signs.
     """
     right = APPROVE_RIGHT.get(entity_type, "bills.approve")
-    me = db.query(models.DBEmployee).filter(models.DBEmployee.id == submitted_by).first()
+    me = _employee(db, client_id, submitted_by)
     mine = raising_rank(me) if me else 0
     my_sites = (employee_site_ids(db, me) if me else None) or set()
     if job_id:
@@ -717,7 +747,10 @@ def _row(kind, label, id, number, amount, **more):
            "number": number or "", "amount": money(amount or 0), "party": "", "project": "",
            "raised_by": "", "since": "", "what": "", "view": "", "pdf": "",
            "approve_label": "Approve", "reject_label": "Send back",
-           "note_to_approve": False, "mine": True, "waiting_on": "", "warnings": []}
+           "note_to_approve": False, "mine": True, "waiting_on": "", "warnings": [],
+           # Whose desk it is on: an employee id, 0 for the Master, None when any holder of the right may decide it - and
+           # then `not_for` is who may not, it being their own.
+           "desk": None, "not_for": None}
     row.update(more)
     return row
 
@@ -733,6 +766,7 @@ def _turn(db, kind, doc, emp):
     rows = chain_rows(db, kind, doc.id)
     total = len(rows)
     return {"mine": emp is not None or step is None or step.approver_id is None,
+            "desk": (step.approver_id or 0) if step is not None else 0,
             "with": steps.name_of(db, step) if step is not None else owner_label(db, doc.client_id),
             "step": " Step %d of %d." % (step.step, total) if step is not None and total > 1 else "",
             "last": step is None or step.step == rows[-1].step}
@@ -769,6 +803,7 @@ def approval_inbox(db, client, emp):
             pdf=("/api/purchase-orders/%d/document.pdf" % doc.id) if s.entity_type == "purchase_order" else "",
             note_to_approve=True,
             mine=emp is not None or s.approver_id is None,
+            desk=s.approver_id or 0,
             waiting_on=owner_label(db, client.id) if s.approver_id is None else _person(db, s.approver_id),
             warnings=(["More than the order it settles"] if bill_exceeds_its_order(db, doc, s.entity_type) else [])
                      + (["Billed ahead of the goods received"] if bill_held_for_goods(db, doc, s.entity_type) else [])
@@ -837,7 +872,7 @@ def approval_inbox(db, client, emp):
                                                     if step is not None and len(route) > 1 else "")).strip(" -"),
                 view="subcontracts-view",
                 pdf="/api/wo/orders/%d/document.pdf" % o.id,
-                mine=emp is not None or step is None or step.approver_id is None,
+                mine=emp is not None or step is None or step.approver_id is None, desk=(step.approver_id or 0) if step is not None else 0,
                 waiting_on=wo_step_name(db, step),
                 warnings=notes,
                 overrun=bool(over), budget=wo_budget_summary(db, o)))
@@ -862,7 +897,7 @@ def approval_inbox(db, client, emp):
                 project=(("%s %s" % (job.number or "", job.name or "")).strip() if job else ""),
                 raised_by=_person(db, b.submitted_by),
                 since=getattr(b, "submitted_at", "") or getattr(b, "updated_at", "") or "",
-                what="Work claimed this bill." + turn["step"], view="measurement-view", mine=turn["mine"], waiting_on=turn["with"],
+                what="Work claimed this bill." + turn["step"], view="measurement-view", mine=turn["mine"], desk=turn["desk"], waiting_on=turn["with"],
                 pdf="/api/ra-bills/%d/document.pdf" % b.id, approve_label="Certify" if turn["last"] else "Sign and pass on"))
 
     # 4. Subcontractor bills, climbing their route to be certified.
@@ -895,7 +930,7 @@ def approval_inbox(db, client, emp):
                 scan=("/api/sub-bills/%d/hardcopy" % b.id) if b.scan_file_id else "",
                 warnings=(["The hard copy says %s of work; this bill claims %s" % (inr(b.scan_amount), inr(b.this_bill))]
                           if b.scan_amount is not None and abs((b.this_bill or 0) - b.scan_amount) > 0.5 else []),
-                mine=emp is not None or step is None or step.approver_id is None,
+                mine=emp is not None or step is None or step.approver_id is None, desk=(step.approver_id or 0) if step is not None else 0,
                 waiting_on=sub_bill_step_name(db, step),
                 approve_label="Certify" if step is None or step.step == len(route) else "Sign and pass on"))
 
@@ -913,7 +948,7 @@ def approval_inbox(db, client, emp):
                 raised_by=c.registered_by_name or "", since=c.created_at or "",
                 what=", ".join(x for x in (c.nature_of_work or "", ("PAN " + c.pan) if c.pan else "PAN not given",
                                            ("GST " + c.gst_number) if c.gst_number else "") if x) + "." + turn["step"],
-                view="vendors-view", mine=turn["mine"], waiting_on=turn["with"],
+                view="vendors-view", mine=turn["mine"], desk=turn["desk"], waiting_on=turn["with"],
                 approve_label="Approve" if turn["last"] else "Sign and pass on", pdf="/api/wo/contractors/%d/registration.pdf" % c.id,
                 warnings=[w for w in (("No bank account on the form" if not c.bank_account else ""),
                                       ("The bank or tax details were changed and need approving" if c.details_changed_by else "")) if w]))
@@ -934,7 +969,7 @@ def approval_inbox(db, client, emp):
                 project=(("%s %s" % (job.number or "", job.name or "")).strip() if job else ""),
                 raised_by=v.raised_by_name or "", since=v.updated_at or "", what=(v.reason or "")[:200], view="boq-view",
                 doc_type="boq_variation", doc_id=v.boq_id,
-                mine=emp is not None or step is None or step.approver_id is None,
+                mine=emp is not None or step is None or step.approver_id is None, desk=(step.approver_id or 0) if step is not None else 0,
                 waiting_on=sub_bill_step_name(db, step)))
 
     # 5. Variations waiting to be agreed.
@@ -952,7 +987,7 @@ def approval_inbox(db, client, emp):
                 project=(("%s %s" % (job.number or "", job.name or "")).strip() if job else ""),
                 raised_by=v.raised_by_name or "", since=getattr(v, "updated_at", "") or "",
                 what=(getattr(v, "description", "") or getattr(v, "reason", "") or "")[:200] + turn["step"],
-                view="measurement-view", mine=turn["mine"], waiting_on=turn["with"],
+                view="measurement-view", mine=turn["mine"], desk=turn["desk"], waiting_on=turn["with"],
                 approve_label="Approve" if turn["last"] else "Sign and pass on"))
 
     # 5b. Contractors' retention raised by staff, waiting for a second signature before it is owed.
@@ -969,7 +1004,7 @@ def approval_inbox(db, client, emp):
                 "retention_release", "Retention release", r.id, r.number, r.net_amount,
                 party=d["party"], project=d["project"], raised_by=r.created_by_name or "",
                 since=r.created_at or "", what="%s on %s." % (r.stage or "Release", d["order_number"]) + turn["step"],
-                view="money-view", mine=turn["mine"], waiting_on=turn["with"],
+                view="money-view", mine=turn["mine"], desk=turn["desk"], waiting_on=turn["with"],
                 approve_label="Certify" if turn["last"] else "Sign and pass on", reject_label="Cancel", note_to_approve=False,
                 warnings=[r.override_note] if r.override_note else []))
 
@@ -989,7 +1024,7 @@ def approval_inbox(db, client, emp):
                 raised_by=pr.requested_by_name or "", since=pr.requested_at or "",
                 what=("For %s" % against if against else "") + ((". " + pr.note) if pr.note else "")
                      + ((". Checked by %s" % pr.checked_by_name) if pr.checked_by_name else ""),
-                view="payments-view", approve_label="Release" if pr.status == "AWAITING_MD" else "Approve",
+                view="payments-view", not_for=pr.requested_by, stage=pr.status, approve_label="Release" if pr.status == "AWAITING_MD" else "Approve",
                 note_to_approve=False))
 
     # 5d. Money spent out of a site's cash box, waiting on accounts to check it.
@@ -1004,10 +1039,10 @@ def approval_inbox(db, client, emp):
                 "site_cash", "Site cash", x.id, x.number, x.amount, party=x.paid_to or "",
                 project=job_label_for(db, x.job_id), raised_by=x.submitted_by_name or "", since=x.submitted_at or "",
                 what="%s, spent %s%s" % (x.head, x.spent_on, (". " + x.note) if x.note else ""),
-                view="sitecash-view", approve_label="Accept", note_to_approve=False))
+                view="sitecash-view", not_for=x.submitted_by, approve_label="Accept", note_to_approve=False))
 
     # 5d2. Store issues taking steel past the BBS allowance: the Master's or the BBS engineer's to decide.
-    if emp is None or can("site.signoff"):
+    if emp is None or can(ANYBODY_DECIDES["steel_issue"]):
         from app.models.store_core import DocStatus as _DS
         from app.models.store_outward import DBStoreIssue
         from app.services.store_outward import steel_over
@@ -1023,7 +1058,7 @@ def approval_inbox(db, client, emp):
 
     # 5d3. Store issues of free material to a contractor past what its norms allow for the work ordered: the Master's to decide,
     # or whoever the Master gave "Approve free-issue material past its allowance".
-    if emp is None or can("store.free_issue.approve"):
+    if emp is None or can(ANYBODY_DECIDES["free_issue"]):
         from app.models.store_core import DocStatus as _DS2
         from app.models.store_outward import FREE_PENDING, DBStoreFreeIssueRequest, DBStoreIssue as _Iss
         from app.services.free_issue_allowance import request_dict
@@ -1047,10 +1082,10 @@ def approval_inbox(db, client, emp):
             items.append(_row(
                 "expense_claim", "Expense claim", c.id, c.number, c.amount, party=c.employee_name, project=job_label_for(db, c.job_id),
                 raised_by=c.employee_name, since=c.submitted_at or "", what="%s, spent %s: %s" % (c.head, c.spent_on, (c.description or "")[:150]),
-                view="claims-view", note_to_approve=False))
+                view="claims-view", not_for=c.employee_id, note_to_approve=False))
 
     # 6. Leave.
-    if can("leave.approve"):
+    if can(ANYBODY_DECIDES["leave"]):
         q = db.query(models.DBLeaveRequest).filter(
             models.DBLeaveRequest.client_id == client.id,
             models.DBLeaveRequest.status == "pending")
@@ -1069,10 +1104,10 @@ def approval_inbox(db, client, emp):
                 what="%s leave, %s to %s (%g day%s)%s" % (
                     (lv.leave_type or "").title(), lv.start_date, lv.end_date, lv.days or 0,
                     "" if (lv.days or 0) == 1 else "s", (": " + lv.reason) if lv.reason else ""),
-                view="leave-view"))
+                view="leave-view", not_for=lv.employee_id))
 
     # Journal vouchers: the Master's to approve, or whoever holds journals.approve.
-    if emp is None or can("journals.approve"):
+    if emp is None or can(ANYBODY_DECIDES["journal"]):
         from app.services.journals import DBJournal, lines_of
         pending = db.query(DBJournal).filter(DBJournal.client_id == client.id, DBJournal.status == "PENDING").order_by(DBJournal.id).all()
         lines = lines_of(db, [j.id for j in pending])
@@ -1086,7 +1121,7 @@ def approval_inbox(db, client, emp):
                 view="journal", pdf="/api/journals/%d/voucher.pdf" % j.id, waiting_on="the Master"))
 
     # 7. Phones waiting to be approved for clock-in: the Master's, or whoever holds devices.approve.
-    if emp is None or can("devices.approve"):
+    if emp is None or can(ANYBODY_DECIDES["device"]):
         from app.services import device_clock
         items += device_clock.inbox_rows(db, client.id, _row)
 
@@ -1100,12 +1135,11 @@ def wo_owner_signs(db, client_id):
 
 def hierarchy_chain(db, client_id, submitter_id, right, job_id=None, owner_signs=True):
     """The approvers a work order passes through, lowest rank first."""
-    me = db.query(models.DBEmployee).filter(models.DBEmployee.id == submitter_id).first() \
-        if submitter_id else None
+    me = _employee(db, client_id, submitter_id)
     chain, seen = [], {submitter_id} if submitter_id else set()
     if me:
         for rung in build_approval_chain(me.id, client_id, db):
-            boss = db.query(models.DBEmployee).filter(models.DBEmployee.id == rung["employee_id"]).first()
+            boss = _employee(db, client_id, rung["employee_id"])
             if boss and boss.id not in seen and employee_can(boss, right):
                 chain.append(boss)
                 seen.add(boss.id)

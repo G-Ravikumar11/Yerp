@@ -16,6 +16,10 @@ const PAGES: Record<string, () => Promise<Start>> = {
     const p = await import('@/api/people')
     return (qc) => Promise.all([qc.prefetchQuery(p.employeesQuery('')), qc.prefetchQuery(p.hrStatsQuery())])
   },
+  '/people/org-chart': async () => {
+    const o = await import('@/api/orgChart')
+    return (qc) => qc.prefetchQuery(o.orgChartQuery())
+  },
   '/people/departments': async () => {
     const p = await import('@/api/people')
     return (qc) => Promise.all([qc.prefetchQuery(p.departmentsQuery()), qc.prefetchQuery(p.allSitesQuery())])

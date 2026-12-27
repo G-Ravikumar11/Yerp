@@ -69,16 +69,20 @@ def forget(db, kind, doc_id):
                                             models.DBApprovalChain.entity_id == doc_id).delete(synchronize_session=False)
 
 
+def route_plan(db, kind, client_id, submitter_id, job_id=None, barred=()):
+    """Who signs one of these this person sends, first to last. The organization chart reads it too."""
+    rungs = []
+    if submitter_id and not raised_by_owner(db, client_id, submitter_id):
+        rungs = [r for r in hierarchy_chain(db, client_id, submitter_id, KINDS[kind].right, job_id, owner_signs=False)
+                 if r["employee_id"] not in barred]
+    return rungs + [chain_rung(None, db, client_id)]
+
+
 def start(db, kind, doc, submitter_id):
     """The route fixed as it is sent: the hierarchy above whoever sent it, and the Master last."""
     k = KINDS[kind]
     forget(db, kind, doc.id)
-    barred = {b for b in k.barred(doc) if b}
-    rungs = []
-    if submitter_id and not raised_by_owner(db, doc.client_id, submitter_id):
-        rungs = [r for r in hierarchy_chain(db, doc.client_id, submitter_id, k.right, getattr(doc, "job_id", None), owner_signs=False)
-                 if r["employee_id"] not in barred]
-    rungs.append(chain_rung(None, db, doc.client_id))
+    rungs = route_plan(db, kind, doc.client_id, submitter_id, getattr(doc, "job_id", None), {b for b in k.barred(doc) if b})
     for i, rung in enumerate(rungs, 1):
         db.add(models.DBApprovalChain(client_id=doc.client_id, entity_type=kind, entity_id=doc.id, employee_id=submitter_id,
                                       approver_id=rung["employee_id"], level=rung["level"], step=i, status="pending", created_at=_now()))

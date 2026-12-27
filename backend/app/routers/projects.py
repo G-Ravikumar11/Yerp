@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.db import get_db, get_read_db
 
+from app.constants.approvals import GONE_STATUSES
 from app.constants.common import DRAWING_STATUSES
 from app.constants.crm import OPEN_INVOICE_STATUSES
 from app.constants.projects import DRAWING_DISCIPLINES, JOB_CLOSED_STATUSES, JOB_FINISHED, WEATHER
@@ -24,7 +25,7 @@ from app.core.site_scope import scope_key
 from app.core.config import logger
 from app.core.currency import DEFAULT_CURRENCY, money, totals_by_currency
 from app.core.gst import GST_STATES
-from app.core.queries import prime
+from app.core.queries import by_id, prime
 from app.core.versions import check_base_version
 from app.core.serials import allocate_job_number, typed_job_number
 from app.core.sheets import sheet_response
@@ -37,6 +38,7 @@ from app.schemas.projects import (
     DrawingIn,
     FromWorkOrderIn,
     JobIn,
+    JobManagerIn,
     JobStateIn,
     ProgressIn,
     ReopenIn,
@@ -52,6 +54,7 @@ from app.services.employee_portal import (
     employee_can_access_job,
     filter_jobs_for_employee,
 )
+from app.services.hr import employee_name
 from app.services.procurement import purchase_order_to_dict
 from app.services.projects import (
     _apply_activity,
@@ -385,12 +388,32 @@ def update_job(job_id: int, body: JobIn, request: Request, db: Session = Depends
         job.retention_percent = retention
         job.retention_stated = True
     job.reference = (body.reference or "").strip()
-    job.manager_id = owned_or_404(db, models.DBEmployee, client.id, body.manager_id, "Project manager")
+    if "manager_id" in body.model_fields_set:   # the project form does not ask for one: saving it leaves the manager as they are
+        job.manager_id = owned_or_404(db, models.DBEmployee, client.id, body.manager_id, "Project manager")
     if was_open and job.status == "complete" and not job.completed_at:
         job.completed_at = datetime.now().strftime("%Y-%m-%d")
     log_audit(db, client.id, "job_updated", "job", job.id, job.number, job.status, request)
     db.commit()
     return job_to_dict(db, job, costing=True)
+
+
+@router.put("/api/jobs/{job_id}/manager")
+def set_job_manager(job_id: int, body: JobManagerIn, request: Request, db: Session = Depends(get_db)):
+    """Who the project's manager is: first at their rank to approve what its site sends, the one who approves its store
+    indents, and who its reports go to. For whoever may change the project; nothing else on it moves."""
+    client = require_items_access(request, db, "workorders.manage")
+    job = job_or_404(db, client.id, job_id)
+    was = by_id(db, models.DBEmployee, job.manager_id)
+    manager = by_id(db, models.DBEmployee, owned_or_404(db, models.DBEmployee, client.id, body.manager_id, "Project manager"))
+    if manager is not None and (manager.status or "active") in GONE_STATUSES:
+        raise HTTPException(400, "%s has left, so cannot manage a project." % employee_name(manager))
+    job.manager_id = manager.id if manager is not None else None
+    log_audit(db, client.id, "job_manager_changed", "job", job.id, job.number or "",
+              "Project manager changed from %s to %s" % (employee_name(was) or "nobody", employee_name(manager) or "nobody"), request)
+    out = {"id": job.id, "manager_id": job.manager_id, "manager_name": employee_name(manager),
+           "message": "%s now manages %s." % (employee_name(manager), job.name) if manager is not None else "%s has no project manager now." % job.name}
+    db.commit()
+    return out
 
 
 @router.get("/api/jobs/{job_id}/delete-preview")

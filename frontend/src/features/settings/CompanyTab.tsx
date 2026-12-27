@@ -8,6 +8,7 @@ import { PictureField } from '@/components/data/PictureField'
 import { useAction } from '@/lib/mutate'
 import { saveCompany, saveLogo, settingsKeys, useCompany, useLogo, type BankDetail } from '@/api/settings'
 import { storeKeys } from '@/api/store'
+import { orgKeys } from '@/api/orgChart'
 import { paymentKeys, savePaymentRules, usePaymentRules } from '@/api/payments'
 import { Section } from './Section'
 import { TaxRates } from './TaxRates'
@@ -155,11 +156,11 @@ function StoreScanning() {
 }
 
 /** Payments approved before they are made: the accounts head checks each, the MD releases the large ones. */
-function PaymentApproval() {
+export function PaymentApproval() {
   const q = usePaymentRules()
   const [f, setF] = useState<{ on: boolean; free_below: number; md_above: number } | null>(null)
   const shown = f ?? (q.data ? { on: q.data.on, free_below: q.data.free_below, md_above: q.data.md_above } : null)
-  const save = useAction(() => savePaymentRules(shown!), { invalidate: [[...paymentKeys.all]], onSuccess: () => setF(null) })
+  const save = useAction(() => savePaymentRules(shown!), { invalidate: [[...paymentKeys.all], orgKeys.routes], onSuccess: () => setF(null) })
   if (!shown) return null
   const set = (patch: Partial<typeof shown>) => setF({ ...shown, ...patch })
   return (

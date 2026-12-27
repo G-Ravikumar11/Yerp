@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Badge, Button, Field, Input, NumField, Skeleton } from '@/components/ui'
 import { useAction } from '@/lib/mutate'
+import { orgKeys } from '@/api/orgChart'
 import { saveApprovalRules, saveOrgDomain, settingsKeys, useApprovalRules, useOrgDomain, useWhoApproves } from '@/api/settings'
 import { Section } from './Section'
 
-function Rules() {
+export function Rules() {
   const q = useApprovalRules()
   const [below, setBelow] = useState(0)
   const [above, setAbove] = useState(0)
@@ -19,7 +20,7 @@ function Rules() {
     setOwnerSignsBills(q.data.owner_signs_sub_bills)
     setPapers(q.data.compliance_blocks_payment ?? true)
   }, [q.data])
-  const save = useAction(() => saveApprovalRules({ auto_below: below, finance_above: above, owner_signs_work_orders: ownerSigns, owner_signs_sub_bills: ownerSignsBills, compliance_blocks_payment: papers }), { invalidate: [settingsKeys.all, ['approvals']], success: 'Approval rules saved.' })
+  const save = useAction(() => saveApprovalRules({ auto_below: below, finance_above: above, owner_signs_work_orders: ownerSigns, owner_signs_sub_bills: ownerSignsBills, compliance_blocks_payment: papers }), { invalidate: [settingsKeys.all, ['approvals'], orgKeys.routes], success: 'Approval rules saved.' })
   if (q.isPending) return <Skeleton className="h-40 w-full" />
   const cur = q.data?.currency ?? 'INR'
   return (

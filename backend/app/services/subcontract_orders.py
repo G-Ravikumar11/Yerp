@@ -1925,17 +1925,25 @@ def wo_chain_rows(db, order_id):
     return chain_rows(db, "subcontract_order", order_id)
 
 
+def wo_route_plan(db, client_id, submitter_id, job_id, reasoned=False, over=False):
+    """Who signs a work order this person sends, first to last. `reasoned`: priced above the budget, with a reason given;
+    `over`: past its project's budget. The organization chart reads it too."""
+    # Priced above the budget: the Master signs it too, whatever the setting for orders within it.
+    rungs = hierarchy_chain(db, client_id, submitter_id, "subcontracts.approve", job_id,
+                            owner_signs=wo_owner_signs(db, client_id) or reasoned) or [chain_rung(None, db, client_id)]
+    # Past its project's budget: the Master signs it, then the MD last (the Master alone when there is no MD).
+    if reasoned or over:
+        rungs = to_budget_approver(rungs, db, client_id, exclude={submitter_id} if submitter_id else ())
+    return rungs
+
+
 def wo_start_chain(db, client, order, submitter_id):
     forget_chain(db, "subcontract_order", order.id)
     db.query(models.DBApprovalChain).filter(
         models.DBApprovalChain.entity_type == "subcontract_order",
         models.DBApprovalChain.entity_id == order.id).delete(synchronize_session=False)
-    # Priced above the budget: the Master signs it too, whatever the setting for orders within it.
-    rungs = hierarchy_chain(db, client.id, submitter_id, "subcontracts.approve", order.job_id,
-                            owner_signs=wo_owner_signs(db, client.id) or bool((order.over_budget_reason or "").strip()))         or [chain_rung(None, db, client.id)]
-    # Past its project's budget: the Master signs it, then the MD last (the Master alone when there is no MD).
-    if (order.over_budget_reason or "").strip() or wo_budget_breaches(db, client, order):
-        rungs = to_budget_approver(rungs, db, client.id, exclude={submitter_id} if submitter_id else ())
+    reasoned = bool((order.over_budget_reason or "").strip())
+    rungs = wo_route_plan(db, client.id, submitter_id, order.job_id, reasoned, reasoned or bool(wo_budget_breaches(db, client, order)))
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     for i, rung in enumerate(rungs, 1):
         db.add(models.DBApprovalChain(

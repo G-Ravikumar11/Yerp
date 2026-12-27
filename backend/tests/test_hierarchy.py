@@ -82,13 +82,11 @@ def test_reporting_line_builds_a_tree(tenant):
     lead = make_employee(tenant, level="L5", role="project_manager", reports_to=boss["id"])
     junior = make_employee(tenant, level="L8", reports_to=lead["id"])
 
-    chart = tenant.get("/api/org-chart").json()
-    roots = {r["id"]: r for r in chart["roots"]}
-    assert boss["id"] in roots
-    lead_node = roots[boss["id"]]["children"][0]
-    assert lead_node["id"] == lead["id"]
-    assert lead_node["level"] == "L5"
-    assert lead_node["children"][0]["id"] == junior["id"]
+    people = {p["id"]: p for p in tenant.get("/api/org-chart").json()["people"]}
+    assert people[boss["id"]]["parent"] is None
+    assert people[lead["id"]]["parent"] == boss["id"]
+    assert people[lead["id"]]["level"] == "L5"
+    assert people[junior["id"]]["parent"] == lead["id"]
 
 
 def test_role_fills_in_its_level_when_none_is_given(tenant):

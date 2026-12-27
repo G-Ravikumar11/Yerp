@@ -308,6 +308,8 @@ for _module in (
 ):
     app.include_router(_module.router)
 
+from app.routers import org_chart as _org_chart  # noqa: E402
+app.include_router(_org_chart.router)
 from app.routers import journals as _journals  # noqa: E402
 app.include_router(_journals.router)
 from app.routers import payouts as _payouts  # noqa: E402

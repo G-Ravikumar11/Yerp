@@ -106,6 +106,7 @@ export const PAGE_INFO: Record<string, string> = {
 
   '/people/employees': 'Everyone who works for you: details, role, sites, pay and, under Access, what each person may see and do.',
   '/people/employees/:id': 'One employee: their details, documents, pay, leave and - under Access - their portals and permissions.',
+  '/people/org-chart': 'Who reports to whom, what each person does, who approves each kind of paper and in what order, and the people on each site. Open a person to change their manager, designation, access or sites.',
   '/people/departments': 'Departments are set per site. Choose a site, press Edit to add or remove its departments, and open one to see its people as a chart by level.',
   '/people/attendance': 'Who is in, absent, late or on leave today, with history and overtime. Holidays are not counted as absent.',
   '/people/leave': 'Leave requests waiting for you, and the leave taken across the business. Approve or decline with a reason.',

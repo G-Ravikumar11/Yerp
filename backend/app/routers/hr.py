@@ -1445,50 +1445,6 @@ def employee_ytd(emp_id: int, request: Request, year: str = "", db: Session = De
     return totals
 
 
-@router.get("/api/org-chart")
-def get_org_chart(request: Request, db: Session = Depends(get_read_db)):
-    client = require_items_access(request, db, "people.manage")
-    employees = db.query(models.DBEmployee).filter(
-        models.DBEmployee.client_id == client.id,
-        models.DBEmployee.status.in_(["active", "onboarding"])
-    ).all()
-    departments = db.query(models.DBDepartment).filter(models.DBDepartment.client_id == client.id).all()
-
-    dept_by_id = {d.id: d for d in departments}
-    emp_map = {}
-    for e in employees:
-        dept_name = ""
-        if e.department_id:
-            dept = dept_by_id.get(e.department_id)
-            dept_name = dept.name if dept else ""
-        emp_map[e.id] = {
-            "id": e.id, "employee_id": e.employee_id,
-            "name": f"{e.first_name} {e.last_name}",
-            "job_title": e.job_title, "email": e.email,
-            "level": e.level or "", "role": e.role or "employee",
-            "department": dept_name, "reports_to": e.reports_to,
-            "status": e.status,
-        }
-
-    roots = []
-    for e_id, e_data in emp_map.items():
-        if e_data["reports_to"] and e_data["reports_to"] in emp_map:
-            parent = emp_map[e_data["reports_to"]]
-            if "children" not in parent:
-                parent["children"] = []
-            parent["children"].append(e_data)
-        else:
-            roots.append(e_data)
-
-    dept_groups = {}
-    for d in departments:
-        dept_employees = [e for e in emp_map.values() if e["department"] == d.name]
-        if dept_employees:
-            dept_groups[d.name] = dept_employees
-
-    return {"roots": roots, "departments": dept_groups, "total_employees": len(employees)}
-
-
 @router.get("/api/hr/stats")
 def get_hr_stats(request: Request, db: Session = Depends(get_read_db)):
     client = require_items_access(request, db, "people.manage")

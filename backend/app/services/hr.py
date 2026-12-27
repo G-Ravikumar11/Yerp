@@ -13,6 +13,7 @@ from app.constants.hr import DEFAULT_DOCUMENT_REQUIREMENTS, DEFAULT_ONBOARDING_I
 from app.core.currency import money
 from app.core.dates import _parse_date
 from app.core.permissions import EMPLOYEE_ROLES
+from app.core.queries import primed_staff
 from app.core.security import validate_password_strength
 from app.core.tenant_settings import tenant_setting
 
@@ -31,7 +32,9 @@ def automatic_reports_to(db, client_id, role, department_id=None, exclude_id=Non
     code = _ROLE_BOSS.get(role)
     while code and code not in seen:
         seen.add(code)
-        holders = db.query(models.DBEmployee).filter(
+        held = primed_staff(db, client_id)
+        holders = [e for e in held["rows"] if e.role == code and e.id != (exclude_id or 0) and e.status and e.status not in GONE_STATUSES] \
+            if held is not None else db.query(models.DBEmployee).filter(
             models.DBEmployee.client_id == client_id, models.DBEmployee.role == code,
             models.DBEmployee.id != (exclude_id or 0),
             models.DBEmployee.status.notin_(GONE_STATUSES)).order_by(models.DBEmployee.id).all()
@@ -438,7 +441,12 @@ def employee_name(emp) -> str:
 def employee_site_ids(db, emp):
     """The job ids this employee is assigned to, or None for no restriction (global access)."""
     from app.services.employee_portal import accessible_job_ids_for
-    return accessible_job_ids_for(db, emp)
+    held = primed_staff(db, emp.client_id) if emp else None
+    if held is None:
+        return accessible_job_ids_for(db, emp)
+    if emp.id not in held["access"]:
+        held["access"][emp.id] = accessible_job_ids_for(db, emp)
+    return held["access"][emp.id]
 
 
 def employee_may_use_job(db, emp, job_id) -> bool:

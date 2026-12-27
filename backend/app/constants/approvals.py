@@ -47,6 +47,18 @@ SUB_BILL_OWNER_SIGNS_KEY = "sub_bill_owner_signs"
 APPROVE_RIGHT = {"bill": "bills.approve", "purchase_order": "bills.approve",
                  "invoice": "bills.approve", "work_order": "subcontracts.approve"}
 
+# What is not signed in turn: any one of the people holding the right decides it (leave: those above the person, or HR).
+ANYBODY_DECIDES = {"leave": "leave.approve", "steel_issue": "site.signoff", "free_issue": "store.free_issue.approve",
+                   "journal": "journals.approve", "device": "devices.approve"}
+
+# Which rights let somebody send each kind of paper for approval, any one of them. The routes that send it ask for these
+# themselves; tests/test_org_chart.py holds the two together. Read by the organization chart, to show whose paper goes where.
+RAISE_RIGHT = {"bill": ("bills.submit",), "purchase_order": ("bills.submit", "purchase.manage"),
+               "work_order": ("workorders.manage",),
+               "subcontract_order": ("workorders.manage",), "ra_bill": ("billing.manage",), "sub_bill": ("billing.manage",),
+               "boq_variation": ("workorders.manage",), "variation": ("billing.manage",),
+               "contractor": ("vendors.create", "contractors.register"), "retention_release": ("retention.prepare",)}
+
 GONE_STATUSES = ("terminated", "inactive", "resigned", "left")
 
 CHAIN_KIND = {"bill": ("Bill", "bills-view"), "purchase_order": ("Purchase order", "orders-view"),

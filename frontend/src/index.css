@@ -483,3 +483,42 @@
 .lv-item:only-child > .lv-drop::before { display: none; }
 .lv-item:only-child > .lv-drop::after { border-bottom: 0; border-left: 2px solid var(--down); }
 .lv-stem { width: 2px; height: 24px; background: var(--stem); }
+
+/* The organization chart. Wide screens: each person's team hangs below them from one bar, and people with nobody under
+   them stand in columns off a line down the side. Phones: the same tree as an indented list. */
+.oc-root { --oc: color-mix(in srgb, var(--muted-foreground) 45%, transparent); display: flex; width: max-content; min-width: 100%; flex-direction: column; align-items: center; padding: 4px 8px 20px; }
+.oc-kids { position: relative; display: flex; justify-content: center; padding-top: 24px; }
+.oc-kids::before { content: ''; position: absolute; top: 0; left: 50%; height: 24px; border-left: 2px solid var(--oc); }
+.oc-kids > .oc-li, .oc-col { position: relative; padding: 20px 8px 0; }
+.oc-kids > .oc-li { display: flex; flex-direction: column; align-items: center; }
+.oc-kids > .oc-li::before, .oc-kids > .oc-li::after { content: ''; position: absolute; top: 0; height: 20px; width: 50%; border-top: 2px solid var(--oc); }
+.oc-kids > .oc-li::before { right: 50%; }
+.oc-kids > .oc-li::after { left: 50%; border-left: 2px solid var(--oc); }
+.oc-kids > .oc-li:first-child::before, .oc-kids > .oc-li:last-child::after { border-top-color: transparent; }
+.oc-col::before { content: ''; position: absolute; top: 0; left: 0; right: 0; border-top: 2px solid var(--oc); }
+.oc-col::after { content: ''; position: absolute; top: 0; left: 16px; height: 20px; border-left: 2px solid var(--oc); }
+.oc-col:first-child::before { left: 16px; }
+.oc-col:last-child::before { right: calc(100% - 18px); }
+.oc-col:only-child::before { left: 16px; right: 50%; }
+.oc-stack > .oc-li { position: relative; padding: 0 0 10px 28px; }
+.oc-col > .oc-stack { margin-left: 0; }
+.oc-stack > .oc-li::before { content: ''; position: absolute; left: 8px; top: 0; width: 20px; height: calc(50% - 5px); border-left: 2px solid var(--oc); border-bottom: 2px solid var(--oc); }
+.oc-stack > .oc-li:not(:last-child)::after { content: ''; position: absolute; left: 8px; top: calc(50% - 7px); bottom: 0; border-left: 2px solid var(--oc); }
+.oc-list { margin-top: 8px; }
+.oc-list .oc-li { padding: 4px 0; }
+.oc-list ul { margin-left: 19px; padding-left: 4px; border-left: 2px solid color-mix(in srgb, var(--muted-foreground) 30%, transparent); }
+
+/* The organization chart on paper: the list, everybody open, whatever is folded away on screen. */
+#org-print-root { display: none; }
+@media print {
+  body.printing-org { background: #fff !important; }
+  body.printing-org > *:not(#org-print-root) { display: none !important; }
+  body.printing-org #org-print-root { display: block !important; }
+}
+#org-print-root { color: #111; background: #fff; font: 9.5pt/1.4 "Segoe UI", Arial, sans-serif; }
+#org-print-root h1 { margin: 0; font-size: 17pt; color: #0b2a52; }
+#org-print-root h2 { margin: 6mm 0 1mm; font-size: 12pt; color: #0b2a52; break-after: avoid; }
+#org-print-root ul { margin: 0; padding-left: 6mm; list-style: none; border-left: .75pt solid #aaa; }
+#org-print-root li { padding: .8mm 0; }
+#org-print-root .op-line { break-inside: avoid; }
+#org-print-root .op-note { color: #555; font-size: 8.5pt; }

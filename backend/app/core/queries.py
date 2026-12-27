@@ -71,6 +71,32 @@ def forget_chain(db, entity_type, entity_id):
     (db.info.get("chains") or {}).pop((entity_type, entity_id), None)
 
 
+def prime_staff(db, client_id):
+    """Read the company's staff, the sites they are put on and the projects they manage once, for a screen that works out
+    many people's approval routes together (the organization chart). The functions that decide a route ask primed_staff
+    first; without this they read what they need as before. For a request that only reads: nothing here follows a change."""
+    staff = db.query(models.DBEmployee).filter(models.DBEmployee.client_id == client_id).order_by(models.DBEmployee.id).all()
+    held = {"client_id": client_id, "rows": staff, "by_id": {e.id: e for e in staff}, "sites": {}, "manages": {}, "reports": {},
+            "holders": {}, "access": {}}
+    for emp_id, job_id in db.query(models.DBEmployeeSite.employee_id, models.DBEmployeeSite.job_id).filter(
+            models.DBEmployeeSite.client_id == client_id).all():
+        held["sites"].setdefault(emp_id, set()).add(job_id)
+    for job_id, emp_id in db.query(models.DBJob.id, models.DBJob.manager_id).filter(
+            models.DBJob.client_id == client_id, models.DBJob.manager_id.isnot(None)).all():
+        held["manages"].setdefault(emp_id, set()).add(job_id)
+    for e in staff:
+        if e.reports_to:
+            held["reports"].setdefault(e.reports_to, []).append(e)
+    db.info["staff"] = held
+    return held
+
+
+def primed_staff(db, client_id):
+    """What prime_staff read for this company, or None when this request has not asked for it."""
+    held = db.info.get("staff")
+    return held if held is not None and held["client_id"] == client_id else None
+
+
 def execute_together(db, statements):
     """Run these write statements in order, in one trip to the database.
 

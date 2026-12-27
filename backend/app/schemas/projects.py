@@ -29,6 +29,10 @@ class JobIn(BaseModel):
     state_code: Optional[str] = None
 
 
+class JobManagerIn(BaseModel):
+    manager_id: Optional[int] = None
+
+
 class JobStateIn(BaseModel):
     state_code: str
 

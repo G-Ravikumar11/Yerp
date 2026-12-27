@@ -15,6 +15,7 @@ from app.core.config import logger
 from app.core.currency import money
 from app.core.dates import DEFAULT_WORKING_DAYS, _parse_date, parse_working_days
 from app.core.permissions import employee_can
+from app.core.queries import primed_staff
 from app.services.approvals import get_approval_chain_history
 from app.services.hr import employee_name
 from app.services.projects import job_label_for
@@ -817,10 +818,12 @@ def all_report_ids_for(db: Session, emp: models.DBEmployee) -> Set[int]:
     """Everyone below this employee in the reporting line, however many levels down."""
     found: Set[int] = set()
     frontier = [emp.id]
+    held = primed_staff(db, emp.client_id)
     for _ in range(MAX_REPORT_DEPTH):
         if not frontier:
             break
-        rows = db.query(models.DBEmployee.id).filter(
+        rows = [(e.id,) for boss in frontier for e in held["reports"].get(boss, []) if e.status not in GONE_STATUSES] \
+            if held is not None else db.query(models.DBEmployee.id).filter(
             models.DBEmployee.client_id == emp.client_id,
             models.DBEmployee.reports_to.in_(frontier),
             or_(models.DBEmployee.status.is_(None), models.DBEmployee.status.notin_(GONE_STATUSES)),
@@ -854,7 +857,8 @@ def accessible_job_ids_for(db: Session, emp: models.DBEmployee) -> Optional[Set[
     allowed_job_ids: Set[int] = set()
 
     # 2. Directly assigned sites
-    assigned_rows = db.query(models.DBEmployeeSite.job_id).filter(
+    held = primed_staff(db, emp.client_id)      # the chart reads everybody's sites at once
+    assigned_rows = [(j,) for j in held["sites"].get(emp.id, ())] if held is not None else db.query(models.DBEmployeeSite.job_id).filter(
         models.DBEmployeeSite.employee_id == emp.id,
         models.DBEmployeeSite.client_id == emp.client_id,
     ).all()
@@ -866,7 +870,7 @@ def accessible_job_ids_for(db: Session, emp: models.DBEmployee) -> Optional[Set[
 
     # 3. Project Managers: Include projects where manager_id == emp.id
     if roles & PROJECT_MANAGER_ROLES:
-        managed_jobs = db.query(models.DBJob.id).filter(
+        managed_jobs = [(j,) for j in held["manages"].get(emp.id, ())] if held is not None else db.query(models.DBJob.id).filter(
             models.DBJob.client_id == emp.client_id,
             models.DBJob.manager_id == emp.id,
         ).all()
@@ -878,7 +882,7 @@ def accessible_job_ids_for(db: Session, emp: models.DBEmployee) -> Optional[Set[
     if roles & CREW_LEAD_ROLES:
         report_ids = all_report_ids_for(db, emp)
         if report_ids:
-            crew_sites = db.query(models.DBEmployeeSite.job_id).filter(
+            crew_sites = [(j,) for r in report_ids for j in held["sites"].get(r, ())] if held is not None else db.query(models.DBEmployeeSite.job_id).filter(
                 models.DBEmployeeSite.employee_id.in_(report_ids),
                 models.DBEmployeeSite.client_id == emp.client_id,
             ).all()

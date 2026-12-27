@@ -658,17 +658,21 @@ def sub_bill_chain_rows(db, bill_id):
     return chain_rows(db, "sub_bill", bill_id)
 
 
+def sub_bill_route_plan(db, client_id, submitter_id, job_id):
+    """Who certifies a contractor's bill this person sends, first to last. The organization chart reads it too."""
+    rungs = []
+    if submitter_id and not raised_by_owner(db, client_id, submitter_id):
+        rungs = hierarchy_chain(db, client_id, submitter_id, "subcontracts.approve", job_id,
+                                owner_signs=sub_bill_owner_signs(db, client_id))
+    return rungs or [chain_rung(None, db, client_id)]
+
+
 def sub_bill_start_chain(db, client_id, bill, submitter_id):
     forget_chain(db, "sub_bill", bill.id)
     db.query(models.DBApprovalChain).filter(
         models.DBApprovalChain.entity_type == "sub_bill",
         models.DBApprovalChain.entity_id == bill.id).delete(synchronize_session=False)
-    if submitter_id and not raised_by_owner(db, client_id, submitter_id):
-        rungs = hierarchy_chain(db, client_id, submitter_id, "subcontracts.approve", bill.job_id,
-                                owner_signs=sub_bill_owner_signs(db, client_id))
-    else:
-        rungs = []
-    rungs = rungs or [chain_rung(None, db, client_id)]
+    rungs = sub_bill_route_plan(db, client_id, submitter_id, bill.job_id)
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     for i, rung in enumerate(rungs, 1):
         db.add(models.DBApprovalChain(

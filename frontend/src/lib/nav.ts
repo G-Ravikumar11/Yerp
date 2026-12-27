@@ -228,6 +228,7 @@ const NAV: NavEntry[] = [
     icon: Users,
     items: [
       { label: 'Employees', path: '/people/employees', perm: 'people.manage|people.view' },
+      { label: 'Organization Chart', path: '/people/org-chart', perm: 'people.manage|people.view' },
       { label: 'Departments', path: '/people/departments', perm: 'people.manage|people.view' },
       { label: 'Attendance', path: '/people/attendance', perm: 'attendance.view_team|people.manage|people.view' },
       { label: 'Leave', path: '/people/leave', perm: 'leave.approve|people.view' },
