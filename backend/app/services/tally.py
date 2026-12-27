@@ -402,13 +402,13 @@ class Books:
                      lines, "yerp-%d-rabill-%d" % (self.client.id, b.id), b.job_id)
 
     def _supplier_bills(self):
+        from app.services.money import supplier_bill_live
         suppliers = {}
         for sup in self.db.query(models.DBSupplier).filter(models.DBSupplier.client_id == self.client.id).all():
             suppliers.setdefault((sup.name or "").strip().lower(), sup)
         q = self.db.query(models.DBBill).filter(models.DBBill.client_id == self.client.id)
         for b in q.all():
-            if (b.status or "") in ("Draft", "Cancelled", "Rejected", "Awaiting Approval") \
-                    or (b.approval_status or "none") in ("rejected", "pending"):
+            if not supplier_bill_live(b):
                 continue                                   # not the company's debt until it is approved
             on = (b.issue_date or b.created_at or "")[:10]
             if not (self.date_from <= on <= self.date_to):

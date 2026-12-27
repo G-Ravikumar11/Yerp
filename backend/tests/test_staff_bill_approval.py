@@ -384,3 +384,29 @@ def test_an_unknown_access_level_is_refused(tenant):
     res = tenant.put(f"/api/employees/{hand['id']}/permissions",
                      json={"permission_role": "director_of_everything"})
     assert res.status_code == 400, res.text
+
+
+def books(tenant):
+    """What the reports say of supplier bills: the cost, what is owed, and the trial balance's purchases."""
+    pnl = tenant.get("/api/reports/profit-loss").json()
+    sheet = tenant.get("/api/reports/balance-sheet").json()
+    trial = tenant.get("/api/reports/trial-balance?date_from=2020-01-01&date_to=2030-12-31").json()
+    bought = sum(r["closing_dr"] - r["closing_cr"] for r in trial["ledgers"] if r["ledger"] == "Purchases - Materials")
+    return pnl["expenses_by_source"]["supplier_bills"], sheet["liabilities"]["accounts_payable"], bought
+
+
+@pytest.mark.parametrize("decision, after", [("approve", (250.0, 300.0, 250.0)), ("reject", (0.0, 0.0, 0.0))])
+def test_a_bill_is_a_cost_only_once_it_is_approved(tenant, decision, after):
+    boss = staff(tenant, permission_role="manager")
+    hand = staff(tenant, reports_to=boss["id"])
+    sign_in(tenant, hand)
+    raise_bill(tenant)
+    sign_out(tenant)
+    assert books(tenant) == (0.0, 0.0, 0.0), "waiting: no cost, no debt, no voucher"
+
+    sign_in(tenant, boss)
+    step = tenant.get("/api/employee/approvals").json()["pending"][0]
+    res = tenant.post(f"/api/employee/approvals/{step['step_id']}/action", json={"action": decision, "notes": "Checked"})
+    assert res.status_code == 200, res.text
+    sign_out(tenant)
+    assert books(tenant) == after

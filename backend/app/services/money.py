@@ -636,7 +636,8 @@ def material_recovered_by_job(db, client_id, job_id=None):
 
 
 DEAD_INVOICE = ("Draft", "Void", "Cancelled")
-DEAD_SUPPLIER_BILL = ("Draft", "Cancelled", "Rejected")
+# "Awaiting Approval" is here on the owner's word: a supplier's bill is the company's cost only once it is approved.
+DEAD_SUPPLIER_BILL = ("Draft", "Cancelled", "Rejected", "Awaiting Approval")
 
 
 def owed_to_us_rows(db, client, today=None):
@@ -712,8 +713,10 @@ def owed_to_us_rows(db, client, today=None):
     return rows
 
 
-def _supplier_bill_live(b):
-    return (b.status or "") not in DEAD_SUPPLIER_BILL and (b.approval_status or "none") != "rejected"
+def supplier_bill_live(b):
+    """Whether a supplier's bill is in the books: approved, or accepted by somebody whose bills need no approval. The profit
+    and loss, the balance sheet and the vouchers (Tally, trial balance) all ask here, so they count the same bills."""
+    return (b.status or "") not in DEAD_SUPPLIER_BILL and (b.approval_status or "none") not in ("rejected", "pending")
 
 
 def _taxable(b):
@@ -726,7 +729,7 @@ def profit_and_loss(db, client, date_from="", date_to=""):
 
     Revenue: certified (and paid) client RA bills at their value of work, less what credit notes took back; invoices
     that went out (not drafts, voids or cancellations) before their GST; sundry receipts booked under an income head.
-    Expenses: supplier bills accepted (not drafts, cancelled, rejected) at their value before GST; certified
+    Expenses: supplier bills once approved (not drafts, cancelled, rejected or awaiting approval) at their value before GST; certified
     subcontractor bills at their value of work less credit notes; expense vouchers (diesel, rent, site cash); the salaries
     of each approved payroll month with the employer's PF and ESI.
     Bills are in the books' currency; an invoice in another currency is reported in its own block."""
@@ -775,7 +778,7 @@ def profit_and_loss(db, client, date_from="", date_to=""):
         add(base, "expenses", "subcontractor_bills", (s.certified_at or s.created_at or "")[:10],
             money((s.this_bill or 0) - sub_credits.get(s.id, {}).get("taxable", 0.0)))
     for b in db.query(models.DBBill).filter(models.DBBill.client_id == client.id).all():
-        if _supplier_bill_live(b):
+        if supplier_bill_live(b):
             add(base, "expenses", "supplier_bills", (b.issue_date or b.created_at or "")[:10], _taxable(b))
     for e in db.query(models.DBMoneyEntry).filter(models.DBMoneyEntry.client_id == client.id,
                                                   models.DBMoneyEntry.voided.is_(False),
@@ -851,10 +854,13 @@ def balance_sheet(db, client):
 
     # Party balances, netted per party as the ledger keeps them: a positive client balance is owed to us, a negative
     # one is an advance they paid; the other way round for suppliers and subcontractors.
+    # The supplier's ledger lists a bill still waiting for approval; it is no debt here, as it is no cost in the profit and loss.
+    waiting = {b.id for b in db.query(models.DBBill).filter(models.DBBill.client_id == client.id).all() if not supplier_bill_live(b)}
     parties = {}
     for r in _ledger_rows(db, client.id):
         key = (r["party_type"], norm_name(r["party"]))
-        parties[key] = parties.get(key, 0.0) + (r["billed"] or 0) - (r["moved"] or 0)
+        billed = 0.0 if r.get("doc_type") == "supplier_bill" and r.get("doc_id") in waiting else (r["billed"] or 0)
+        parties[key] = parties.get(key, 0.0) + billed - (r["moved"] or 0)
     owed_to_us = money(sum(v for (t, _), v in parties.items() if t == "client" and v > 0))
     advances_received = money(-sum(v for (t, _), v in parties.items() if t == "client" and v < 0))
     we_owe = money(sum(v for (t, _), v in parties.items() if t != "client" and v > 0))
