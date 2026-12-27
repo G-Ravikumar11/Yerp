@@ -3,6 +3,7 @@ import re
 from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException
+from sqlalchemy.orm import selectinload
 
 from app import models
 
@@ -309,6 +310,15 @@ def opening_day(account) -> str:
     return d if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) else ""
 
 
+def is_salary_set_off(e):
+    """An advance taken back from the salary, or a claim repaid with it: the entry the payroll writes so the person's
+    ledger is right. No money moved for it on its own - the net salary paid is already less, or more, by it - so it is in
+    no bank or cash figure."""
+    note = e.note or ""
+    return e.mode == "Adjustment" and not e.account_id and e.party_type == "staff" \
+        and (note.startswith("Salary advance recovered on payslip") or " paid with salary on payslip " in note)
+
+
 def account_balance(db, client_id, account):
     q = db.query(models.DBMoneyEntry).filter(
         models.DBMoneyEntry.client_id == client_id,
@@ -450,6 +460,9 @@ def _settle_doc(db, client_id, doc_type, doc, worth, on):
             doc.status, doc.paid_at = "PAID", on
         elif not full and doc.status == "PAID":
             doc.status, doc.paid_at = "CERTIFIED", ""
+    elif doc_type == "payroll_month":
+        if not full and doc.status == "Paid":
+            doc.status, doc.paid_at = "Approved", ""       # the payment was the mistake; the month is still approved
     elif doc_type == "loan_instalment":
         doc.status, doc.paid_on = ("PAID", on) if full else ("DUE", "")
     elif doc_type == "expense_claim":
@@ -589,6 +602,12 @@ def _doc_for_any(db, client_id, doc_type, doc_id):
         from app.services.payouts import claim_or_404
         c = claim_or_404(db, client_id, doc_id)
         return c, money((c.amount or 0) - (c.against_advance or 0))
+    if doc_type == "payroll_month":
+        from app.services.payroll_month import payslips_of
+        m = db.query(models.DBPayrollMonth).filter(models.DBPayrollMonth.id == doc_id, models.DBPayrollMonth.client_id == client_id).first()
+        if not m:
+            raise HTTPException(404, "Payroll month not found")
+        return m, money(sum(p.net_pay or 0 for p in payslips_of(db, client_id, m.month)))
     if doc_type != "supplier_bill":
         # Anything else used to be looked up as a supplier bill and fell over on the missing row.
         raise HTTPException(400, "Unknown document type: %s" % doc_type)
@@ -706,9 +725,10 @@ def profit_and_loss(db, client, date_from="", date_to=""):
     """Profit and loss on the accrual basis: earned when billed, spent when billed to us - not when the money moved.
 
     Revenue: certified (and paid) client RA bills at their value of work, less what credit notes took back; invoices
-    that went out (not drafts, voids or cancellations); sundry receipts booked under an income head.
+    that went out (not drafts, voids or cancellations) before their GST; sundry receipts booked under an income head.
     Expenses: supplier bills accepted (not drafts, cancelled, rejected) at their value before GST; certified
-    subcontractor bills at their value of work less credit notes; expense vouchers (diesel, rent, site cash).
+    subcontractor bills at their value of work less credit notes; expense vouchers (diesel, rent, site cash); the salaries
+    of each approved payroll month with the employer's PF and ESI.
     Bills are in the books' currency; an invoice in another currency is reported in its own block."""
     from app.services.credit_notes import credit_totals_by_bill
     base = base_currency(client)
@@ -728,7 +748,7 @@ def profit_and_loss(db, client, date_from="", date_to=""):
                                       "revenue_by_source": {"client_bills": 0.0, "invoices": 0.0, "other_income": 0.0},
                                       "expenses_by_source": {"supplier_bills": 0.0, "subcontractor_bills": 0.0,
                                                              "expense_vouchers": 0.0, "staff_claims": 0.0,
-                                                             "adjustments": 0.0, "loan_interest": 0.0}})
+                                                             "adjustments": 0.0, "loan_interest": 0.0, "salaries": 0.0}})
 
     def add(cur, side, source, on, amount):
         if not amount or not inside(on):
@@ -744,11 +764,11 @@ def profit_and_loss(db, client, date_from="", date_to=""):
                                               models.DBRABill.status.in_(("CERTIFIED", "PAID"))).all():
         add(base, "revenue", "client_bills", (r.certified_at or r.created_at or "")[:10],
             money((r.this_bill or 0) - ra_credits.get(r.id, {}).get("taxable", 0.0)))
-    for inv in db.query(models.DBInvoice).filter(models.DBInvoice.client_id == client.id).all():
+    for inv in db.query(models.DBInvoice).options(selectinload(models.DBInvoice.line_items)).filter(models.DBInvoice.client_id == client.id).all():
         if (inv.status or "") in DEAD_INVOICE or (inv.approval_status or "none") == "rejected":
             continue
         add(((inv.currency or "") or base).upper() or base, "revenue", "invoices", (inv.issue_date or "")[:10],
-            invoice_total(inv))
+            invoice_before_gst(inv))
     sub_credits = credit_totals_by_bill(db, client.id, "contractor")
     for s in db.query(models.DBSubBill).filter(models.DBSubBill.client_id == client.id,
                                                models.DBSubBill.status.in_(("CERTIFIED", "PAID"))).all():
@@ -775,6 +795,9 @@ def profit_and_loss(db, client, date_from="", date_to=""):
     from app.services.loans import interest_paid_entries
     for on, interest in interest_paid_entries(db, client.id):
         add(base, "expenses", "loan_interest", on[:10], interest)
+    from app.services.payroll_month import salary_cost
+    for on, cost in salary_cost(db, client.id):
+        add(base, "expenses", "salaries", on, cost)
     for j, l in live_lines(db, client.id):
         if l.kind == "head" and l.head in _EXP:
             add(base, "expenses", "adjustments", (j.voucher_date or "")[:10], money((l.debit or 0) - (l.credit or 0)))
@@ -809,9 +832,9 @@ def balance_sheet(db, client):
     Assets: the balance of every bank account and cash box (and money entered against no account), invoice receipts
     (kept on the invoices, outside the bank book), what customers owe (the party ledger and unpaid invoices), retention
     the clients still hold, and advances paid on account. Liabilities: what is owed to suppliers and subcontractors,
-    the retention held from subcontractors, and advances received. Equity is assets less liabilities, so the sheet
-    balances by construction; the profit to date is shown beside it, and the rest is capital and what the books do
-    not hold (GST, TDS, loans, fixed assets)."""
+    the retention held from subcontractors, advances received, loans, and salaries approved and not yet paid. Equity is
+    assets less liabilities, so the sheet balances by construction; the profit to date is shown beside it, and the rest is
+    capital and what this sheet does not hold (GST, TDS, PF and ESI owed, fixed assets)."""
     from app.services.credit_notes import credit_totals_by_bill
     from app.services.crm import _ledger_rows, norm_name
     base = base_currency(client)
@@ -820,7 +843,7 @@ def balance_sheet(db, client):
     bank = money(sum(account_balance(db, client.id, a) for a in accounts))
     loose = money(sum((e.amount or 0) * (1 if e.direction == "IN" else -1) for e in db.query(models.DBMoneyEntry).filter(
         models.DBMoneyEntry.client_id == client.id, models.DBMoneyEntry.voided.is_(False),
-        models.DBMoneyEntry.account_id.is_(None), models.DBMoneyEntry.doc_type != "contra").all()))
+        models.DBMoneyEntry.account_id.is_(None), models.DBMoneyEntry.doc_type != "contra").all() if not is_salary_set_off(e)))
 
     invoices = [i for i in db.query(models.DBInvoice).filter(models.DBInvoice.client_id == client.id).all()
                 if (i.status or "") not in DEAD_INVOICE and (i.approval_status or "none") != "rejected"]
@@ -857,6 +880,8 @@ def balance_sheet(db, client):
     profit = profit_and_loss(db, client)
     from app.services.loans import loans_outstanding
     loans_owed = loans_outstanding(db, client.id)
+    from app.services.payroll_month import salaries_payable
+    salaries_owed = salaries_payable(db, client.id)
 
     def figures(inv_list, cur):
         in_base = cur == base
@@ -869,7 +894,7 @@ def balance_sheet(db, client):
                            "accounts_receivable": money(invoiced_owed + owed_to_us),
                            "retention_receivable": held_by_clients, "advances_paid": advances_paid})
             liabilities = {"accounts_payable": we_owe, "retention_payable": held_from_contractors,
-                           "advances_received": advances_received, "loans": loans_owed}
+                           "advances_received": advances_received, "loans": loans_owed, "salaries_payable": salaries_owed}
         else:
             liabilities = {"accounts_payable": 0.0}
         total_assets = money(collected + sum(v for k, v in assets.items()
@@ -885,7 +910,7 @@ def balance_sheet(db, client):
             "total_assets": total_assets, "total_liabilities": total_liabilities, "total_equity": equity_total,
             "balances": True,
             "note": "Equity is assets less liabilities, so the two sides always agree. Profit to date is the accrual "
-                    "profit and loss; the rest is capital and what these books do not hold (GST, TDS, loans, fixed assets).",
+                    "profit and loss; the rest is capital and what this sheet does not hold (GST, TDS, PF and ESI owed, fixed assets).",
         }
 
     report = figures(groups.get(base, []), base)
@@ -898,6 +923,6 @@ def balance_sheet(db, client):
 # so they are imported last, after everything above has been defined.
 from app.services.client_billing import ra_bill_or_404
 from app.services.crm import norm_name, settled_on
-from app.services.projects import hourly_rates, invoice_total, preload_pnl_for_job, project_pnl
+from app.services.projects import hourly_rates, invoice_before_gst, invoice_total, preload_pnl_for_job, project_pnl
 from app.services.subcontract_billing import release_or_404, release_party, sub_bill_or_404, sub_order_or_404
 from app.services.credit_notes import bill_credited_net

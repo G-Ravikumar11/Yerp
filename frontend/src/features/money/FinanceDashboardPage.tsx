@@ -109,7 +109,7 @@ export default function FinanceDashboardPage() {
               to="/money/ledgers"
               value={fig(profitLoss.data?.total_expenses, profitLoss.isPending)}
               loading={profitLoss.isPending}
-              sub="Bills, subcontractor bills and vouchers, all time"
+              sub="Bills, subcontractor bills, vouchers and salaries, all time"
             />
             <Stat
               label="Cash Position"

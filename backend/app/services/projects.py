@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import func, func as sqlfunc
+from sqlalchemy.orm import selectinload
 
 from app import models
 from app.services.credit_notes import preload_credits
@@ -14,7 +15,7 @@ from app.constants.projects import JOB_FINISHED
 from app.constants.quality import SERIOUS_KINDS
 from app.core import checks
 from app.core.config import logger
-from app.core.currency import inr, money, qty3, unit_rate
+from app.core.currency import compute_invoice_totals, inr, money, qty3, unit_rate
 from app.core.dates import _days_until, ageing_bucket
 from app.core.permissions import employee_can
 from app.core.queries import by_id, on_job
@@ -94,6 +95,14 @@ def invoice_total(inv) -> float:
     """What an invoice is worth. Invoices keep paid/due rather than a total, so
     the value of one is what has been settled plus what is still owed."""
     return money((inv.paid or 0) + (inv.due or 0))
+
+
+def invoice_before_gst(inv) -> float:
+    """What an invoice earned: its worth less the GST in it, which is the government's and not income. In the invoice's own
+    proportion, so an invoice whose worth is not the sum of its lines (one brought in with no lines) still reads right."""
+    worth = invoice_total(inv)
+    taxable, tax, total = compute_invoice_totals(inv.line_items, inv.tax_type)
+    return money(worth * taxable / total) if tax and total > 0 else worth
 
 
 def hourly_rates(db, client_id):
@@ -638,7 +647,7 @@ def preload_pnl_for_job(db, client_id, job_id):
             bom[wo_id] = float(amt or 0)
     return {
         "wos": one(wos), "bom": bom,
-        "invoices": one(db.query(models.DBInvoice).filter(
+        "invoices": one(db.query(models.DBInvoice).options(selectinload(models.DBInvoice.line_items)).filter(
             models.DBInvoice.client_id == client_id, models.DBInvoice.job_id == job_id).all()),
         "ra": one(db.query(models.DBRABill).filter(
             models.DBRABill.job_id == job_id,
@@ -699,7 +708,7 @@ def preload_pnl(db, client_id):
             bom[wo_id] = float(amt or 0)
     return {
         "wos": wos, "bom": bom,
-        "invoices": by_job(db.query(models.DBInvoice).filter(
+        "invoices": by_job(db.query(models.DBInvoice).options(selectinload(models.DBInvoice.line_items)).filter(
             models.DBInvoice.client_id == client_id).all()),
         "ra": by_job(db.query(models.DBRABill).filter(
             models.DBRABill.client_id == client_id,
@@ -770,7 +779,9 @@ def project_pnl(db, client_id, job, pre=None):
     # as 64,000 of cost for 24,000 of cement used. What a bill spent on
     # stocked items comes off here; its hire, transport and services stay.
     stocked = pre.get("stocked") or {}
-    bill_cost = money(sum((b.total or 0) * (1.0 - stocked.get(b.id, 0.0)) for b in supplier_bills))
+    # Before GST, like the contractors' bills and the client's: the tax is input credit, not cost.
+    from app.services.commitments import bill_cost as before_gst, still_committed
+    bill_cost = money(sum(before_gst(b) * (1.0 - stocked.get(b.id, 0.0)) for b in supplier_bills))
 
     # Material actually drawn from the store for this job. In the old store
     # issues are negative and returns positive, so the negated sum is what the
@@ -785,13 +796,9 @@ def project_pnl(db, client_id, job, pre=None):
     plant = money(sum(d.plant_cost or 0 for d in diaries))
     mandays = money(sum(d.total_mandays or 0 for d in diaries))
 
-    # A purchase order stops being a commitment the moment a bill references
-    # it, so the same spend is never counted twice.
-    billed_pos = {b.purchase_order_id for b in supplier_bills if b.purchase_order_id}
-    committed = money(sum(
-        p.total or 0 for p in pre["pos"].get(job.id, [])
-        if p.id not in billed_pos
-        and (p.status or "") in ("Approved", "Awaiting Approval")))
+    # What the orders have still to be billed for, before GST: the billed part of an order is in the bills already, the
+    # rest of it is still promised.
+    committed = still_committed(pre["pos"].get(job.id, []), supplier_bills, ("Approved", "Awaiting Approval"))
 
     # What the contractors have billed us for and we have agreed to pay. This was
     # missing entirely, which flattered every project by the whole of its
@@ -813,7 +820,8 @@ def project_pnl(db, client_id, job, pre=None):
     incurred = money(bill_cost + material + labour + plant + subcontract + equipment + site_expenses - recovered)
     budgeted = boq["budget"] if boq.get("budget") else (money(sum(pre["bom"].get(i, 0.0) for i in wo_ids)) if wo_ids else 0.0)
 
-    revenue = money(max(invoiced, certified))
+    # Invoiced is what the client was asked for; earned is that without its GST, as the RA bills are read.
+    revenue = money(max(sum(invoice_before_gst(i) for i in invoices), certified))
     margin = money(revenue - incurred)
     forecast = money(incurred + committed)
     # Money spent within the project's allocated budget is its cost, not a loss - even while it is ahead of what has been

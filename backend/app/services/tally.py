@@ -314,6 +314,7 @@ class Books:
 
     # --- what goes across ---
     def _money(self):
+        from app.services.money import is_salary_set_off
         legs = {e.id: e for e in self.db.query(models.DBMoneyEntry).filter(
             models.DBMoneyEntry.client_id == self.client.id, models.DBMoneyEntry.doc_type == "contra").all()}
         q = self.db.query(models.DBMoneyEntry).filter(
@@ -326,7 +327,7 @@ class Books:
                     continue
                 other = legs.get(e.pair_id) if e.doc_type == "contra" else None
                 if self.was_exported(e, [e.number, other.number if other else ""]):
-                    vtype = ("Contra" if e.doc_type == "contra" else "Receipt" if e.direction == "IN" else "Payment")
+                    vtype = ("Contra" if e.doc_type == "contra" else "Journal" if is_salary_set_off(e) else "Receipt" if e.direction == "IN" else "Payment")
                     self.cancel(vtype, e.number, e.paid_on, "Voided: %s" % (e.void_reason or ""), remote)
                 continue
             amt = money(e.amount)
@@ -353,6 +354,16 @@ class Books:
                     principal = min(amt, money(inst.principal))
                     self.add("Payment", e.number, e.paid_on, "EMI %s - %s%s" % (inst.number, loan.lender, ref),
                              [(self.loan_ledger(loan), principal), (self.head(INTEREST_HEAD), money(amt - principal)), (here, -amt)], remote)
+                continue
+            if is_salary_set_off(e):
+                # No bank moved: the payroll's journal holds the other side, among the deductions from (or additions to) the net.
+                ledger, other = self.party(e.party_name, "staff"), self.std("salary_deductions")
+                bill = (e.doc_number or "", "Agst Ref") if e.doc_type == "expense_claim" else ("", "")
+                sign = 1 if e.direction == "OUT" else -1
+                self.add("Journal", e.number, e.paid_on, e.note, [(ledger, sign * amt, *bill), (other, -sign * amt)], remote, e.job_id)
+                continue
+            if e.doc_type == "payroll_month":
+                self.add("Payment", e.number, e.paid_on, "%s paid%s" % (e.party_name, ref), [(self.std("salaries_payable"), amt), (here, -amt)], remote)
                 continue
             if e.doc_type in ("expense", "income"):
                 ledger = self.head(e.head, income=e.doc_type == "income")
@@ -711,19 +722,22 @@ class Books:
     def _payslips_by_month(self):
         from app.services.payroll_month import month_of
         out = {}
-        for p in self.db.query(models.DBPayslip).filter(models.DBPayslip.client_id == self.client.id).all():
+        for p in self.db.query(models.DBPayslip).filter(models.DBPayslip.client_id == self.client.id, models.DBPayslip.status != "Void").all():
             out.setdefault(month_of(p.period_end, p.period_start, p.pay_date), []).append(p)
         out.pop("", None)
         return out
 
     def _payroll(self):
         """Each approved month as one journal on its last day: the gross and the employer's PF and ESI as cost, against
-        what is owed to the staff, the tax office, PF and ESI. Once the month is paid, a payment clears what the staff
-        were owed. Payroll keeps no bank account, so it goes across on the unrecorded bank ledger for the CA to point."""
+        what is owed to the staff, the tax office, PF and ESI. Its payment is the entry in the bank book (see _money); a
+        month paid before those were kept has none, so one goes across for it on the unrecorded bank ledger for the CA to point."""
         import calendar
         from app.services.payroll_month import RELEASED_MONTHS
         months = {m.month: m for m in self.db.query(models.DBPayrollMonth).filter(
             models.DBPayrollMonth.client_id == self.client.id, models.DBPayrollMonth.status.in_(RELEASED_MONTHS)).all()}
+        booked = {i for (i,) in self.db.query(models.DBMoneyEntry.doc_id).filter(
+            models.DBMoneyEntry.client_id == self.client.id, models.DBMoneyEntry.doc_type == "payroll_month",
+            models.DBMoneyEntry.voided.is_(False)).all()}
         for month, slips in sorted(self._payslips_by_month().items()):
             row = months.get(month)
             if row is None:
@@ -744,7 +758,7 @@ class Books:
                           (self.std("salary_deductions"), -other)],
                          "yerp-%d-payroll-%s" % (self.client.id, month))
             paid = (row.paid_at or "")[:10]
-            if paid and self.date_from <= paid <= self.date_to:
+            if paid and row.id not in booked and self.date_from <= paid <= self.date_to:
                 self.add("Payment", "PAY/%s/PAID" % month, paid, "Salaries paid for %s" % month,
                          [(self.std("salaries_payable"), net), (self.std("unassigned_bank"), -net)],
                          "yerp-%d-payrollpaid-%s" % (self.client.id, month))

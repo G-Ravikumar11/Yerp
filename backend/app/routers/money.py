@@ -48,6 +48,7 @@ from app.services.money import (
     base_currency,
     entry_date,
     invoices_by_currency,
+    is_salary_set_off,
     job_money,
     money_entry_dict,
     money_locked_upto,
@@ -1660,6 +1661,11 @@ def void_money(entry_id: int, request: Request, body: dict = None,
         # Money the bank has already moved does not un-move because the books say so: undoing it is the Master's call.
         raise HTTPException(409, "%s has cleared the bank%s. Only the Master voids an entry the bank has moved, "
                                  "saying why." % (cleared.number, (" on " + cleared.cleared_on) if cleared.cleared_on else ""))
+    if e.doc_type == "payroll_month":
+        from app.services.payroll_month import LOCKED
+        month = db.query(models.DBPayrollMonth).filter(models.DBPayrollMonth.id == e.doc_id, models.DBPayrollMonth.client_id == client.id).first()
+        if month is not None and month.status == LOCKED:
+            raise HTTPException(409, "Payroll for %s is locked. Reopen the month first, then void its payment." % month.month)
     e.voided, e.void_reason = True, reason[:300]
     _unmatch_statement(db, e)
     booked = site_cash.expense_for_entry(db, e.id)
@@ -1816,6 +1822,8 @@ def all_accounts_book(db, client_id):
         a = held.get(e.account_id) if e.account_id else None
         if a is not None and (a.is_active is False or (opening_day(a) and (e.paid_on or "") < opening_day(a))):
             continue
+        if is_salary_set_off(e):
+            continue                                            # the person's ledger moved, no bank or cash did
         entries.append(e)
     return balance, entries
 

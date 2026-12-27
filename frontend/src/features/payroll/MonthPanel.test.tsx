@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,7 +16,7 @@ const month = (status: PayrollMonth['status'], extra: Partial<PayrollMonth> = {}
 
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
-  get: vi.fn(async () => months),
+  get: vi.fn(async (url: string) => (url === '/api/bank-accounts' ? { accounts: [{ id: 7, name: 'SBI current', kind: 'Bank' }] } : months)),
   post: vi.fn(async (url: string, body: unknown) => { calls.push({ url, body }); return { message: 'ok', ...months[0] } }),
 }))
 vi.mock('@/lib/session', () => ({ useSession: () => ({ isOwner: owner, masterOr: () => owner }) }))
@@ -49,6 +49,19 @@ describe('The payroll month', () => {
     await user.click(await screen.findByRole('button', { name: button }))
     await user.click(screen.getAllByRole('button', { name: button }).at(-1)!)
     await waitFor(() => expect(calls[0]?.url).toBe(`/api/payroll/month/${action}`))
+  })
+
+  it('says which account the salaries left, when and by what reference', async () => {
+    months = [month('Approved')]
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: 'Mark month paid' }))
+    await screen.findByRole('option', { name: 'SBI current (Bank)' })
+    await user.selectOptions(screen.getByLabelText('Paid from'), '7')
+    fireEvent.change(screen.getByLabelText('Paid on'), { target: { value: '2026-11-02' } })
+    await user.type(screen.getByLabelText(/bank reference/i), 'N123')
+    await user.click(screen.getAllByRole('button', { name: 'Mark month paid' }).at(-1)!)
+    await waitFor(() => expect(calls).toEqual([{ url: '/api/payroll/month/pay', body: { month: '2026-10', account_id: 7, paid_on: '2026-11-02', reference: 'N123' } }]))
   })
 
   it('lets the Master reopen a locked month, only with a reason', async () => {

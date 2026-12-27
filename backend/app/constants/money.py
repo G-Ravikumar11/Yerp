@@ -69,6 +69,7 @@ INCOME_HEADS = ("Scrap sale", "Interest received", "Deposit refunded", "Insuranc
 # Vouchers that are nobody's account: an expense or a sundry receipt, and money moved between our own bank and cash
 # (a contra). They are in the bank book and the day's vouchers, never in a party's ledger.
 # A loan is not a party: its instalments and the money received on it are in the bank book and on the loan's own ledger.
-NO_PARTY_DOCS = ("expense", "income", "contra", "loan_instalment", "loan_disbursal")
+# Nor are the month's salaries, paid in one sum: each person's share is on their payslip.
+NO_PARTY_DOCS = ("expense", "income", "contra", "loan_instalment", "loan_disbursal", "payroll_month")
 
 ASSET_STATUSES = ("Available", "Deployed", "Under repair", "Disposed")

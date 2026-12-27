@@ -276,17 +276,27 @@ def _email_on_approval(request, db, client, month, slips, background_tasks):
 
 @router.post("/api/payroll/month/pay")
 def pay_payroll_month(request: Request, body: dict = None, db: Session = Depends(get_db)):
-    """Approved -> Paid. Every payslip of the month is marked paid with it."""
+    """Approved -> Paid. Every payslip of the month is marked paid with it, and the salaries leave the bank book:
+    `account_id`, `paid_on` and `reference` say which account, when, and the bank's reference."""
     client = require_payroll_editor(request, db)
-    month = _month_from(body)
+    month, body = _month_from(body), body or {}
     row, slips = payroll_month.pay(db, client.id, month, _actor(request, db))
+    try:
+        account_id = int(body.get("account_id") or 0)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Choose the account the salaries were paid from.")
+    entry = payroll_month.book_payment(db, client.id, row, slips, _actor(request, db), account_id,
+                                       str(body.get("paid_on") or ""), str(body.get("reference") or ""))
+    if entry is not None:
+        log_audit(db, client.id, "money_out", payroll_month.DOC, row.id, entry.number, "%s %s" % (entry.party_name, inr(entry.amount)), request)
     log_audit(db, client.id, "payroll_month_paid", "payroll_month", row.id, month,
               "%d payslip(s), net %.2f" % (len(slips), sum(p.net_pay or 0 for p in slips)), request)
     made = _recover_advances(request, db, client, slips)
     settled = claim_reimbursement.settle_on_release(db, client.id, slips, _actor(request, db))
     db.commit()
     taken = ("; %d salary advance(s) taken back, %s" % (len(made), inr(sum(e.amount or 0 for e in made)))) if made else ""
-    return {"message": "Payroll for %s marked paid%s" % (month, taken), "advances_recovered": len(made), "claims_settled": len(settled),
+    booked = ("; %s entered in the bank book as %s" % (inr(entry.amount), entry.number)) if entry is not None else ""
+    return {"message": "Payroll for %s marked paid%s%s" % (month, booked, taken), "entry_number": entry.number if entry is not None else "", "advances_recovered": len(made), "claims_settled": len(settled),
             **payroll_month.as_dict(row, slips)}
 
 

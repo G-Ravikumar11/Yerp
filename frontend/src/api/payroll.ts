@@ -222,7 +222,9 @@ export const deletePayslip = (id: number, force: boolean) => del<{ message?: str
 export const usePayrollMonths = () => useQuery({ queryKey: k('months'), queryFn: () => get<PayrollMonth[]>('/api/payroll/months') })
 type MonthAnswer = PayrollMonth & { message?: string; advances_recovered?: number; emails?: { enabled: boolean; queued: number; skipped: string[]; message: string } }
 /** Draft -> Approved -> Paid -> Locked; reopening a locked month is the Master's, with a reason. */
-export const moveMonth = (action: 'approve' | 'pay' | 'lock', month: string) => post<MonthAnswer>(`/api/payroll/month/${action}`, { month })
+/** How the salaries left the bank: kept as one payment in the bank book. */
+export interface SalaryPayment { account_id: number | null; paid_on: string; reference: string }
+export const moveMonth = (action: 'approve' | 'pay' | 'lock', month: string, paid?: SalaryPayment) => post<MonthAnswer>(`/api/payroll/month/${action}`, { month, ...paid })
 export const reopenMonth = (month: string, reason: string) => post<MonthAnswer>('/api/payroll/month/reopen', { month, reopen_reason: reason })
 
 export type ExportKind = 'neft' | 'ecr' | 'esic'

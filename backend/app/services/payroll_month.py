@@ -5,16 +5,19 @@
 A month with no row is a Draft. A payslip belongs to the month its period ends in. Nothing in a Locked month can be
 made, changed or deleted until the Master reopens it.
 """
+import calendar
 import re
 from datetime import datetime
 
 from fastapi import HTTPException
 
 from app import models
+from app.core.currency import money
 
 DRAFT, APPROVED, PAID, LOCKED = "Draft", "Approved", "Paid", "Locked"
 MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 MIN_REASON = 5
+DOC = "payroll_month"            # what a payment of the month's salaries is against, in the bank book
 
 
 def now():
@@ -71,6 +74,56 @@ def payslips_of(db, client_id, month):
     P = models.DBPayslip
     return [p for p in db.query(P).filter(P.client_id == client_id, P.status != "Void",
                                           P.period_end.like(month + "%")).all()]
+
+
+def salary_cost(db, client_id):
+    """[(last day of the month, what the salaries cost)] for each month approved: the gross and the employer's PF and ESI,
+    as the books carry it. Claims repaid with the salary are outside the gross and are counted as claims."""
+    released = {m for (m,) in db.query(models.DBPayrollMonth.month).filter(
+        models.DBPayrollMonth.client_id == client_id, models.DBPayrollMonth.status.in_(RELEASED_MONTHS)).all()}
+    P, out = models.DBPayslip, {}
+    if not released:
+        return []
+    for end, start, paid, gross, pf, esi in db.query(P.period_end, P.period_start, P.pay_date, P.gross_pay, P.employer_pf, P.employer_esi).filter(
+            P.client_id == client_id, P.status != "Void").all():
+        month = month_of(end, start, paid)
+        if month in released:
+            out[month] = out.get(month, 0.0) + (gross or 0) + (pf or 0) + (esi or 0)
+    return [("%s-%02d" % (m, calendar.monthrange(int(m[:4]), int(m[5:7]))[1]), money(v)) for m, v in sorted(out.items())]
+
+
+def salaries_payable(db, client_id):
+    """Net salaries of the months approved and not yet paid."""
+    months = [m for (m,) in db.query(models.DBPayrollMonth.month).filter(
+        models.DBPayrollMonth.client_id == client_id, models.DBPayrollMonth.status == APPROVED).all()]
+    return money(sum(p.net_pay or 0 for m in months for p in payslips_of(db, client_id, m)))
+
+
+def book_payment(db, client_id, row, slips, by, account_id=None, paid_on="", reference=""):
+    """The month's salaries leaving the bank: one payment for the whole net, as the bank file sends it, in the bank book and
+    the day book like any other. No account named leaves it as money whose account is not recorded. Returns the entry, or
+    None when nothing was paid. Adds, never commits."""
+    from app.services.money import entry_date, next_money_number, refuse_if_locked
+    net = money(sum(p.net_pay or 0 for p in slips))
+    if net <= 0:
+        return None
+    on = entry_date(paid_on, "The day the salaries were paid")
+    refuse_if_locked(db, client_id, on)
+    account = None
+    if account_id:
+        account = db.query(models.DBBankAccount).filter(models.DBBankAccount.id == account_id,
+                                                        models.DBBankAccount.client_id == client_id).first()
+        if account is None:
+            raise HTTPException(status_code=404, detail="That bank account is not on file.")
+    e = models.DBMoneyEntry(
+        client_id=client_id, number=next_money_number(db, client_id, "OUT"), direction="OUT", party_type="other",
+        party_name="Salaries for %s" % datetime.strptime(row.month, "%Y-%m").strftime("%B %Y"), doc_type=DOC, doc_id=row.id,
+        doc_number="PAY/%s" % row.month, account_id=account.id if account else None, amount=net, paid_on=on,
+        mode="Cash" if account is not None and account.kind == "Cash" else "Bank transfer", reference=(reference or "").strip()[:80],
+        note="Net pay of %d payslip%s" % (len(slips), "" if len(slips) == 1 else "s"), recorded_by_name=by or "")
+    db.add(e)
+    db.flush()
+    return e
 
 
 def _row(db, client_id, month):

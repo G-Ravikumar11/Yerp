@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Download, Lock, LockOpen } from 'lucide-react'
-import { Badge, Button, ConfirmDialog, Select } from '@/components/ui'
+import { Badge, Button, ConfirmDialog, Field, Input, Select } from '@/components/ui'
 import { BANK_LAYOUTS, EXPORTS, exportUrl, monthTone, moveMonth, payKeys, reopenMonth, usePayrollMonths, type ExportKind, type MonthStatus, type PayrollMonth } from '@/api/payroll'
-import { useAccounts } from '@/api/ledger'
+import { ledgerKeys, useAccounts } from '@/api/ledger'
 import { apiUrl } from '@/lib/api'
 import { fileNameFor } from '@/lib/download'
+import { today } from '@/lib/format'
 import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatINR } from '@/lib/utils'
@@ -15,7 +16,7 @@ const label = (month: string) => new Date(`${month}-01T00:00:00`).toLocaleDateSt
 /** The next step from each status, what its button says, and what to warn about before taking it. */
 const NEXT: Partial<Record<MonthStatus, { action: 'approve' | 'pay' | 'lock'; button: string; title: string; warn: string }>> = {
   Draft: { action: 'approve', button: 'Approve month', title: 'Approve', warn: "Staff can see their payslips once the month is approved. If emailing on approval is switched on, everybody's payslip goes out now." },
-  Approved: { action: 'pay', button: 'Mark month paid', title: 'Mark as paid', warn: 'Every payslip in the month is marked paid.' },
+  Approved: { action: 'pay', button: 'Mark month paid', title: 'Mark as paid', warn: 'Every payslip in the month is marked paid, and the salaries are entered in the bank book as one payment. Do not enter them again as a voucher.' },
   Paid: { action: 'lock', button: 'Lock month', title: 'Lock', warn: 'Nothing in a locked month can be created, changed or deleted until the Master reopens it.' },
 }
 
@@ -58,11 +59,16 @@ export function MonthPanel() {
   const accounts = useAccounts()
   const [bank, setBank] = useState('csv')
   const [account, setAccount] = useState('')
+  // The payment itself, asked for when the month is marked paid; the account starts as the one the bank file was made for.
+  const [paidFrom, setPaidFrom] = useState<string | null>(null)
+  const [paidOn, setPaidOn] = useState(today())
+  const [utr, setUtr] = useState('')
+  const from = paidFrom ?? account
   const banks = (accounts.data ?? []).filter((a) => a.kind !== 'Cash')
 
   const next = m ? NEXT[m.status] : undefined
-  const move = useAction(() => moveMonth(next!.action, month), {
-    invalidate: [payKeys.all], success: (r) => r.message || 'Saved', onSuccess: (r) => { setConfirming(false); if (r.emails?.skipped?.length) toast.info(`No email address for: ${r.emails.skipped.join(', ')}`) },
+  const move = useAction(() => moveMonth(next!.action, month, next!.action === 'pay' ? { account_id: Number(from) || null, paid_on: paidOn, reference: utr.trim() } : undefined), {
+    invalidate: [payKeys.all, ledgerKeys.all, ['money'], ['dashboard']], success: (r) => r.message || 'Saved', onSuccess: (r) => { setConfirming(false); setUtr(''); if (r.emails?.skipped?.length) toast.info(`No email address for: ${r.emails.skipped.join(', ')}`) },
   })
   const reopen = useAction((reason: string) => reopenMonth(month, reason), {
     invalidate: [payKeys.all], success: (r) => r.message || 'Reopened', onSuccess: () => setReopening(false),
@@ -115,7 +121,19 @@ export function MonthPanel() {
           </div>
         </div>
       )}
-      {next && <ConfirmDialog open={confirming} onOpenChange={setConfirming} title={`${next.title} ${label(month)}?`} description={next.warn} confirmLabel={next.button} loading={move.isPending} onConfirm={() => move.mutate()} />}
+      {next && <ConfirmDialog open={confirming} onOpenChange={setConfirming} title={`${next.title} ${label(month)}?`} description={next.warn} confirmLabel={next.button} loading={move.isPending} onConfirm={() => move.mutate()}>
+        {next.action === 'pay' && (
+          <div className="grid gap-4">
+            <Field label="Paid from" htmlFor="salary-account">
+              <Select id="salary-account" value={from} onChange={(e) => setPaidFrom(e.target.value)} placeholder="Not recorded against an account" options={(accounts.data ?? []).map((a) => ({ value: a.id, label: `${a.name} (${a.kind})` }))} />
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Paid on" htmlFor="salary-date"><Input id="salary-date" type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} /></Field>
+              <Field label="Bank reference (UTR)" htmlFor="salary-utr"><Input id="salary-utr" value={utr} onChange={(e) => setUtr(e.target.value)} /></Field>
+            </div>
+          </div>
+        )}
+      </ConfirmDialog>}
       <ConfirmDialog open={reopening} onOpenChange={setReopening} title={`Reopen ${month ? label(month) : 'the month'}?`} description="It goes back to Paid, so its payslips can be corrected. The reason is kept in the audit log." confirmLabel="Reopen month" tone="danger"
         reason={{ label: 'Why is it being reopened?', placeholder: 'For example: wrong PF on two payslips', required: true }} loading={reopen.isPending} onConfirm={(reason) => reopen.mutate(reason)} />
     </section>
