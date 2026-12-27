@@ -32,6 +32,9 @@ export interface Employee {
   site_ids?: number[]
 }
 
+/** Whether they are put on this site by name: '' is everybody, 'none' those put on no site (who work on every one). */
+export const onSite = (e: Pick<Employee, 'site_ids'>, site: string) => !site || (site === 'none' ? !e.site_ids?.length : !!e.site_ids?.includes(Number(site)))
+
 interface OnboardingItem {
   id: number
   title: string

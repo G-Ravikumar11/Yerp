@@ -16,6 +16,7 @@ from app.core.queries import by_id, prime
 from app.core.dates import DEFAULT_WORKING_DAYS
 from app.services.employee_portal import (attendance_settings_for, check_clock_in_location, end_shift, is_late,
                                           late_rule_for_reports, running_shift)
+from app.services.attendance_sites import asked_site, site_label, site_list
 from app.services.holidays import custom_holidays
 from app.validators.common import clean_working_days
 
@@ -92,21 +93,33 @@ def clock_out(request: Request, body: dict = None, db: Session = Depends(get_db)
             "overtime_hours": att.overtime_hours, "break_minutes": att.break_minutes}
 
 
+@router.get("/api/attendance/sites")
+def get_attendance_sites(request: Request, db: Session = Depends(get_read_db)):
+    """The sites the People pages can be narrowed to, for whoever may open them."""
+    client = require_items_access(request, db, ("attendance.view_team", "people.manage"))
+    return {"sites": site_list(db, client.id)}
+
+
 @router.get("/api/attendance")
-def get_attendance(request: Request, employee_id: int = 0, date: str = "", db: Session = Depends(get_read_db)):
+def get_attendance(request: Request, employee_id: int = 0, date: str = "", site: str = "", db: Session = Depends(get_read_db)):
     client = require_items_access(request, db, ("attendance.view_team", "people.manage"))
     query = db.query(models.DBAttendance).filter(models.DBAttendance.client_id == client.id)
     if employee_id:
         query = query.filter(models.DBAttendance.employee_id == employee_id)
     if date:
         query = query.filter(models.DBAttendance.date == date)
+    at = asked_site(db, client.id, site)
+    if at:
+        query = at.records(query)
     records = query.order_by(models.DBAttendance.date.desc(), models.DBAttendance.clock_in.desc()).limit(200).all()
     prime(db, models.DBEmployee, [a.employee_id for a in records])
+    prime(db, models.DBJob, [a.job_id for a in records])
     result = []
     for a in records:
         emp = by_id(db, models.DBEmployee, a.employee_id)
+        job = by_id(db, models.DBJob, a.job_id)
         result.append({
-            "id": a.id, "employee_id": a.employee_id,
+            "id": a.id, "employee_id": a.employee_id, "site": site_label(job) if job else "",
             "employee_name": f"{emp.first_name} {emp.last_name}" if emp else "",
             "employee_email": emp.email if emp else "",
             "date": a.date, "clock_in": a.clock_in, "clock_out": a.clock_out,
@@ -138,24 +151,32 @@ def get_today_attendance(request: Request, db: Session = Depends(get_read_db)):
 
 
 @router.get("/api/attendance/stats")
-def get_attendance_stats(request: Request, db: Session = Depends(get_read_db)):
+def get_attendance_stats(request: Request, site: str = "", db: Session = Depends(get_read_db)):
     client = require_items_access(request, db, ("attendance.view_team", "people.manage"))
     today = datetime.now().strftime("%Y-%m-%d")
     staff = {i for (i,) in db.query(models.DBEmployee.id).filter(
         models.DBEmployee.client_id == client.id,
         models.DBEmployee.status.in_(["active", "onboarding"]),
     ).all()}
-    total_employees = len(staff)
+    at = asked_site(db, client.id, site)
     today_records = db.query(models.DBAttendance).filter(
         models.DBAttendance.client_id == client.id,
         models.DBAttendance.date == today,
     ).all()
     # Present = clocked in today, late or not, still in or gone home (late was left out, so a late person showed absent).
     came = [r for r in today_records if r.employee_id in staff and r.clock_in and (r.status or "") not in ("absent", "leave", "on_leave")]
+    elsewhere = 0
+    if at:
+        in_at_all = {r.employee_id for r in came}
+        came = [r for r in came if at.here(r)]
+        in_here = {r.employee_id for r in came}
+        staff = (staff & at.posted) | in_here
+        elsewhere = len((staff & in_at_all) - in_here)      # put on this site, working at another today: not absent
+    total_employees = len(staff)
     present = len({r.employee_id for r in came})
     # Nobody is absent on a day the business has marked as a holiday.
     holiday = custom_holidays(db, client.id, today, today).get(today)
-    absent = 0 if holiday else total_employees - present
+    absent = 0 if holiday else total_employees - present - elsewhere
     # Hours so far: a finished day's hours, and for someone still in, the time since they clocked in. Averaging the
     # zero of everybody still at work gave "0.01h" at midday.
     now = datetime.now()
@@ -174,6 +195,7 @@ def get_attendance_stats(request: Request, db: Session = Depends(get_read_db)):
         "total_employees": total_employees,
         "present": present,
         "absent": max(0, absent),
+        "elsewhere": elsewhere,
         "holiday": holiday or "",
         "avg_hours": avg_hours,
         "date": today,
@@ -181,7 +203,7 @@ def get_attendance_stats(request: Request, db: Session = Depends(get_read_db)):
 
 
 @router.get("/api/attendance/live")
-def get_live_attendance(request: Request, db: Session = Depends(get_read_db)):
+def get_live_attendance(request: Request, site: str = "", db: Session = Depends(get_read_db)):
     client = require_items_access(request, db, ("attendance.view_team", "people.manage"))
     today = datetime.now().strftime("%Y-%m-%d")
     all_active = db.query(models.DBEmployee).filter(
@@ -193,6 +215,11 @@ def get_live_attendance(request: Request, db: Session = Depends(get_read_db)):
         models.DBAttendance.date == today,
     ).all()
     record_map = {r.employee_id: r for r in today_records}
+    at = asked_site(db, client.id, site)
+    if at:
+        all_active = [e for e in all_active if e.id in at.posted
+                      or (e.id in record_map and record_map[e.id].clock_in and at.here(record_map[e.id]))]
+    prime(db, models.DBJob, [r.job_id for r in today_records])
     prime(db, models.DBDepartment, [e.department_id for e in all_active])
     result = []
     for emp in all_active:
@@ -201,7 +228,11 @@ def get_live_attendance(request: Request, db: Session = Depends(get_read_db)):
         if emp.department_id:
             dept = by_id(db, models.DBDepartment, emp.department_id)
             dept_name = dept.name if dept else ""
+        job = by_id(db, models.DBJob, rec.job_id) if rec else None
         result.append({
+            "site": site_label(job) if job else "",
+            # On the site asked for, but clocked in somewhere else today.
+            "elsewhere": bool(at and rec and rec.clock_in and not at.here(rec)),
             "id": emp.id, "employee_id": emp.employee_id,
             "full_name": f"{emp.first_name} {emp.last_name}",
             "email": emp.email, "job_title": emp.job_title,
@@ -218,18 +249,23 @@ def get_live_attendance(request: Request, db: Session = Depends(get_read_db)):
 
 
 @router.get("/api/attendance/analytics")
-def get_attendance_analytics(request: Request, days: int = 30, db: Session = Depends(get_read_db)):
+def get_attendance_analytics(request: Request, days: int = 30, site: str = "", db: Session = Depends(get_read_db)):
     client = require_items_access(request, db, ("attendance.view_team", "people.manage"))
     from datetime import timedelta
     start_date = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
-    records = db.query(models.DBAttendance).filter(
+    at = asked_site(db, client.id, site)
+    query = db.query(models.DBAttendance).filter(
         models.DBAttendance.client_id == client.id,
         models.DBAttendance.date >= start_date,
-    ).all()
-    total_employees = db.query(models.DBEmployee).filter(
+    )
+    records = (at.records(query) if at else query).all()
+    staff = {i for (i,) in db.query(models.DBEmployee.id).filter(
         models.DBEmployee.client_id == client.id,
         models.DBEmployee.status.in_(["active", "onboarding"]),
-    ).count()
+    ).all()}
+    if at:
+        staff = (staff & at.posted) | {r.employee_id for r in records}
+    total_employees = len(staff)
     rule = late_rule_for_reports(attendance_settings_for(db, client.id))      # the company's own start time and grace
     daily_stats = {}
     late_count = 0
@@ -265,22 +301,27 @@ def get_attendance_analytics(request: Request, days: int = 30, db: Session = Dep
 
 
 @router.get("/api/attendance/export")
-def export_attendance(request: Request, start_date: str = "", end_date: str = "", db: Session = Depends(get_read_db)):
+def export_attendance(request: Request, start_date: str = "", end_date: str = "", site: str = "", db: Session = Depends(get_read_db)):
     client = require_items_access(request, db, ("attendance.view_team", "people.manage"))
     query = db.query(models.DBAttendance).filter(models.DBAttendance.client_id == client.id)
     if start_date:
         query = query.filter(models.DBAttendance.date >= start_date)
     if end_date:
         query = query.filter(models.DBAttendance.date <= end_date)
+    at = asked_site(db, client.id, site)
+    if at:
+        query = at.records(query)
     records = query.order_by(models.DBAttendance.date.desc()).limit(1000).all()
+    prime(db, models.DBJob, [r.job_id for r in records])
     prime(db, models.DBEmployee, [r.employee_id for r in records])      # one read, not one per row (up to 1000)
     rows = []
     for r in records:
         emp = by_id(db, models.DBEmployee, r.employee_id)
+        job = by_id(db, models.DBJob, r.job_id)
         rows.append({
             "Employee": f"{emp.first_name} {emp.last_name}" if emp else "",
             "Email": emp.email if emp else "",
-            "Date": r.date, "Clock In": r.clock_in, "Clock Out": r.clock_out,
+            "Site": site_label(job) if job else "", "Date": r.date, "Clock In": r.clock_in, "Clock Out": r.clock_out,
             "Hours": r.total_hours, "Status": r.status, "Type": r.check_type,
             "Location": r.location_label, "IP": r.ip_address,
             "Overtime": r.overtime_hours, "Notes": r.notes,
@@ -329,11 +370,13 @@ def announce_overtime(request: Request, body: dict = None, db: Session = Depends
 
 
 @router.get("/api/attendance/overtime/logs")
-def get_overtime_logs(request: Request, db: Session = Depends(get_read_db)):
+def get_overtime_logs(request: Request, site: str = "", db: Session = Depends(get_read_db)):
     client = require_items_access(request, db, ("attendance.view_team", "people.manage"))
-    logs = db.query(models.DBOvertimeLog).filter(
-        models.DBOvertimeLog.client_id == client.id
-    ).order_by(models.DBOvertimeLog.created_at.desc()).limit(100).all()
+    query = db.query(models.DBOvertimeLog).filter(models.DBOvertimeLog.client_id == client.id)
+    at = asked_site(db, client.id, site)
+    if at:                          # overtime is announced to a person, not at a place: the site's people
+        query = query.filter(models.DBOvertimeLog.employee_id.in_(at.posted))
+    logs = query.order_by(models.DBOvertimeLog.created_at.desc()).limit(100).all()
     prime(db, models.DBEmployee, [l.employee_id for l in logs])
     result = []
     for l in logs:

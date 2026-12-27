@@ -2,8 +2,8 @@ import { Skeleton, Stat, StatGrid } from '@/components/ui'
 import { useAnalytics } from '@/api/attendance'
 
 /** Thirty days of the clock: how many come in, how often late, how much overtime. */
-export function AnalyticsTab() {
-  const q = useAnalytics(30)
+export function AnalyticsTab({ site = '' }: { site?: string }) {
+  const q = useAnalytics(30, site)
   const d = q.data
   const days = Object.entries(d?.daily ?? {}).slice(-14)
   const max = Math.max(...days.map(([, v]) => v.present), 1)

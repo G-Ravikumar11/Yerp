@@ -6,15 +6,17 @@ import { plural } from '@/lib/format'
 const state = (p: LivePerson) => (p.clock_in && !p.clock_out ? 'working' : p.clock_out ? 'done' : 'absent')
 
 /** Who is in today: the figures, where they are, and a board of everybody. */
-export function TodayTab() {
-  const stats = useAttStats()
-  const live = useLive()
+export function TodayTab({ site: chosen = '' }: { site?: string }) {
+  const stats = useAttStats(chosen)
+  const live = useLive(chosen)
   const site = useBySite()
   const clock = useAction((v: { id: number; which: 'in' | 'out' }) => clockFor(v.id, v.which), { invalidate: [attKeys.all], success: (r) => r.message })
   const rows = live.data ?? []
-  const working = rows.filter((p) => state(p) === 'working').length
+  const working = rows.filter((p) => state(p) === 'working' && !p.elsewhere).length
   const s = stats.data
   const s2 = site.data
+  const places = s2?.sites.filter((x) => !chosen || String(x.job_id) === chosen) ?? []
+  const nowhere = !chosen || chosen === 'none' ? (s2?.elsewhere ?? []) : []
 
   return (
     <>
@@ -25,6 +27,7 @@ export function TodayTab() {
         <Stat label="Average hours so far" value={`${s?.avg_hours ?? 0}h`} loading={stats.isPending} />
         <Stat label="Working now" value={working} loading={live.isPending} />
       </StatGrid>
+      {!!s?.elsewhere && <p className="-mt-3 mb-6 text-[13px] text-muted-foreground">{plural(s.elsewhere, 'person', 'people')} {chosen === 'none' ? 'put on no site clocked in at one' : 'on this site clocked in somewhere else'} today, so {s.elsewhere === 1 ? 'is' : 'are'} neither present here nor absent.</p>}
 
       <section aria-label="Today by site" className="mb-6 rounded-xl border border-border bg-card p-4 shadow-card">
         <h2 className="text-sm font-semibold">Today by site</h2>
@@ -33,19 +36,20 @@ export function TodayTab() {
           <p className="text-[13px] text-muted-foreground">No project has a site location yet. Add one on the project and clock-ins there are counted on it.</p>
         ) : (
           <div className="grid gap-2">
-            {s2.sites.map((x) => (
-              <div key={x.project} className="border-b border-border pb-2 last:border-0">
+            {places.map((x) => (
+              <div key={x.job_id} className="border-b border-border pb-2 last:border-0">
                 <p className="text-sm"><strong>{x.project}</strong> <span className="text-xs text-muted-foreground">{plural(x.people.length, 'person', 'people')} on site</span></p>
                 <div className="mt-1 flex flex-wrap gap-1.5">{x.people.length ? x.people.map((p, i) => <Badge key={i}>{p.employee} - {p.clock_in.slice(0, 5)}</Badge>) : <span className="text-xs text-muted-foreground">nobody clocked in here</span>}</div>
               </div>
             ))}
-            {s2.elsewhere.length > 0 && <div><p className="text-sm font-semibold text-warning">Not at any site</p><div className="mt-1 flex flex-wrap gap-1.5">{s2.elsewhere.map((p, i) => <Badge key={i} tone="warning">{p.employee} - {p.clock_in.slice(0, 5)}</Badge>)}</div></div>}
+            {chosen && !places.length && !nowhere.length && <p className="text-[13px] text-muted-foreground">Nobody clocked in {chosen === 'none' ? 'away from the sites' : 'here'} today.</p>}
+            {nowhere.length > 0 && <div><p className="text-sm font-semibold text-warning">Not at any site</p><div className="mt-1 flex flex-wrap gap-1.5">{nowhere.map((p, i) => <Badge key={i} tone="warning">{p.employee} - {p.clock_in.slice(0, 5)}</Badge>)}</div></div>}
           </div>
         )}
       </section>
 
-      <h2 className="mb-3 text-sm font-semibold">Everybody</h2>
-      {live.isPending ? <Skeleton className="h-32 w-full" /> : rows.length === 0 ? <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm">No employees yet. Add some under People, Employees.</p> : (
+      <h2 className="mb-3 text-sm font-semibold">{chosen ? `People (${rows.length})` : 'Everybody'}</h2>
+      {live.isPending ? <Skeleton className="h-32 w-full" /> : rows.length === 0 ? <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm">{chosen ? 'Nobody is put on this site and nobody clocked in there today. Put people on it under Employees, Access.' : 'No employees yet. Add some under People, Employees.'}</p> : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {rows.map((p) => {
             const st = state(p)
@@ -57,6 +61,7 @@ export function TodayTab() {
                   <Badge tone={st === 'working' ? 'success' : st === 'done' ? 'info' : 'neutral'} dot>{st === 'working' ? 'Working' : st === 'done' ? 'Done' : 'Not in'}</Badge>
                 </div>
                 <p className="tabular mt-3 flex justify-between text-[13px] text-muted-foreground"><span>In {p.clock_in ? p.clock_in.slice(0, 5) : '--:--'}</span><span>Out {p.clock_out ? p.clock_out.slice(0, 5) : '--:--'}</span><span>{p.total_hours || 0}h</span></p>
+                {p.elsewhere && <p className="mt-1 text-xs text-warning">Clocked in {p.site ? `at ${p.site}` : 'away from the sites'}</p>}
                 {p.check_type && <p className="mt-1 text-xs capitalize text-muted-foreground">{p.check_type}{p.location_label && ` - ${p.location_label.slice(0, 40)}`}</p>}
                 {st !== 'done' && <Button size="sm" variant="outline" className="mt-3" loading={clock.isPending && clock.variables?.id === p.id} onClick={() => clock.mutate({ id: p.id, which: st === 'working' ? 'out' : 'in' })}>{st === 'working' ? 'Clock out' : 'Clock in'}</Button>}
               </section>

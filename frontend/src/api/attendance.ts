@@ -4,7 +4,9 @@ import { get, post, put } from '@/lib/api'
 export const attKeys = { all: ['attendance'] as const }
 const k = (...p: unknown[]) => ['attendance', ...p] as const
 
-export interface AttStats { total_employees: number; present: number; absent: number; avg_hours: number; date: string }
+export interface AttStats { total_employees: number; present: number; absent: number; avg_hours: number; date: string
+  /** With a site chosen: put on it, but clocked in somewhere else today. */
+  elsewhere?: number }
 export interface LivePerson {
   id: number
   employee_id: string
@@ -17,12 +19,16 @@ export interface LivePerson {
   attendance_status: string
   location_label: string
   check_type: string
+  /** The site they clocked in at, and whether it is another than the one asked for. */
+  site?: string
+  elsewhere?: boolean
 }
 export interface AttRecord {
   id: number
   employee_id: number
   employee_name: string
   employee_email: string
+  site?: string
   date: string
   clock_in: string
   clock_out: string
@@ -33,7 +39,7 @@ export interface AttRecord {
 }
 export interface BySite {
   fenced_sites: number
-  sites: { project: string; people: { employee: string; job_title: string; clock_in: string }[] }[]
+  sites: { job_id: number; project: string; people: { employee: string; job_title: string; clock_in: string }[] }[]
   elsewhere: { employee: string; job_title: string; clock_in: string }[]
   summary: { on_site: number; elsewhere: number }
 }
@@ -68,21 +74,28 @@ export interface AttSettings {
 }
 export interface OvertimeLog { id?: number; employee_id: number; employee_name: string; date: string; hours: number; reason: string; announced_by: string; status: string }
 
-export const attStatsQuery = () => ({ queryKey: k('stats'), queryFn: () => get<AttStats>('/api/attendance/stats') })
-export const useAttStats = () => useQuery(attStatsQuery())
-export const liveQuery = () => ({ queryKey: k('live'), queryFn: () => get<LivePerson[]>('/api/attendance/live') })
-export const useLive = () => useQuery({ ...liveQuery(), refetchInterval: 60_000 })
+// `site`: '' for everybody, 'none' for no site, otherwise a project's id.
+const at = (path: string, params: Record<string, string | number>) => {
+  const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '').map(([key, v]) => [key, String(v)])).toString()
+  return q ? `${path}?${q}` : path
+}
+/** The sites to choose from, those still running first. */
+export const useSiteChoices = () => useQuery({ queryKey: ['jobs', 'site-choices'], staleTime: 5 * 60_000, queryFn: async () => (await get<{ sites: { id: number; name: string; live: boolean }[] }>('/api/attendance/sites')).sites })
+export const attStatsQuery = (site = '') => ({ queryKey: k('stats', site), queryFn: () => get<AttStats>(at('/api/attendance/stats', { site })) })
+export const useAttStats = (site = '') => useQuery(attStatsQuery(site))
+export const liveQuery = (site = '') => ({ queryKey: k('live', site), queryFn: () => get<LivePerson[]>(at('/api/attendance/live', { site })) })
+export const useLive = (site = '') => useQuery({ ...liveQuery(site), refetchInterval: 60_000 })
 export const bySiteQuery = () => ({ queryKey: k('by-site'), queryFn: () => get<BySite>('/api/attendance/by-site') })
 export const useBySite = () => useQuery(bySiteQuery())
-export const useAttRecords = (date: string) => useQuery({ queryKey: k('records', date), queryFn: () => get<AttRecord[]>(`/api/attendance${date ? `?date=${encodeURIComponent(date)}` : ''}`) })
-export const useAnalytics = (days = 30) => useQuery({ queryKey: k('analytics', days), queryFn: () => get<Analytics>(`/api/attendance/analytics?days=${days}`) })
+export const useAttRecords = (date: string, site = '') => useQuery({ queryKey: k('records', date, site), queryFn: () => get<AttRecord[]>(at('/api/attendance', { date, site })) })
+export const useAnalytics = (days = 30, site = '') => useQuery({ queryKey: k('analytics', days, site), queryFn: () => get<Analytics>(at('/api/attendance/analytics', { days, site })) })
 export const useAttSettings = () => useQuery({ queryKey: k('settings'), queryFn: () => get<AttSettings>('/api/attendance/settings') })
-export const useOvertime = () => useQuery({ queryKey: k('overtime'), queryFn: () => get<OvertimeLog[]>('/api/attendance/overtime/logs') })
+export const useOvertime = (site = '') => useQuery({ queryKey: k('overtime', site), queryFn: () => get<OvertimeLog[]>(at('/api/attendance/overtime/logs', { site })) })
 
 export const clockFor = (employee_id: number, which: 'in' | 'out') => post<{ message: string; total_hours?: number }>(`/api/attendance/clock-${which}`, { employee_id })
 export const saveAttSettings = (b: AttSettings) => put<{ message?: string }>('/api/attendance/settings', b)
 export const announceOvertime = (b: { employee_id: number; date: string; hours: number; reason: string }) => post<{ message: string }>('/api/attendance/overtime/announce', b)
-export const exportAttendance = (date: string) => get<Record<string, unknown>[]>(`/api/attendance/export${date ? `?start_date=${date}&end_date=${date}` : ''}`)
+export const exportAttendance = (date: string, site = '') => get<Record<string, unknown>[]>(at('/api/attendance/export', { start_date: date, end_date: date, site }))
 
 export interface JobLock {
   on: boolean

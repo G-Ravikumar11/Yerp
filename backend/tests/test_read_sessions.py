@@ -258,7 +258,7 @@ def test_every_people_page_loads_on_a_read_session(tenant, people_data):
                  "/api/employees/%d/leave-balance" % eid, "/api/employees/%d/leave" % eid,
                  "/api/employees/%d/goals" % eid, "/api/employees/%d/documents" % eid,
                  "/api/attendance", "/api/attendance/today", "/api/attendance/stats", "/api/attendance/live",
-                 "/api/attendance/analytics", "/api/attendance/export", "/api/attendance/overtime/logs",
+                 "/api/attendance/analytics", "/api/attendance/sites", "/api/attendance/stats?site=none", "/api/attendance/live?site=none", "/api/attendance/export", "/api/attendance/overtime/logs",
                  "/api/attendance/settings", "/api/attendance/by-site",
                  "/api/leave/requests", "/api/payslips", "/api/payslips/%d" % slip, "/api/payroll/auto"]:
         res = tenant.get(path)

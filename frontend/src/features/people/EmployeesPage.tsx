@@ -6,9 +6,11 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { DataTable, type TableColumn } from '@/components/data/DataTable'
 import { FilterBar, useListFilters } from '@/components/data/filters'
 import { Badge, Button, Stat, StatGrid, Tabs } from '@/components/ui'
-import { prefetchEmployee, useEmployees, useHrStats, type Employee } from '@/api/people'
+import { onSite, prefetchEmployee, useEmployees, useHrStats, type Employee } from '@/api/people'
 import { formatDate } from '@/lib/format'
 import { prefetchAddEmployee } from '@/lib/prefetch'
+import { SiteFilter } from './SiteFilter'
+import { useSiteFilter } from './useSiteFilter'
 import { EmployeeFormModal } from './EmployeeFormModal'
 import { useSession } from '@/lib/session'
 
@@ -23,19 +25,24 @@ export default function EmployeesPage() {
   const qc = useQueryClient()
   // Everybody in one read; the tabs filter it here, so switching tab is instant rather than another trip.
   const q = useEmployees('')
+  const [site, setSite] = useSiteFilter()
+  const staff = useMemo(() => q.data?.filter((e) => onSite(e, site)), [q.data, site])
   // Those who report to nobody: whatever they send for approval comes straight to the Master.
   // Opened from the setup check's "Set their Reports to": already showing only them.
   const [params] = useSearchParams()
   const [noManager, setNoManager] = useState(() => params.get('no_manager') === '1')
-  const unassigned = useMemo(() => (q.data ?? []).filter((e) => !e.reports_to && e.status !== 'terminated'), [q.data])
+  const unassigned = useMemo(() => (staff ?? []).filter((e) => !e.reports_to && e.status !== 'terminated'), [staff])
   const rows = useMemo(() => {
-    const byTab = tab ? q.data?.filter((e) => e.status === tab) : q.data
+    const byTab = tab ? staff?.filter((e) => e.status === tab) : staff
     return noManager ? byTab?.filter((e) => !e.reports_to && e.status !== 'terminated') : byTab
-  }, [q.data, tab, noManager])
+  }, [staff, tab, noManager])
   const stats = useHrStats()
   const [creating, setCreating] = useState(false)
   const filters = useListFilters(rows, { search: (e) => [e.full_name, e.email, e.employee_id, e.job_title, e.department_name].join(' ') })
-  const s = stats.data
+  // The cards follow the site: the company's figures come from the server, a site's from its people in the list.
+  const of = (status: string) => staff?.filter((e) => e.status === status).length ?? 0
+  const s = site ? { total_employees: staff?.length ?? 0, active: of('active'), onboarding: of('onboarding'), offboarding: of('offboarding'), departments: new Set(staff?.map((e) => e.department_id).filter(Boolean)).size } : stats.data
+  const reading = site ? q.isPending : stats.isPending
 
   const columns: TableColumn<Employee>[] = [
     { id: 'name', header: 'Employee', sort: (e) => e.full_name, cell: (e) => <div><span className="font-medium">{e.full_name}</span>{e.level && <Badge className="ml-2" tone="ember">{e.level}</Badge>}<div className="text-xs text-muted-foreground">{e.email}</div></div> },
@@ -51,12 +58,13 @@ export default function EmployeesPage() {
   return (
     <>
       <PageHeader eyebrow="People" title="Employees" description="Everyone who works for the business, the department each belongs to, and what each may do. What you set here is what they see when they sign in." actions={canManage && <Button onClick={() => setCreating(true)} onMouseEnter={() => prefetchAddEmployee(qc)} onFocus={() => prefetchAddEmployee(qc)}><Plus /> Add an employee</Button>} />
+      <SiteFilter value={site} onChange={setSite} none="Put on no site (they work on every site)" />
       <StatGrid>
-        <Stat label="Employees" value={s?.total_employees ?? 0} loading={stats.isPending} />
-        <Stat label="Active" value={s?.active ?? 0} loading={stats.isPending} />
-        <Stat label="Onboarding" value={s?.onboarding ?? 0} loading={stats.isPending} />
-        <Stat label="Offboarding" value={s?.offboarding ?? 0} loading={stats.isPending} />
-        <Stat label="Departments" value={s?.departments ?? 0} loading={stats.isPending} />
+        <Stat label="Employees" value={s?.total_employees ?? 0} loading={reading} />
+        <Stat label="Active" value={s?.active ?? 0} loading={reading} />
+        <Stat label="Onboarding" value={s?.onboarding ?? 0} loading={reading} />
+        <Stat label="Offboarding" value={s?.offboarding ?? 0} loading={reading} />
+        <Stat label="Departments" value={s?.departments ?? 0} loading={reading} />
       </StatGrid>
       <div className="mb-4"><Tabs label="Status" value={tab} onChange={setTab} items={[{ value: '', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'onboarding', label: 'Onboarding' }, { value: 'offboarding', label: 'Offboarding' }, { value: 'terminated', label: 'Terminated' }]} /></div>
       {unassigned.length > 0 && (
@@ -68,7 +76,7 @@ export default function EmployeesPage() {
         </div>
       )}
       <FilterBar filters={filters} placeholder="Search by name, email, ID, title or department..." />
-      <DataTable label="Employees" rows={filters.filtered} columns={columns} rowKey={(e) => e.id} loading={q.isPending} onRowClick={(e) => nav(`/people/employees/${e.id}`)} onRowHover={(e) => prefetchEmployee(qc, e.id)} empty={filters.active ? 'Nothing matches those filters.' : 'No employees found.'} />
+      <DataTable label="Employees" rows={filters.filtered} columns={columns} rowKey={(e) => e.id} loading={q.isPending} onRowClick={(e) => nav(`/people/employees/${e.id}`)} onRowHover={(e) => prefetchEmployee(qc, e.id)} empty={filters.active || tab || noManager ? 'Nothing matches those filters.' : site ? 'Nobody is put on this site by name. Open a person and set their sites under Access.' : 'No employees found.'} />
       <EmployeeFormModal open={creating} onClose={() => setCreating(false)} />
     </>
   )
