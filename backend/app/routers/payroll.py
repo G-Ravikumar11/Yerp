@@ -29,7 +29,7 @@ from app.documents import ecr, esic
 from app.documents import payslip as payslip_sheet
 from app.documents.letterhead import letterhead
 from app.services.document_authors import NOT_RECORDED, author_name
-from app.services import claim_reimbursement, payroll_exports, payroll_month, staff_advances
+from app.services import claim_reimbursement, pay_period, payroll_exports, payroll_month, staff_advances
 from app.services.payouts import FORMATS
 from app.services.hr import ytd_totals
 from app.services.income_tax import tds_function
@@ -39,7 +39,7 @@ from app.schemas.payroll import PayrollRunRequest, PayslipCreate
 from app.services.email import TRACKING_PIXEL
 from app.services.salary_structure import (BASES, COUNTS_AS, KINDS, attach_lines, components, default_counts_as, ensure_structure,
                                            structure_lines)
-from app.services.payroll import pay_basis, record_days, compute_payslip_figures, find_overlapping_payslip, auto_payroll_enabled, generate_payroll, pay_period_days, set_auto_payroll, PAYROLL_RUN_OVERRIDES
+from app.services.payroll import pay_basis, record_days, compute_payslip_figures, find_overlapping_payslip, auto_payroll_enabled, generate_payroll, pay_period_days, redraft_month, set_auto_payroll, PAYROLL_RUN_OVERRIDES
 from app.services.wallet_ai import require_credit
 from app.validators.common import validate_email_address
 
@@ -143,7 +143,7 @@ def preview_payroll(request: Request, body: PayrollRunRequest, db: Session = Dep
         raise HTTPException(status_code=400, detail="Dates must be in YYYY-MM-DD format")
     if p_end < p_start:
         raise HTTPException(status_code=400, detail="Period end cannot be before period start")
-    payroll_month.assert_open(db, client.id, payroll_month.month_of(body.period_end), payroll_month.month_of(body.period_start))
+    payroll_month.assert_open(db, client.id, payroll_month.month_of(body.period_end))
     try:
         result = generate_payroll(db, client.id, body.period_start, body.period_end, body.pay_date,
                                   employee_ids=body.employee_ids, include_attendance_hours=body.include_attendance_hours,
@@ -170,7 +170,7 @@ def run_payroll(request: Request, body: PayrollRunRequest, db: Session = Depends
     if p_end < p_start:
         raise HTTPException(status_code=400, detail="Period end cannot be before period start")
 
-    payroll_month.assert_open(db, client.id, payroll_month.month_of(body.period_end), payroll_month.month_of(body.period_start))
+    payroll_month.assert_open(db, client.id, payroll_month.month_of(body.period_end))
     result = generate_payroll(db, client.id, body.period_start, body.period_end, body.pay_date,
                               employee_ids=body.employee_ids, include_attendance_hours=body.include_attendance_hours,
                               skip_existing=body.skip_existing, overrides=body.overrides)
@@ -208,10 +208,11 @@ def list_payroll_months(request: Request, db: Session = Depends(get_read_db)):
     by_month = {}
     for p in slips:
         by_month.setdefault(payroll_month.month_of(p.period_end, p.period_start, p.pay_date), []).append(p)
-    out = []
+    out, changes = [], pay_period.changes(db, client.id)
     for month in sorted((set(rows) | set(by_month)) - {""}, reverse=True):
         row = rows.get(month) or models.DBPayrollMonth(month=month, status=payroll_month.DRAFT)
-        out.append(payroll_month.as_dict(row, by_month.get(month, [])))
+        off = pay_period.off_dates(changes, month, by_month.get(month, [])) if row.status == payroll_month.DRAFT else []
+        out.append({**payroll_month.as_dict(row, by_month.get(month, [])), **pay_period.as_dict(changes, month), "off_dates": len(off)})
     return out
 
 
@@ -437,6 +438,50 @@ def put_auto_payroll(request: Request, body: dict = None, db: Session = Depends(
               "Automatic payroll turned " + ("on" if enabled else "off"), request)
     db.commit()
     return {"enabled": enabled, "message": "Automatic payroll is " + ("on" if enabled else "off")}
+
+
+@router.get("/api/payroll/period")
+def get_pay_period(request: Request, db: Session = Depends(get_read_db)):
+    """The day the pay month starts on, the dates of the months around today, and from which month it may change."""
+    client = require_payroll_editor(request, db)
+    return pay_period.overview(db, client.id)
+
+
+@router.get("/api/payroll/period/preview")
+def preview_pay_period(request: Request, start_day: int = 1, from_month: str = "", first_start: str = "", db: Session = Depends(get_read_db)):
+    """The dates a change of start day would give, before it is saved."""
+    client = require_payroll_editor(request, db)
+    done = pay_period.plan(db, client.id, start_day, from_month, first_start)
+    return {k: v for k, v in done.items() if k != "changes"}
+
+
+@router.put("/api/payroll/period")
+def put_pay_period(request: Request, body: dict = None, db: Session = Depends(get_db)):
+    """The Master (or HR) sets the day the pay month starts on, from a month not yet approved. Payslips already made keep
+    their dates; a draft month's can then be made again (/api/payroll/month/redraft)."""
+    client = require_payroll_editor(request, db)
+    require_people_admin(request, db)
+    body = body or {}
+    done = pay_period.save(db, client.id, body.get("start_day"), body.get("from_month"), str(body.get("first_start") or ""))
+    first = done["first"]
+    log_audit(db, client.id, "payroll_period_changed", "settings", None, "pay_period",
+              "Pay month starts on day %d from %s (%s to %s)" % (done["changes"][-1]["start_day"], first["month"],
+                                                                 first["period_start"], first["period_end"]), request)
+    db.commit()
+    return {"message": "Pay period saved", **pay_period.overview(db, client.id)}
+
+
+@router.post("/api/payroll/month/redraft")
+def redraft_payroll_month(request: Request, body: dict = None, db: Session = Depends(get_db)):
+    """Makes a draft month's payslips again for its pay period, after the start day changed."""
+    client = require_payroll_editor(request, db)
+    month = _month_from(body)
+    done = redraft_month(db, client.id, month)
+    if done["created"]:
+        log_audit(db, client.id, "payroll_month_redrafted", "payroll_month", None, month,
+                  "%d payslip(s) made again for %s to %s" % (len(done["created"]), done["period_start"], done["period_end"]), request)
+    db.commit()
+    return {"message": "%d payslip(s) made again" % len(done["created"]), **done}
 
 
 def _component_out(c):

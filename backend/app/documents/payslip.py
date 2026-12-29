@@ -28,6 +28,15 @@ def month_year(iso):
     return "%s-%s" % (MONTHS[d.month - 1], str(d.year)[2:]) if d else ""
 
 
+def month_with_dates(start, end):
+    """"Dec-26", with its dates after it where the pay month is not the calendar month: "Dec-26 (26-Nov-2026 to 25-Dec-2026)"."""
+    first, last = _date(start), _date(end)
+    label = month_year(end or start)
+    if not first or not last or (first.day == 1 and (first.year, first.month) == (last.year, last.month)):
+        return label
+    return "%s (%s to %s)" % (label, joined_on(start), joined_on(end))
+
+
 def joined_on(iso):
     d = _date(iso)
     return "%02d-%s-%d" % (d.day, MONTHS[d.month - 1], d.year) if d else ""
@@ -104,7 +113,7 @@ def layout(p):
     net = p.get("net_pay") or 0
     return {
         "company": (p.get("company") or {}),
-        "title": "Payslip For The Month of %s" % month_year(p.get("period_end") or p.get("period_start")),
+        "title": "Payslip For The Month of %s" % month_with_dates(p.get("period_start"), p.get("period_end")),
         "info": info, "earnings": earnings, "deductions": deductions,
         "total_earnings": _figure((p.get("gross_pay") or 0) + (p.get("reimbursement") or 0)), "total_deductions": _figure(p.get("total_deductions")),
         "net": _figure(net), "words": amount_in_words(net), "note": NOTE, "notes": p.get("notes") or "",

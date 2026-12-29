@@ -58,6 +58,10 @@ export interface PayrollMonth {
   status: MonthStatus
   payslips?: number
   net_pay?: number
+  /** The days this pay month covers, and how many draft payslips in it were made for other dates. */
+  period_start?: string
+  period_end?: string
+  off_dates?: number
   approved_at: string
   approved_by: string
   paid_at: string
@@ -250,6 +254,27 @@ export const emailPayslip = (id: number) => post<{ message?: string }>(`/api/pay
 export const autoPayrollQuery = () => ({ queryKey: k('auto'), queryFn: () => get<{ enabled: boolean }>('/api/payroll/auto') })
 export const useAutoPayroll = () => useQuery(autoPayrollQuery())
 export const setAutoPayroll = (enabled: boolean) => put<{ enabled: boolean; message: string }>('/api/payroll/auto', { enabled })
+
+/** The days a pay month covers: the calendar month, or a cycle such as the 26th to the 25th. */
+export interface PayMonthDates { month: string; period_start: string; period_end: string; days: number }
+export interface PayPeriod {
+  start_day: number
+  upcoming: { from_month: string; start_day: number; first_start: string }[]
+  months: PayMonthDates[]
+  /** The pay month being worked on: the one running now, or the last one for some days after it ends. */
+  working_month: string
+  can_start_from: string[]
+  suggested_from: string
+}
+export interface PayPeriodPreview { first: PayMonthDates; next: PayMonthDates; earliest: string; latest: string; overlaps: boolean }
+export const usePayPeriod = () => useQuery({ queryKey: k('period'), queryFn: () => get<PayPeriod>('/api/payroll/period') })
+export const usePayPeriodPreview = (day: number, month: string, first: string) =>
+  useQuery({ queryKey: k('period-preview', day, month, first), retry: false, enabled: !!month,
+    queryFn: () => get<PayPeriodPreview>(`/api/payroll/period/preview?start_day=${day}&from_month=${month}&first_start=${first}`) })
+export const savePayPeriod = (start_day: number, from_month: string, first_start: string) =>
+  put<PayPeriod & { message: string }>('/api/payroll/period', { start_day, from_month, first_start })
+export interface RedraftResult { message: string; created: { name: string }[]; kept: { number: string; name: string; reason: string }[] }
+export const redraftMonth = (month: string) => post<RedraftResult>('/api/payroll/month/redraft', { month })
 
 /* --- Leaving, tax and leave: full and final, Form 16, the leave ledger -------------------------------------------- */
 

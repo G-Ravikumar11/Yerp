@@ -95,13 +95,15 @@ def pay_days(db, client_id, emp, period_start, period_end, today=None, settings=
         by_kind[kind].update(covered)
         on_leave.update(covered)
     # What the person has for the year: the whole entitlement, or what has accrued when the company accrues leave.
+    # Each calendar year has its own: a period such as 26 December to 25 January has days in two.
     from app.services.leave_accrual import totals as accrued
-    ledger = accrued(db, emp, start.year)
-    for kind in ("annual", "sick"):
-        allowed = ledger[kind] if ledger is not None else _entitlement(emp, kind)
-        for index, day in enumerate(sorted(d for d in by_kind.get(kind, ()) if d.year == start.year)):
-            if index >= allowed:
-                lop_dates.add(day)
+    for year in range(start.year, end.year + 1):
+        ledger = accrued(db, emp, year)
+        for kind in ("annual", "sick"):
+            allowed = ledger[kind] if ledger is not None else _entitlement(emp, kind)
+            for index, day in enumerate(sorted(d for d in by_kind.get(kind, ()) if d.year == year)):
+                if index >= allowed:
+                    lop_dates.add(day)
     # A day booked under two kinds of leave is counted once.
     in_slice = set(days)
     unpaid_days = {d for d in lop_dates if d in in_slice}

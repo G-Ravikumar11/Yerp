@@ -110,8 +110,10 @@ def arrears(db, emp):
 
 
 def final_month(db, emp, last):
-    """The last month's salary, unless a payslip already covers it."""
-    month_start = last.replace(day=1)
+    """The last pay month's salary, unless a payslip already covers it."""
+    from app.services import pay_period
+    rows = pay_period.changes(db, emp.client_id)
+    month_start, month_end = pay_period.bounds_in(rows, pay_period.month_containing(rows, last))
     P = models.DBPayslip
     covered = db.query(P).filter(P.client_id == emp.client_id, P.employee_id == emp.id, P.status != "Void",
                                  P.period_end >= month_start.isoformat()).first()
@@ -119,7 +121,6 @@ def final_month(db, emp, last):
         return {"amount": 0.0, "covered_by": covered.number, "paid_days": covered.paid_days, "working_days": covered.working_days}
     leaving = SimpleNamespace(**{c: getattr(emp, c) for c in ("id", "start_date", "annual_leave_entitlement",
                                                              "sick_leave_entitlement", "client_id")}, end_date=last.isoformat())
-    month_end = last.replace(day=calendar.monthrange(last.year, last.month)[1])
     days = lop.pay_days(db, emp.client_id, leaving, month_start.isoformat(), month_end.isoformat(),
                        today=min(last, date.today()))          # a day not yet come cannot be an absence
     salary = salary_on(db, emp, last.isoformat())

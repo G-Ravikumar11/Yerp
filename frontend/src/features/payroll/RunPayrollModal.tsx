@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
-import { Button, Field, Input, Modal } from '@/components/ui'
+import { Button, Field, Input, Modal, Select } from '@/components/ui'
 import { payKeys, previewPayroll, runPayroll, type PayrollPreview, type PreviewRow, type RunOverride, type RunResult } from '@/api/payroll'
 import { useAction } from '@/lib/mutate'
 import { plural, today } from '@/lib/format'
 import { formatINR } from '@/lib/utils'
-
-const monthStart = () => today().slice(0, 8) + '01'
+import { monthName, usePeriodChoice } from './period'
 
 /** Payroll for every active person in one go, worked hours included. Anyone already paid for the period is skipped. */
 export function RunPayrollModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -18,8 +17,7 @@ export function RunPayrollModal({ open, onClose }: { open: boolean; onClose: () 
 }
 
 function Form({ onClose }: { onClose: () => void }) {
-  const [start, setStart] = useState(monthStart())
-  const [end, setEnd] = useState(today())
+  const { months, month, start, end, pickMonth, setStart, setEnd } = usePeriodChoice()
   const [payDate, setPayDate] = useState(today())
   const [result, setResult] = useState<RunResult | null>(null)
   const period = { period_start: start, period_end: end, pay_date: payDate }
@@ -91,10 +89,11 @@ function Form({ onClose }: { onClose: () => void }) {
   }
   return (
     <div>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
+        {months.length > 0 && <Field label="Payroll of" htmlFor="pr-month"><Select id="pr-month" value={month} onChange={(e) => pickMonth(e.target.value)} options={months.map((m) => ({ value: m.month, label: monthName(m.month) }))} /></Field>}
+        <Field label="Pay date" htmlFor="pr-pay"><Input id="pr-pay" type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} /></Field>
         <Field label="Period from" htmlFor="pr-start"><Input id="pr-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
         <Field label="Period to" htmlFor="pr-end"><Input id="pr-end" type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
-        <Field label="Pay date" htmlFor="pr-pay"><Input id="pr-pay" type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} /></Field>
       </div>
       <div className="mt-5 flex items-center justify-end gap-2 border-t border-border pt-4">
         {first.error && <p role="alert" className="mr-auto text-[13px] text-danger">{first.error.message}</p>}

@@ -5,7 +5,7 @@
 2. Anybody due at work that day - a working day, not a company holiday, on the books, not on approved leave - with no
    attendance at all is marked absent. Only people whose attendance is kept (they have clocked in at least once) are:
    site labour paid from a muster sheet would otherwise be absent every day.
-3. Late arrivals are counted for the month. The day somebody reaches the company's threshold (and each multiple of it)
+3. Late arrivals are counted for the pay month. The day somebody reaches the company's threshold (and each multiple of it)
    they and HR are told the loss of pay that will follow; the days themselves are taken when the payslip is made
    (services.lop), so nothing here is counted twice.
 4. Each reporting manager is told, in their own notices, who in their team was absent or late.
@@ -20,6 +20,7 @@ from app.core.permissions import clocks_in
 from app.core.scheduler import daily_key, each_active_client, scheduled_job
 from app.services.employee_portal import (attendance_settings_for, end_shift, is_late, is_working_day, minutes_late,
                                           shift_limit_hours)
+from app.services import pay_period
 from app.services.holidays import custom_holidays
 from app.services.lop import DEFAULT_LATE_PENALTY, DEFAULT_LATE_THRESHOLD
 
@@ -91,14 +92,15 @@ def mark_absences(db, client_id, settings, day, holidays):
 
 
 def late_arrivals(db, client_id, settings, day):
-    """[(employee, minutes late, lates this month so far)] for those who came in late on `day`."""
+    """[(employee, minutes late, lates this pay month so far)] for those who came in late on `day`."""
     A = models.DBAttendance
     iso = day.isoformat()
     todays = [a for a in db.query(A).filter(A.client_id == client_id, A.date == iso).all()
               if a.status != "absent" and is_late(a, settings)]
     if not todays:
         return []
-    month_start = day.replace(day=1).isoformat()
+    rows = pay_period.changes(db, client_id)
+    month_start = pay_period.bounds_in(rows, pay_period.month_containing(rows, day))[0].isoformat()
     counts = defaultdict(int)
     for a in db.query(A).filter(A.client_id == client_id, A.date >= month_start, A.date <= iso,
                                 A.employee_id.in_({a.employee_id for a in todays})).all():
@@ -118,12 +120,12 @@ def warn_late_penalties(db, client_id, settings, day, late):
     penalty = DEFAULT_LATE_PENALTY if penalty is None else float(penalty)
     if threshold <= 0 or penalty <= 0:
         return []
-    month = day.strftime("%B %Y")
+    month = datetime.strptime(pay_period.month_containing(pay_period.changes(db, client_id), day), "%Y-%m").strftime("%B %Y")
     hit = [(emp, count) for emp, _mins, count in late if count % threshold == 0]
     for emp, count in hit:
         days = (count // threshold) * penalty
-        notify_employee(db, client_id, emp.id, "Late %d times in %s" % (count, month),
-                        "Every %d late arrivals cost %g day(s) of pay. So far this month that is %g day(s), taken on "
+        notify_employee(db, client_id, emp.id, "Late %d times in the %s pay month" % (count, month),
+                        "Every %d late arrivals cost %g day(s) of pay. So far this pay month that is %g day(s), taken on "
                         "your %s payslip." % (threshold, penalty, days, month), link="/me/attendance")
     if hit:
         notify(db, client_id, "attendance_late_penalty", "%d %s reached the late limit" % (

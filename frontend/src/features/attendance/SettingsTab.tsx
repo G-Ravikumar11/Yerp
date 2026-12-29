@@ -123,7 +123,7 @@ function Form({ initial }: { initial: AttSettings }) {
       <div className="mt-5 border-t border-border pt-4">
         <p className="mb-2 text-sm font-medium">Late arrivals and pay</p>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Lates before a penalty" htmlFor="as-late-n" hint="Every this many lates in a month cost the days below."><NumField id="as-late-n" value={s.late_threshold ?? 3} onValue={(n) => set('late_threshold', n)} /></Field>
+          <Field label="Lates before a penalty" htmlFor="as-late-n" hint="Every this many lates in a pay month cost the days below."><NumField id="as-late-n" value={s.late_threshold ?? 3} onValue={(n) => set('late_threshold', n)} /></Field>
           <Field label="Days of pay lost for each" htmlFor="as-late-d" hint="0.5 is a half day; 0 turns the penalty off."><NumField id="as-late-d" value={s.late_penalty_lop ?? 0.5} onValue={(n) => set('late_penalty_lop', n)} /></Field>
         </div>
         <p className="mt-1.5 text-[13px] text-muted-foreground">Taken as loss of pay when payslips are made, together with unpaid leave and days with neither attendance nor approved leave.</p>

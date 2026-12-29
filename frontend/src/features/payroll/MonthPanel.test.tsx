@@ -19,7 +19,7 @@ vi.mock('@/lib/api', async (orig) => ({
   get: vi.fn(async (url: string) => (url === '/api/bank-accounts' ? { accounts: [{ id: 7, name: 'SBI current', kind: 'Bank' }] } : months)),
   post: vi.fn(async (url: string, body: unknown) => { calls.push({ url, body }); return { message: 'ok', ...months[0] } }),
 }))
-vi.mock('@/lib/session', () => ({ useSession: () => ({ isOwner: owner, masterOr: () => owner }) }))
+vi.mock('@/lib/session', () => ({ useSession: () => ({ isOwner: owner, can: () => true, masterOr: () => owner }) }))
 
 import { MonthPanel } from './MonthPanel'
 
@@ -32,6 +32,16 @@ beforeEach(() => { calls.length = 0; owner = true })
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('The payroll month', () => {
+  it('makes drafts again when they were made for other dates than the pay period', async () => {
+    months = [month('Draft', { period_start: '2026-09-26', period_end: '2026-10-25', off_dates: 3 })]
+    const user = userEvent.setup()
+    mount()
+    expect(await screen.findByText(/3 draft payslips were made for other dates than 26-09-2026 to 25-10-2026/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Make them again' }))
+    await user.click(screen.getAllByRole('button', { name: 'Make them again' }).at(-1)!)
+    await waitFor(() => expect(calls).toEqual([{ url: '/api/payroll/month/redraft', body: { month: '2026-10' } }]))
+  })
+
   it('offers the next step and confirms it before moving the month', async () => {
     months = [month('Draft')]
     const user = userEvent.setup()

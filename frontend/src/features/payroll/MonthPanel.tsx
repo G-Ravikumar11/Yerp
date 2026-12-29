@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Download, Lock, LockOpen } from 'lucide-react'
 import { Badge, Button, ConfirmDialog, Field, Input, Select } from '@/components/ui'
-import { BANK_LAYOUTS, EXPORTS, exportUrl, monthTone, moveMonth, payKeys, reopenMonth, usePayrollMonths, type ExportKind, type MonthStatus, type PayrollMonth } from '@/api/payroll'
+import { BANK_LAYOUTS, EXPORTS, exportUrl, monthTone, moveMonth, payKeys, redraftMonth, reopenMonth, usePayrollMonths, type ExportKind, type MonthStatus, type PayrollMonth } from '@/api/payroll'
 import { ledgerKeys, useAccounts } from '@/api/ledger'
 import { apiUrl } from '@/lib/api'
 import { fileNameFor } from '@/lib/download'
@@ -10,8 +10,7 @@ import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatINR } from '@/lib/utils'
 import { toast } from '@/stores/toast'
-
-const label = (month: string) => new Date(`${month}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+import { dayMonthYear, monthName as label } from './period'
 
 /** The next step from each status, what its button says, and what to warn about before taking it. */
 const NEXT: Partial<Record<MonthStatus, { action: 'approve' | 'pay' | 'lock'; button: string; title: string; warn: string }>> = {
@@ -46,13 +45,15 @@ async function fetchExport(url: string): Promise<{ ok: true } | { ok: false; sta
 /** Where a month's payroll stands, the button for its next step, and its bank and statutory files. */
 export function MonthPanel() {
   const q = usePayrollMonths()
-  const { masterOr } = useSession()
+  const { can, masterOr } = useSession()
+  const canManage = can('payroll.manage')
   const months = q.data ?? []
   const [month, setMonth] = useState('')
   useEffect(() => { if (!month && months.length) setMonth(months[0].month) }, [months, month])
   const m: PayrollMonth | undefined = months.find((x) => x.month === month)
   const [confirming, setConfirming] = useState(false)
   const [reopening, setReopening] = useState(false)
+  const [redrafting, setRedrafting] = useState(false)
   const [refused, setRefused] = useState<{ kind: ExportKind; detail: string } | null>(null)
   const [busy, setBusy] = useState<ExportKind | null>(null)
   // The bank's layout for the salary file, and the account the salary goes out of (the ICICI and Axis layouts name it).
@@ -72,6 +73,11 @@ export function MonthPanel() {
   })
   const reopen = useAction((reason: string) => reopenMonth(month, reason), {
     invalidate: [payKeys.all], success: (r) => r.message || 'Reopened', onSuccess: () => setReopening(false),
+  })
+
+  const redraft = useAction(() => redraftMonth(month), {
+    invalidate: [payKeys.all], success: (r) => r.message,
+    onSuccess: (r) => { setRedrafting(false); if (r.kept.length) toast.info(`Left as they were: ${r.kept.map((x) => `${x.name} (${x.reason})`).join(', ')}`) },
   })
 
   const download = async (kind: ExportKind, allowIncomplete = false) => {
@@ -96,11 +102,18 @@ export function MonthPanel() {
         <div className="w-44"><Select aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)} options={months.map((x) => ({ value: x.month, label: label(x.month) }))} /></div>
         {m && <Badge tone={monthTone(m.status)} dot>{m.status === 'Locked' ? <><Lock className="size-3" /> Locked</> : m.status}</Badge>}
         {m && <span className="text-[13px] text-muted-foreground">{m.payslips ?? 0} payslip{m.payslips === 1 ? '' : 's'}, net {formatINR(m.net_pay ?? 0)}</span>}
+        {m?.period_start && <span className="text-[13px] text-muted-foreground">{dayMonthYear(m.period_start)} to {dayMonthYear(m.period_end)}</span>}
         <div className="ml-auto flex flex-wrap gap-2">
           {next && <Button size="sm" onClick={() => setConfirming(true)}>{next.button}</Button>}
           {m?.status === 'Locked' && masterOr('payroll.reopen') && <Button size="sm" variant="outline" onClick={() => setReopening(true)}><LockOpen /> Reopen month</Button>}
         </div>
       </div>
+      {m && canManage && (m.off_dates ?? 0) > 0 && (
+        <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-warning-soft p-3 text-[13px] text-warning">
+          <p>{m.off_dates === 1 ? '1 draft payslip was' : `${m.off_dates} draft payslips were`} made for other dates than {dayMonthYear(m.period_start)} to {dayMonthYear(m.period_end)}.</p>
+          <Button size="sm" variant="outline" onClick={() => setRedrafting(true)}>Make them again</Button>
+        </div>
+      )}
       {m?.status === 'Locked' && <p className="mt-2 text-[13px] text-muted-foreground">Locked{m.locked_by ? ` by ${m.locked_by}` : ''}{m.locked_at ? ` on ${m.locked_at.slice(0, 10)}` : ''}. {masterOr('payroll.reopen') ? '' : 'Only the Master, or whoever the Master allows, can reopen it.'}</p>}
       {m?.reopen_reason && m.status !== 'Locked' && <p className="mt-2 text-[13px] text-muted-foreground">Reopened by {m.reopened_by} on {m.reopened_at.slice(0, 10)}: {m.reopen_reason}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
@@ -134,6 +147,7 @@ export function MonthPanel() {
           </div>
         )}
       </ConfirmDialog>}
+      <ConfirmDialog open={redrafting} onOpenChange={setRedrafting} title={`Make ${month ? label(month) : 'the month'}'s payslips again?`} description={`The drafts made for other dates are replaced with new ones for ${dayMonthYear(m?.period_start)} to ${dayMonthYear(m?.period_end)}, with new numbers. Bonus, advance taken back and notes are kept; anything else typed on them is worked out again.`} confirmLabel="Make them again" loading={redraft.isPending} onConfirm={() => redraft.mutate()} />
       <ConfirmDialog open={reopening} onOpenChange={setReopening} title={`Reopen ${month ? label(month) : 'the month'}?`} description="It goes back to Paid, so its payslips can be corrected. The reason is kept in the audit log." confirmLabel="Reopen month" tone="danger"
         reason={{ label: 'Why is it being reopened?', placeholder: 'For example: wrong PF on two payslips', required: true }} loading={reopen.isPending} onConfirm={(reason) => reopen.mutate(reason)} />
     </section>

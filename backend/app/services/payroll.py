@@ -130,7 +130,7 @@ def record_days(ps, days):
         ps.working_days, ps.lop_days, ps.paid_days = days["working_days"], days["lop_days"], days["paid_days"]
 
 
-def find_overlapping_payslip(db, client_id, employee_id, period_start, period_end, exclude_id=None):
+def find_overlapping_payslip(db, client_id, employee_id, period_start, period_end, exclude_id=None, replacing=()):
     """Guard against paying the same person twice for the same period."""
     start = _parse_date(period_start)
     end = _parse_date(period_end)
@@ -144,6 +144,8 @@ def find_overlapping_payslip(db, client_id, employee_id, period_start, period_en
     if exclude_id:
         query = query.filter(models.DBPayslip.id != exclude_id)
     for existing in query.all():
+        if existing.id in replacing:
+            continue
         e_start = _parse_date(existing.period_start)
         e_end = _parse_date(existing.period_end)
         if e_start and e_end and start <= e_end and e_start <= end:
@@ -163,7 +165,8 @@ def pay_period_days(db, client_id, emp, payslip):
 
 
 def generate_payroll(db, client_id, period_start, period_end, pay_date, employee_ids=None,
-                     include_attendance_hours=True, skip_existing=True, overrides=None, dry_run=False):
+                     include_attendance_hours=True, skip_existing=True, overrides=None, dry_run=False,
+                     replacing=(), charge=True):
     """Draft a payslip for everyone on the books for one pay period.
 
     The one place payroll is run, so the Run payroll button and the monthly
@@ -172,9 +175,10 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
 
     `overrides` maps an employee id to figures HR typed after previewing (PAYROLL_RUN_OVERRIDES); they replace the
     worked-out ones. `dry_run` works every figure out and returns it with `rows`, adding nothing and charging nothing.
+    `replacing` is payslips about to be replaced, which do not count as already covering the period.
     """
     from app.services import payroll_month
-    payroll_month.assert_open(db, client_id, payroll_month.month_of(period_end), payroll_month.month_of(period_start))
+    payroll_month.assert_open(db, client_id, payroll_month.month_of(period_end))      # a period belongs to the month it ends in
     # Anyone still on the books gets paid. New starters sit in "onboarding" and
     # leavers in "offboarding" - both are still owed a payslip; only terminated
     # staff are excluded.
@@ -201,14 +205,14 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
     start_day, end_day = _parse_date(period_start), _parse_date(period_end)
     holidays = custom_holidays(db, client_id, date(start_day.year, 1, 1), date(end_day.year, 12, 31)) if start_day and end_day else {}
     for emp in employees:
-        clash = find_overlapping_payslip(db, client_id, emp.id, period_start, period_end)
+        clash = find_overlapping_payslip(db, client_id, emp.id, period_start, period_end, replacing=replacing)
         # A dry run asked not to skip works a month out again even where it was already run, to check it against what
         # was paid: the payslip already there is named on the row rather than refusing the whole preview.
         if clash and not (dry_run and not skip_existing):
             if skip_existing:
                 skipped.append({
                     "employee_id": emp.id, "name": f"{emp.first_name} {emp.last_name}",
-                    "reason": f"already covered by {clash.number}",
+                    "reason": f"already covered by {clash.number}", "covered_to": clash.period_end or "",
                 })
                 continue
             raise HTTPException(
@@ -305,7 +309,7 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
                 "reason": "no salary and no hours recorded for this period - payslip is zero",
             })
 
-    if created and not dry_run:
+    if created and charge and not dry_run:
         # Priced per payslip; charged once for the batch so a part-run cannot
         # be billed twice.
         require_credit(db, client_id, "payroll_run", len(created),
@@ -335,6 +339,53 @@ def set_auto_payroll(db, client_id, enabled):
         db.add(models.DBSettings(client_id=client_id, key=AUTO_PAYROLL_KEY, value=value))
 
 
+def redraft_month(db, client_id, month):
+    """Makes a Draft month's payslips again for its pay period, where they were made for other dates.
+
+    For when the start day is changed after the month was drafted. The bonus, the advance taken back and the notes are
+    carried over; everything else is worked out again. Somebody who cannot be made again (an earlier payslip covers part
+    of the new dates, say) keeps the payslip they have and is named. Does not commit."""
+    from app.services import pay_period, payroll_month
+    if payroll_month.status_of(db, client_id, month) != payroll_month.DRAFT:
+        raise HTTPException(status_code=409, detail="Only a draft month's payslips can be made again.")
+    old = pay_period.off_dates(pay_period.changes(db, client_id), month, payroll_month.payslips_of(db, client_id, month))
+    if not old:
+        raise HTTPException(status_code=400, detail="Every draft payslip in this month already covers its pay period.")
+    start, end = pay_period.bounds(db, client_id, month)
+    ids, mine = [p.id for p in old], sorted({p.employee_id for p in old})
+    try:
+        look = generate_payroll(db, client_id, start, end, end, employee_ids=mine, dry_run=True, replacing=ids)
+        able, why = {r["employee_id"] for r in look["rows"]}, {r["employee_id"]: r["reason"] for r in look["skipped"]}
+    except HTTPException as exc:
+        if exc.status_code != 400:
+            raise
+        able, why = set(), {}
+    kept = []
+    for p in old:
+        if p.employee_id not in able:
+            emp = db.get(models.DBEmployee, p.employee_id)
+            kept.append({"number": p.number, "name": f"{emp.first_name} {emp.last_name}" if emp else p.number,
+                         "reason": why.get(p.employee_id, "no longer on the payroll")})
+    typed, notes = {}, {}
+    for p in [p for p in old if p.employee_id in able]:
+        was = typed.setdefault(p.employee_id, {"bonus": 0.0, "advance_recovery": 0.0})
+        was["bonus"] += p.bonus or 0
+        was["advance_recovery"] += p.advance_recovery or 0
+        notes[p.employee_id] = p.notes or notes.get(p.employee_id, "")
+        staff_advances.undo_recovery(db, client_id, p, "Payslip %s made again for new dates" % p.number)
+        claim_reimbursement.undo(db, client_id, p, "Payslip %s made again for new dates" % p.number, keep_link=False)
+        db.delete(p)
+    db.flush()
+    if not able:
+        return {"created": [], "kept": kept, "total_net": 0.0, "period_start": start, "period_end": end}
+    made = generate_payroll(db, client_id, start, end, end, employee_ids=sorted(able), overrides=typed, charge=False)
+    db.flush()
+    for p in payroll_month.payslips_of(db, client_id, month):
+        if notes.get(p.employee_id) and not p.notes:
+            p.notes = notes[p.employee_id]
+    return {"created": made["created"], "kept": kept, "total_net": made["total_net"], "period_start": start, "period_end": end}
+
+
 def last_month_bounds(now):
     """(first day, last day) of the month before `now`, as YYYY-MM-DD strings."""
     last = now.date().replace(day=1) - timedelta(days=1)
@@ -346,6 +397,69 @@ def payroll_month_key(now=None):
     return last_month_bounds(now or datetime.now())[0][:7]
 
 
+def _draft_month(db, client, month, start, end):
+    """Drafts one company's payslips for a month that has ended, checks them, and tells HR. Returns a line for the job's
+    record, or None when nobody was drafted. Commits."""
+    from app.core.audit import log_audit
+    from app.core.config import logger
+    from app.core.notifications import notify
+    from app.services import payroll_checks
+
+    label = datetime.strptime(month, "%Y-%m").strftime("%B %Y")
+    try:
+        result = generate_payroll(db, client.id, start, end, end)
+        # Somebody whose payslip for an earlier month runs into this one is not drafted, and nobody would notice.
+        blocked = [r["name"] for r in result["skipped"] if r.get("covered_to") and r["covered_to"][:7] < month]
+        if result["created"]:
+            log_audit(db, client.id, "payroll_auto_run", "payslip", None, f"{start}..{end}",
+                      f"{len(result['created'])} payslips, net {result['total_net']:.2f}",
+                      user_type="system", user_name="Automatic payroll")
+            db.commit()                         # the payslips first: notify() commits and rolls back on its own
+        else:
+            db.rollback()
+        if blocked:
+            notify(db, client.id, "payroll_failed", f"{label} payroll: {len(blocked)} not drafted",
+                   (", ".join(blocked[:8]) + (" and %d more" % (len(blocked) - 8) if len(blocked) > 8 else ""))
+                   + f" already have an earlier payslip covering part of {start} to {end}. Correct its dates in Payroll, then run payroll.",
+                   view="payroll-view", severity="action")
+            db.commit()
+        if not result["created"]:
+            return None
+        try:
+            checks = payroll_checks.month_checks(db, client.id, month)
+        except Exception:
+            # The checks are advice. The payslips are made and saved: a fault in a check must not fail the run
+            # or keep HR from being told the month is ready.
+            logger.exception("Month-end payroll checks failed for client %s", client.id)
+            db.rollback()
+            checks = {}
+        files = checks.get("_files", {})
+        notify(db, client.id, "payroll_ready", f"{label} payroll is ready",
+               f"{len(result['created'])} draft payslip(s), net {result['total_net']:.2f}. "
+               f"PF for {files.get('ecr_members', 0)} member(s), {files.get('pf_total', 0)} in all; ESI for "
+               f"{files.get('esic_members', 0)}. Review them in Payroll before approving.",
+               view="payroll-view", severity="action")
+        try:
+            raised = payroll_checks.announce(db, client.id, month, checks)
+        except Exception:
+            logger.exception("Could not announce the payroll checks for client %s", client.id)
+            db.rollback()
+            raised = 0
+        db.commit()
+        return f"{client.id}:{len(result['created'])}" + (f" ({raised} to check)" if raised else "")
+    except HTTPException as exc:
+        # Nothing to pay, or the wallet cannot cover it: leave it for a person.
+        db.rollback()
+        if exc.status_code != 400:
+            notify(db, client.id, "payroll_failed", f"{label} payroll could not run automatically",
+                   str(exc.detail)[:200] + " Run payroll from the Payroll page.", view="payroll-view", severity="action")
+            db.commit()
+        return None
+    except Exception:
+        db.rollback()
+        raise
+
+
 @scheduled_job("monthly_payroll", payroll_month_key)
 def job_monthly_payroll(db, now):
     """Once a month ends, draft everyone's payslips for it.
@@ -354,64 +468,49 @@ def job_monthly_payroll(db, now):
     the month just gone. They are drafts: nothing is marked paid or emailed, so
     the Master still reviews before paying. People who already have a payslip
     covering the month (run by hand) are skipped, and a company that cannot be
-    charged for the run is told so rather than half-processed.
+    charged for the run is told so rather than half-processed. A company whose pay
+    month ends on another day is left to job_cycle_payroll.
 
     Each payslip is made the way a hand run makes it (generate_payroll): paid days and loss of pay from attendance and
     leave, then PF, ESI and professional tax by each person's own switches. The month is then checked - no hours, no
     PAN, bank, UAN or ESI number, nothing to pay, a big swing from last month, heavy loss of pay - and the ECR and
     ESIC files are built to see who could not go in them; each kind of problem is one notice on the bell.
     """
-    from app.core.audit import log_audit
-    from app.core.notifications import notify
-    from app.services import payroll_checks
-
-    start, end = last_month_bounds(now)
+    from app.services import pay_period
+    month = payroll_month_key(now)
     done = []
     for client in each_active_client(db):
         if not auto_payroll_enabled(db, client.id):
             continue
-        label = datetime.strptime(start, "%Y-%m-%d").strftime("%B %Y")
-        try:
-            result = generate_payroll(db, client.id, start, end, end)
-            if not result["created"]:
-                db.rollback()
-                continue
-            log_audit(db, client.id, "payroll_auto_run", "payslip", None, f"{start}..{end}",
-                      f"{len(result['created'])} payslips, net {result['total_net']:.2f}",
-                      user_type="system", user_name="Automatic payroll")
-            db.commit()                         # the payslips first: notify() commits and rolls back on its own
-            try:
-                checks = payroll_checks.month_checks(db, client.id, start[:7])
-            except Exception:
-                # The checks are advice. The payslips are made and saved: a fault in a check must not fail the run
-                # or keep HR from being told the month is ready.
-                from app.core.config import logger
-                logger.exception("Month-end payroll checks failed for client %s", client.id)
-                db.rollback()
-                checks = {}
-            files = checks.get("_files", {})
-            notify(db, client.id, "payroll_ready", f"{label} payroll is ready",
-                   f"{len(result['created'])} draft payslip(s), net {result['total_net']:.2f}. "
-                   f"PF for {files.get('ecr_members', 0)} member(s), {files.get('pf_total', 0)} in all; ESI for "
-                   f"{files.get('esic_members', 0)}. Review them in Payroll before approving.",
-                   view="payroll-view", severity="action")
-            try:
-                raised = payroll_checks.announce(db, client.id, start[:7], checks)
-            except Exception:
-                from app.core.config import logger
-                logger.exception("Could not announce the payroll checks for client %s", client.id)
-                db.rollback()
-                raised = 0
-            db.commit()
-            done.append(f"{client.id}:{len(result['created'])}" + (f" ({raised} to check)" if raised else ""))
-        except HTTPException as exc:
-            # Nothing to pay, or the wallet cannot cover it: leave it for a person.
-            db.rollback()
-            if exc.status_code != 400:
-                notify(db, client.id, "payroll_failed", f"{label} payroll could not run automatically",
-                       str(exc.detail)[:200] + " Run payroll from the Payroll page.", view="payroll-view", severity="action")
-                db.commit()
-        except Exception:
-            db.rollback()
-            raise
+        rows = pay_period.changes(db, client.id)
+        rule = pay_period.rule_for(rows, month)
+        if rule and rule["start_day"] > 1:
+            continue
+        start, end = pay_period.bounds_in(rows, month)
+        line = _draft_month(db, client, month, start.isoformat(), end.isoformat())
+        if line:
+            done.append(line)
+    return "payslips drafted for " + (", ".join(done) if done else "no company")
+
+
+@scheduled_job("cycle_payroll")
+def job_cycle_payroll(db, now):
+    """The same for a company whose pay month is not the calendar month (services.pay_period): looked at every day, and
+    run once for each month, the day after it ends."""
+    from app.services import pay_period
+    done = []
+    for client in each_active_client(db):
+        rows = pay_period.changes(db, client.id)
+        if not rows or not auto_payroll_enabled(db, client.id):
+            continue
+        month = pay_period.last_finished(rows, now.date())
+        rule = pay_period.rule_for(rows, month)
+        if not rule or rule["start_day"] <= 1 or pay_period.read_setting(db, client.id, pay_period.DONE_KEY) >= month:
+            continue
+        start, end = pay_period.bounds_in(rows, month)
+        line = _draft_month(db, client, month, start.isoformat(), end.isoformat())
+        pay_period.put_setting(db, client.id, pay_period.DONE_KEY, month)
+        db.commit()
+        if line:
+            done.append(line)
     return "payslips drafted for " + (", ".join(done) if done else "no company")

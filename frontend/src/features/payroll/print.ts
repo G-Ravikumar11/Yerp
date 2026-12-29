@@ -36,6 +36,12 @@ const joined = (iso: string) => {
   return isNaN(d.getTime()) ? '' : `${String(d.getDate()).padStart(2, '0')}-${MONTHS[d.getMonth()]}-${d.getFullYear()}`
 }
 
+/** "Dec-26", with its dates after it where the pay month is not the calendar month. */
+const monthWithDates = (start: string, end: string) => {
+  const label = monthYear(end || start)
+  return !start || !end || (start.slice(8, 10) === '01' && start.slice(0, 7) === end.slice(0, 7)) ? label : `${label} (${joined(start)} to ${joined(end)})`
+}
+
 /** The payslip as one page: employee details, earnings beside deductions, net pay in figures and words. */
 export function payslipHtml(p: PayslipDetail, { autoPrint = false } = {}): string {
   const e = p.employee
@@ -59,7 +65,7 @@ export function payslipHtml(p: PayslipDetail, { autoPrint = false } = {}): strin
   return `<!doctype html><meta charset="utf-8"><title>Payslip ${esc(p.number)}</title><style>${STYLE}</style>
 ${c.logo_url ? `<img class="logo" src="${esc(c.logo_url)}" alt="">` : ''}
 <div class="co">${esc(c.name)}</div>${c.address ? `<div class="addr">${esc(c.address)}</div>` : ''}
-<div class="title">Payslip For The Month of ${esc(monthYear(p.period_end || p.period_start))}</div>
+<div class="title">Payslip For The Month of ${esc(monthWithDates(p.period_start, p.period_end))}</div>
 <table>
 ${info('Employee No.', e.employee_id, 'Location .', e.work_location)}
 ${info('Name.', e.full_name, 'Department.', e.department_name)}

@@ -6,9 +6,7 @@ import { ApiError } from '@/lib/api'
 import { useAction } from '@/lib/mutate'
 import { today } from '@/lib/format'
 import { formatINR } from '@/lib/utils'
-
-const monthStart = () => today().slice(0, 8) + '01'
-const monthEnd = () => { const d = new Date(); return today().slice(0, 8) + String(new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()).padStart(2, '0') }
+import { monthName, usePeriodChoice } from './period'
 
 export function PayslipFormModal({ open, onClose, employeeId }: { open: boolean; onClose: () => void; employeeId?: number }) {
   return (
@@ -21,8 +19,7 @@ export function PayslipFormModal({ open, onClose, employeeId }: { open: boolean;
 function Form({ employeeId, onClose }: { employeeId?: number; onClose: () => void }) {
   const people = useEmployees('')
   const [emp, setEmp] = useState(employeeId ? String(employeeId) : '')
-  const [start, setStart] = useState(monthStart())
-  const [end, setEnd] = useState(monthEnd())
+  const { months, month, start, end, pickMonth, setStart, setEnd } = usePeriodChoice()
   const [payDate, setPayDate] = useState(today())
   const [f, setF] = useState({ basic: 0, hours: 0, otHours: 0, otRate: 0, bonus: 0, allow: 0, insurance: 0, retirement: 0, other: 0, advance: 0 })
   const [notes, setNotes] = useState('')
@@ -58,7 +55,8 @@ function Form({ employeeId, onClose }: { employeeId?: number; onClose: () => voi
   return (
     <div>
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Employee" htmlFor="ps-emp" className="sm:col-span-3"><Select id="ps-emp" value={emp} placeholder="Choose an employee" onChange={(e) => { setEmp(e.target.value); setClash('') }} options={(people.data ?? []).map((e) => ({ value: e.id, label: e.full_name || `${e.first_name} ${e.last_name}` }))} /></Field>
+        <Field label="Employee" htmlFor="ps-emp" className={months.length ? 'sm:col-span-2' : 'sm:col-span-3'}><Select id="ps-emp" value={emp} placeholder="Choose an employee" onChange={(e) => { setEmp(e.target.value); setClash('') }} options={(people.data ?? []).map((e) => ({ value: e.id, label: e.full_name || `${e.first_name} ${e.last_name}` }))} /></Field>
+        {months.length > 0 && <Field label="Payroll of" htmlFor="ps-month"><Select id="ps-month" value={month} onChange={(e) => pickMonth(e.target.value)} options={months.map((m) => ({ value: m.month, label: monthName(m.month) }))} /></Field>}
         <Field label="Period from" htmlFor="ps-start"><Input id="ps-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
         <Field label="Period to" htmlFor="ps-end"><Input id="ps-end" type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
         <Field label="Pay date" htmlFor="ps-pay"><Input id="ps-pay" type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} /></Field>

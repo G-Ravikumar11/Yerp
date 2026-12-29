@@ -13,11 +13,13 @@ import { PayslipFormModal } from './PayslipFormModal'
 import { PayslipModal } from './PayslipModal'
 import { Anomalies } from './Anomalies'
 import { MonthPanel } from './MonthPanel'
+import { PayPeriod } from './PayPeriod'
+import { dayMonthYear } from './period'
 import { PayrollExcelModal } from './PayrollExcelModal'
 import { RunPayrollModal } from './RunPayrollModal'
 import { SalaryStructureModal } from './SalaryStructureModal'
 
-/** Whether the month's payslips draft themselves on the 1st. Anybody can see it; the Master changes it. */
+/** Whether a pay month's payslips draft themselves the day after it ends. Anybody can see it; the Master changes it. */
 function AutoPayroll() {
   const { can } = useSession()
   const canManage = can('people.manage')
@@ -28,7 +30,7 @@ function AutoPayroll() {
     <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
       <div className="min-w-0">
         <p className="text-sm font-medium">Automatic monthly payroll</p>
-        <p className="text-[13px] text-muted-foreground">{on ? "On. When a month ends, everyone's payslip for it is drafted for you to review and pay." : 'Off. Payslips are only created when you run payroll yourself.'}</p>
+        <p className="text-[13px] text-muted-foreground">{on ? "On. When a pay month ends, everyone's payslip for it is drafted for you to review and pay." : 'Off. Payslips are only created when you run payroll yourself.'}</p>
       </div>
       <button type="button" role="switch" aria-checked={on} aria-label="Automatic monthly payroll" disabled={!canManage || q.isPending || set.isPending} onClick={() => set.mutate(!on)}
         className={'relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50 ' + (on ? 'bg-[var(--primary)]' : 'bg-muted-foreground/30')}>
@@ -37,9 +39,6 @@ function AutoPayroll() {
     </div>
   )
 }
-
-// The period as numbers, day-month-year (26-09-2026), not the month's name.
-const numericDate = (d?: string | null) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d ?? ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : (d || '-') }
 
 export default function PayrollPage() {
   const q = usePayslips()
@@ -55,7 +54,7 @@ export default function PayrollPage() {
   const columns: TableColumn<PayslipRow>[] = [
     { id: 'no', header: 'Number', sort: (p) => p.number, cell: (p) => <button type="button" className="font-mono text-[13px] font-semibold text-primary underline-offset-2 hover:underline" onClick={() => setOpen(p.id)}>{p.number}</button> },
     { id: 'who', header: 'Employee', sort: (p) => p.employee_name, cell: (p) => p.employee_name || '-' },
-    { id: 'period', header: 'Period', hideBelow: 'lg', cell: (p) => `${numericDate(p.period_start)} to ${numericDate(p.period_end)}` },
+    { id: 'period', header: 'Period', hideBelow: 'lg', cell: (p) => `${dayMonthYear(p.period_start)} to ${dayMonthYear(p.period_end)}` },
     { id: 'paid', header: 'Pay date', hideBelow: 'xl', sort: (p) => p.pay_date, cell: (p) => formatDate(p.pay_date) || '-' },
     { id: 'gross', header: 'Gross', hideBelow: 'md', align: 'right', sort: (p) => p.gross_pay, cell: (p) => formatINR(p.gross_pay) },
     { id: 'ded', header: 'Deductions', hideBelow: 'lg', align: 'right', cell: (p) => formatINR(p.total_deductions) },
@@ -74,6 +73,7 @@ export default function PayrollPage() {
     <>
       <PageHeader eyebrow="People" title="Payroll" description="Payslips and payment. Run everyone's at once, or write one for a single person." actions={<><Button variant="outline" onClick={() => setExcel(true)} title="Every stored month, or a period of your choice"><Download /> Excel</Button><Button variant="outline" onClick={() => setStructure(true)}><ListChecks /> Salary structure</Button>{canManage && <><Button variant="outline" onClick={() => setRunning(true)}><Play /> Run payroll</Button><Button onClick={() => setCreating(true)}><Plus /> New payslip</Button></>}</>} />
       <AutoPayroll />
+      <PayPeriod />
       <MonthPanel />
       <FilterBar filters={filters} placeholder="Search by number, employee or status..." />
       <DataTable label="Payslips" rows={filters.filtered} columns={columns} rowKey={(p) => p.id} onRowClick={(p) => setOpen(p.id)} loading={q.isPending} empty={filters.active ? 'Nothing matches those filters.' : 'No payslips yet. Run payroll to create one for everybody.'} />
