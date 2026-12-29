@@ -30,11 +30,13 @@ frontend (Vite + React)
 2. Go to your repository on GitHub and click the **Actions** tab.
 3. In the sidebar, select **Build Mobile Apps (Android & iOS)**.
 4. Click **Run workflow**:
+   - Choose what to build: **iPhone**, **Android** or **Both**.
    - Click the green **Run workflow** button.
-5. GitHub will spin up an **Ubuntu runner** for Android and a **macOS runner** for iOS in parallel.
+5. GitHub builds Android on an **Ubuntu runner** and iOS on a **macOS runner**. Macs are often in short supply: a job that waits 15 minutes for one is
+   cancelled by GitHub ("The job was not acquired by Runner"). Nothing is wrong with the code; run it again later.
 
 ### Option B: Automatic Push Trigger
-Pushing any changes inside `frontend/` to the `main` branch automatically triggers the build.
+Pushing any changes inside `frontend/` to the `main` branch automatically builds the **Android** app. The iPhone app is built only from Option A.
 
 ---
 
