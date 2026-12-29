@@ -21,7 +21,7 @@ from app.services.wallet_ai import require_credit
 
 
 # What HR may type over a worked-out figure in the payroll preview. Everything else follows from these and the salary structure.
-PAYROLL_RUN_OVERRIDES = ("bonus", "overtime_hours", "hours_worked", "tax_amount", "advance_recovery")
+PAYROLL_RUN_OVERRIDES = ("bonus", "overtime_hours", "hours_worked", "tax_amount", "advance_recovery", "paid_days")
 
 
 def default_overtime_rate(emp):
@@ -111,12 +111,21 @@ def proration_applies(emp):
     return (emp.pay_frequency or "monthly") == "monthly" and (emp.salary or 0) > 0
 
 
-def pay_basis(db, client_id, emp, period_start, period_end, data, use_structure=True, **days_kw):
+def pay_basis(db, client_id, emp, period_start, period_end, data, use_structure=True, paid_days=None, **days_kw):
     """(days, lines) for a payslip being made: the paid days of the period and the structure lines worked out for them.
 
     `days` is lop.pay_days, or None when paid days do not apply to this person. When there is no structure, a basic pay
-    that was not typed is the salary over the paid days, put into `data` for compute_payslip_figures."""
+    that was not typed is the salary over the paid days, put into `data` for compute_payslip_figures. `paid_days` is HR's
+    own figure in place of the one attendance and leave make; the days then carry `worked_paid_days`, what that was."""
     days = lop.pay_days(db, client_id, emp, period_start, period_end, **days_kw) if proration_applies(emp) else None
+    if paid_days is not None:
+        name = f"{emp.first_name} {emp.last_name}"
+        if not days:
+            raise HTTPException(status_code=400, detail="%s is not on a monthly salary, so is paid by hours, not days." % name)
+        try:
+            days = {**lop.corrected(days, paid_days), "worked_paid_days": days["paid_days"]}
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="%s: %s" % (name, exc))
     factor = days["factor"] if days else 1.0
     lines = structure_lines(db, client_id, emp, factor=factor) if use_structure else None
     if lines is None and days and factor < 1 and not (data.get("basic_salary") or 0) > 0:
@@ -193,7 +202,7 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
     if not employees:
         raise HTTPException(status_code=400, detail="No payable employees match this payroll run")
 
-    created, skipped, warnings, total_net, total_gross, rows = [], [], [], 0.0, 0.0, []
+    created, skipped, warnings, total_net, total_gross, rows, corrected = [], [], [], 0.0, 0.0, [], []
     overrides = {int(k): v for k, v in (overrides or {}).items()}
     next_number = next_sequence_number(db, models.DBPayslip, client_id, "PS-")
     seq = int(next_number.split("-")[1])
@@ -255,11 +264,14 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
         data["advance_recovery"] = staff_advances.check_recovery(db, client_id, emp, data.get("advance_recovery"), held, spoken_for)
         claims = claim_reimbursement.queued(db, client_id, emp.id)
         data["reimbursement"] = claim_reimbursement.total(db, claims)
-        days, lines = pay_basis(db, client_id, emp, period_start, period_end, data, settings=settings, holidays=holidays)
+        days, lines = pay_basis(db, client_id, emp, period_start, period_end, data, paid_days=data.pop("paid_days", None),
+                                settings=settings, holidays=holidays)
         if days and days["working_days"] > 0 and days["active_days"] <= 0:
             skipped.append({"employee_id": emp.id, "name": f"{emp.first_name} {emp.last_name}",
                             "reason": "not employed on any working day of this period"})
             continue
+        if days and days.get("worked_paid_days", days["paid_days"]) != days["paid_days"]:
+            corrected.append("%s %s %g to %g" % (emp.first_name, emp.last_name, days["worked_paid_days"], days["paid_days"]))
         if days and lines is None:
             data["allowances"] = lop.prorated(data["allowances"], days["factor"])
         figures = compute_payslip_figures(emp, data, lines, tds_function(db, client_id, emp, period_end))
@@ -314,7 +326,7 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
         # be billed twice.
         require_credit(db, client_id, "payroll_run", len(created),
                        f"{period_start}..{period_end}")
-    return {"created": created, "skipped": skipped, "warnings": warnings, "rows": rows,
+    return {"created": created, "skipped": skipped, "warnings": warnings, "rows": rows, "corrected": corrected,
             "total_gross": money(total_gross), "total_net": money(total_net)}
 
 

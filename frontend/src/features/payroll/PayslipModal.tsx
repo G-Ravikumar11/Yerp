@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Download, Mail, Printer } from 'lucide-react'
 import { Badge, Button, ConfirmDialog, Modal, NumField, Skeleton } from '@/components/ui'
-import { deletePayslip, emailPayslip, markPaid, payKeys, payslipFile, payslipTone, reapplyStructure, reopenPayslip, savePayslipLines, usePayslip } from '@/api/payroll'
+import { deletePayslip, emailPayslip, markPaid, payKeys, payslipFile, payslipTone, reapplyStructure, reopenPayslip, savePaidDays, savePayslipLines, usePayslip } from '@/api/payroll'
 import { useAction } from '@/lib/mutate'
 import { formatDate } from '@/lib/format'
 import { formatINR } from '@/lib/utils'
@@ -14,10 +14,13 @@ export function PayslipModal({ id, onClose }: { id: number | null; onClose: () =
   // The amounts on the payslip's own lines, as they are being typed.
   const [amounts, setAmounts] = useState<Record<number, number>>({})
   useEffect(() => { setAmounts(Object.fromEntries((p?.lines ?? []).map((l) => [l.id, l.amount]))) }, [p])
+  const [days, setDays] = useState<number | null>(null)      // paid days being typed; null is the payslip's own
+  useEffect(() => { setDays(null) }, [p])
   const refresh = { invalidate: [payKeys.all] }
   const pay = useAction(() => markPaid(id as number), { ...refresh, success: 'Marked as paid' })
   const reopen = useAction(() => reopenPayslip(id as number), { ...refresh, success: 'Payslip reopened' })
   const saveLines = useAction(() => savePayslipLines(id as number, (p?.lines ?? []).map((l) => ({ id: l.id, amount: amounts[l.id] ?? l.amount }))), { ...refresh, success: 'Amounts saved' })
+  const saveDays = useAction(() => savePaidDays(id as number, days as number), { ...refresh, success: (r) => `Paid days saved, net ${formatINR(r.net_pay)}` })
   const refill = useAction(() => reapplyStructure(id as number), { ...refresh, success: 'Brought up to date with the salary structure' })
   const mail = useAction(() => emailPayslip(id as number), { ...refresh, success: (r) => r.message || 'Payslip emailed' })
   const remove = useAction((force: boolean) => deletePayslip(id as number, force), { invalidate: [['payroll', 'list']], success: 'Payslip deleted', onSuccess: () => { setDeleting(false); onClose() } })
@@ -42,6 +45,16 @@ export function PayslipModal({ id, onClose }: { id: number | null; onClose: () =
             </p>
           )}
           <iframe title={`Payslip ${p.number}`} srcDoc={payslipHtml(p)} className="h-[620px] w-full rounded-lg border border-border bg-white" />
+          {!!p.working_days && p.status !== 'Paid' && (
+            <section aria-label="Paid days" className="mt-5 flex flex-wrap items-end gap-3 rounded-lg border border-border p-4">
+              <div className="mr-auto max-w-md">
+                <h3 className="text-sm font-semibold">Paid days</h3>
+                <p className="mt-1 text-[13px] text-muted-foreground">Out of {p.working_days} working days{p.lop_days ? `, with ${p.lop_days} days of loss of pay` : ''}. Correct them if a clock-in was missed: the salary, PF, ESI and tax are worked out again.</p>
+              </div>
+              <label className="text-[13px]"><span className="mb-1 block text-muted-foreground">Days to pay</span><NumField aria-label="Days to pay" className="w-28" value={days ?? p.paid_days ?? 0} onValue={setDays} /></label>
+              <Button loading={saveDays.isPending} disabled={days === null || days === p.paid_days} onClick={() => saveDays.mutate()}>Save days</Button>
+            </section>
+          )}
           {!!p.lines?.length && p.status !== 'Paid' && (
             <section aria-label="Pay components" className="mt-5 rounded-lg border border-border p-4">
               <h3 className="text-sm font-semibold">Pay components</h3>

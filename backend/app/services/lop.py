@@ -137,6 +137,20 @@ def pay_days(db, client_id, emp, period_start, period_end, today=None, settings=
     return out
 
 
+def corrected(days, paid_days):
+    """The same day counts with the paid days HR typed instead: a clock-in was missed, or the machine was down. What the
+    typed figure leaves of the days they were on the books is their loss of pay."""
+    try:
+        paid = round(float(paid_days), 2)
+    except (TypeError, ValueError):
+        raise ValueError("Paid days must be a number.")
+    working = days["working_days"]
+    if not 0 <= paid <= working:               # also refuses not-a-number
+        raise ValueError("Paid days must be from 0 to %g, the working days of the period." % working)
+    return {**days, "paid_days": paid, "lop_days": round(max(days["active_days"] - paid, 0.0), 2),
+            "factor": paid / working if working else 0.0}
+
+
 def prorated(amount, factor):
     """A monthly amount earned over `factor` of the month's working days."""
     return money(float(amount or 0) * factor) if factor < 1 else money(amount)

@@ -200,12 +200,15 @@ export const removeComponent = (id: number) => del<{ message?: string }>(`/api/s
 export const reorderComponents = (ids: number[]) => post<{ message?: string }>('/api/salary-structure/reorder', { ids })
 /** HR types an amount on a payslip's own line (HRA, say), or brings the payslip up to date with the structure. */
 export const savePayslipLines = (id: number, lines: { id: number; amount: number }[]) => put<{ message?: string }>(`/api/payslips/${id}`, { lines })
+/** Corrects the paid days of a payslip already made; the server works its pay out again. */
+export const savePaidDays = (id: number, paid_days: number) => put<{ net_pay: number }>(`/api/payslips/${id}`, { paid_days })
 export const reapplyStructure = (id: number) => put<{ message?: string }>(`/api/payslips/${id}`, { reapply_structure: true })
 
 export const createPayslip = (b: PayslipInput, allowOverlap: boolean) => post<{ message?: string }>(`/api/payslips${allowOverlap ? '?allow_overlap=true' : ''}`, b)
 export type RunPeriod = { period_start: string; period_end: string; pay_date: string }
 /** Figures HR may type over a previewed row; the rest follow from them and the salary structure. */
-export type RunOverride = Partial<Record<'bonus' | 'overtime_hours' | 'hours_worked' | 'tax_amount' | 'advance_recovery', number>>
+/** Figures typed over the worked-out ones; null is a box left empty, which goes back to the worked-out figure. */
+export type RunOverride = Partial<Record<'bonus' | 'overtime_hours' | 'hours_worked' | 'tax_amount' | 'advance_recovery' | 'paid_days', number | null>>
 export interface PreviewRow {
   employee_id: number; name: string; hours_worked: number; overtime_hours: number; bonus: number; tax_amount: number
   basic_salary: number; allowances: number; gross_pay: number; total_deductions: number; net_pay: number

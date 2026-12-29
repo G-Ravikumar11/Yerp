@@ -29,7 +29,7 @@ from app.documents import ecr, esic
 from app.documents import payslip as payslip_sheet
 from app.documents.letterhead import letterhead
 from app.services.document_authors import NOT_RECORDED, author_name
-from app.services import claim_reimbursement, pay_period, payroll_exports, payroll_month, staff_advances
+from app.services import claim_reimbursement, lop, pay_period, payroll_exports, payroll_month, staff_advances
 from app.services.payouts import FORMATS
 from app.services.hr import ytd_totals
 from app.services.income_tax import tds_function
@@ -39,7 +39,7 @@ from app.schemas.payroll import PayrollRunRequest, PayslipCreate
 from app.services.email import TRACKING_PIXEL
 from app.services.salary_structure import (BASES, COUNTS_AS, KINDS, attach_lines, components, default_counts_as, ensure_structure,
                                            structure_lines)
-from app.services.payroll import pay_basis, record_days, compute_payslip_figures, find_overlapping_payslip, auto_payroll_enabled, generate_payroll, pay_period_days, redraft_month, set_auto_payroll, PAYROLL_RUN_OVERRIDES
+from app.services.payroll import pay_basis, proration_applies, record_days, compute_payslip_figures, find_overlapping_payslip, auto_payroll_enabled, generate_payroll, pay_period_days, redraft_month, set_auto_payroll, PAYROLL_RUN_OVERRIDES
 from app.services.wallet_ai import require_credit
 from app.validators.common import validate_email_address
 
@@ -178,6 +178,9 @@ def run_payroll(request: Request, body: PayrollRunRequest, db: Session = Depends
     total_net, total_gross = result["total_net"], result["total_gross"]
     log_audit(db, client.id, "payroll_run", "payslip", None, f"{body.period_start}..{body.period_end}",
               f"{len(created)} payslips, net {total_net:.2f}", request)
+    if result["corrected"]:
+        log_audit(db, client.id, "payroll_days_corrected", "payslip", None, f"{body.period_start}..{body.period_end}",
+                  "Paid days corrected: " + "; ".join(result["corrected"]), request)
     db.commit()
     return {
         "message": f"Generated {len(created)} payslip(s)",
@@ -760,6 +763,31 @@ def payslip_payload(db, client, ps, light=False, row=None):
     }
 
 
+def _correct_days(request, db, client, ps, emp, lines, paid_days):
+    """Puts HR's own paid days on a payslip and works its salary out again for them. The structure's percentage earnings
+    follow; amounts typed by hand stay. Without a structure the basic pay and allowances to use are returned."""
+    then = employee_on(db, emp, ps.period_end)
+    if (ps.working_days or 0) <= 0 or not proration_applies(then):
+        raise HTTPException(status_code=400, detail="%s is not paid by the day, so there are no paid days to correct." % ps.number)
+    was = ps.paid_days or 0.0
+    try:
+        days = lop.corrected({"working_days": ps.working_days, "active_days": was + (ps.lop_days or 0.0)}, paid_days)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    record_days(ps, days)
+    if days["paid_days"] != was:
+        log_audit(db, client.id, "payroll_days_corrected", "payslip", ps.id, ps.number,
+                  "Paid days corrected: %s %s %g to %g" % (emp.first_name, emp.last_name, was, days["paid_days"]), request)
+    if not lines:
+        return {"basic_salary": lop.prorated(then.salary, days["factor"]),
+                "allowances": lop.prorated(then.allowances or 0, days["factor"])}
+    fresh = {l["component_id"]: l["amount"] for l in structure_lines(db, client.id, then, factor=days["factor"]) or []}
+    for line in lines:
+        if line.kind == "earning" and line.basis == "percent" and line.component_id in fresh:
+            line.amount = fresh[line.component_id]
+    return {}
+
+
 @router.put("/api/payslips/{ps_id}")
 def update_payslip(ps_id: int, request: Request, body: dict = None, db: Session = Depends(get_db)):
     """Edit a payslip and re-derive gross/net.
@@ -792,6 +820,7 @@ def update_payslip(ps_id: int, request: Request, body: dict = None, db: Session 
             raise HTTPException(status_code=400, detail="The salary structure does not apply to this employee: it needs a monthly salary.")
         attach_lines(ps, emp, fresh)
     lines = list(ps.lines) or None
+    prorated_pay = _correct_days(request, db, client, ps, emp, lines, body["paid_days"]) if body.get("paid_days") is not None else {}
     if lines and body.get("lines") and not body.get("reapply_structure"):
         by_id = {line.id: line for line in lines}
         for item in body["lines"]:
@@ -805,6 +834,7 @@ def update_payslip(ps_id: int, request: Request, body: dict = None, db: Session 
 
     inputs = {key: getattr(ps, key) for key in PAYSLIP_PAY_INPUTS}
     inputs["reimbursement"] = ps.reimbursement or 0.0       # the claims on it; not typed
+    inputs.update(prorated_pay)
     for key in PAYSLIP_PAY_INPUTS:
         if key in body and body[key] is not None:
             inputs[key] = body[key]

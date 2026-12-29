@@ -10,7 +10,7 @@ import { monthName, usePeriodChoice } from './period'
 /** Payroll for every active person in one go, worked hours included. Anyone already paid for the period is skipped. */
 export function RunPayrollModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <Modal open={open} onOpenChange={(o) => !o && onClose()} title="Run payroll for everyone" size="xl" description="Preview what each person will be paid, change bonus, overtime, tax or the advance taken back where needed, then create the payslips. Anyone who already has one covering the period is skipped.">
+    <Modal open={open} onOpenChange={(o) => !o && onClose()} title="Run payroll for everyone" size="xl" description="Preview what each person will be paid, correct the paid days, change bonus, overtime, tax or the advance taken back where needed, then create the payslips. Anyone who already has one covering the period is skipped.">
       {open && <Form onClose={onClose} />}
     </Modal>
   )
@@ -25,7 +25,13 @@ function Form({ onClose }: { onClose: () => void }) {
   const [edits, setEdits] = useState<Record<number, RunOverride>>({})
   const [left, setLeft] = useState<number[]>([])      // people taken out of this run
   const ids = preview?.rows.filter((r) => !left.includes(r.employee_id)).map((r) => r.employee_id)
-  const look = useAction(() => previewPayroll(period, ids, edits), { onSuccess: setPreview })
+  const look = useAction(() => previewPayroll(period, ids, edits), {
+    onSuccess: (r) => {
+      setPreview(r)
+      // A box left empty shows the worked-out figure again.
+      setEdits((all) => Object.fromEntries(Object.entries(all).map(([id, e]) => [id, Object.fromEntries(Object.entries(e).filter(([, v]) => v !== null))])))
+    },
+  })
   const first = useAction(() => previewPayroll(period), { onSuccess: (r) => { setPreview(r); setEdits({}); setLeft([]) } })
   const run = useAction(() => runPayroll(period, ids, edits), {
     invalidate: [payKeys.all],
@@ -34,9 +40,9 @@ function Form({ onClose }: { onClose: () => void }) {
   })
   if (preview && !result) {
     const live = preview.rows.filter((r) => !left.includes(r.employee_id))
-    const type = (id: number, key: keyof RunOverride, v: string) => setEdits((e) => ({ ...e, [id]: { ...e[id], [key]: v === '' ? undefined : Number(v) } }))
-    const cell = (r: PreviewRow, key: keyof RunOverride, max?: number) => (
-      <Input aria-label={`${key} for ${r.name}`} type="number" min="0" max={max} className="ml-auto h-8 w-20 text-right" value={edits[r.employee_id]?.[key] ?? r[key]} onChange={(e) => type(r.employee_id, key, e.target.value)} />
+    const type = (id: number, key: keyof RunOverride, v: string) => setEdits((e) => ({ ...e, [id]: { ...e[id], [key]: v === '' ? null : Number(v) } }))
+    const cell = (r: PreviewRow, key: 'bonus' | 'overtime_hours' | 'hours_worked' | 'tax_amount' | 'advance_recovery' | 'paid_days', max?: number, step?: number) => (
+      <Input aria-label={`${key} for ${r.name}`} type="number" min="0" max={max} step={step} className="ml-auto h-8 w-20 text-right" value={(edits[r.employee_id]?.[key] === undefined ? r[key] : edits[r.employee_id][key]) ?? ''} onChange={(e) => type(r.employee_id, key, e.target.value)} />
     )
     // The advance column is shown only when somebody in the run holds one.
     const anyClaims = preview.rows.some((r) => r.reimbursement > 0)
@@ -53,7 +59,9 @@ function Form({ onClose }: { onClose: () => void }) {
               return (
                 <tr key={r.employee_id} className={'border-b border-border/60 last:border-0 ' + (out ? 'opacity-40' : '')}>
                   <td className="font-medium">{r.name}</td>
-                  <td className="text-right">{r.paid_days ?? '-'}{r.lop_days ? ` (${r.lop_days} LOP)` : ''}</td>
+                  <td className="text-right">{r.paid_days === null
+                    ? <span className="flex items-center justify-end gap-1.5">{cell(r, 'hours_worked')}<span className="w-20 text-left text-[12px] text-muted-foreground">hours</span></span>
+                    : <span className="flex items-center justify-end gap-1.5">{cell(r, 'paid_days', r.working_days ?? undefined, 0.5)}<span className="w-20 text-left text-[12px] text-muted-foreground">of {r.working_days}{r.lop_days ? `, ${r.lop_days} LOP` : ''}</span></span>}</td>
                   <td className="text-right">{formatINR(r.basic_salary)}</td>
                   <td>{cell(r, 'bonus')}</td><td>{cell(r, 'overtime_hours')}</td><td>{cell(r, 'tax_amount')}</td>
                   {anyClaims && <td className="text-right">{r.reimbursement > 0 ? formatINR(r.reimbursement) : '-'}</td>}
@@ -66,7 +74,7 @@ function Form({ onClose }: { onClose: () => void }) {
           </table>
         </div>
         {preview.warnings.length > 0 && <p className="mt-2 text-[13px] text-warning">{preview.warnings.map((w) => w.name).join(', ')}: no salary and no hours, so the payslip would be zero.</p>}
-        <p className="mt-2 text-[13px] text-muted-foreground">Change a figure, then press Recalculate to see the new gross and net.{anyAdvance ? ' An advance taken back comes off the net pay; the receipt that reduces the advance is written when the payslip is marked paid.' : ''}{preview.skipped.length ? ` ${preview.skipped.length} skipped (already paid for this period).` : ''}</p>
+        <p className="mt-2 text-[13px] text-muted-foreground">Paid days come from attendance and leave: correct them for anybody who forgot to clock in. Change a figure, then press Recalculate to see the new gross and net.{anyAdvance ? ' An advance taken back comes off the net pay; the receipt that reduces the advance is written when the payslip is marked paid.' : ''}{preview.skipped.length ? ` ${preview.skipped.length} skipped (already paid for this period).` : ''}</p>
         <div className="mt-4 flex items-center justify-end gap-2 border-t border-border pt-4">
           {(run.error || look.error) && <p role="alert" className="text-[13px] text-danger">{(run.error || look.error)?.message}</p>}
           <span className="mr-auto text-sm">{plural(live.length, 'payslip')}, net <strong>{formatINR(live.reduce((t, r) => t + r.net_pay, 0))}</strong></span>
