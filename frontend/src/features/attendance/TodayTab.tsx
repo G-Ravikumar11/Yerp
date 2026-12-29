@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { Skeleton, Stat, StatGrid, Badge, Button } from '@/components/ui'
 import { attKeys, clockFor, useAttStats, useBySite, useLive, type LivePerson } from '@/api/attendance'
 import { useAction } from '@/lib/mutate'
 import { plural } from '@/lib/format'
+import { PersonDaysModal } from './PersonDays'
 
 const state = (p: LivePerson) => (p.clock_in && !p.clock_out ? 'working' : p.clock_out ? 'done' : 'absent')
 
@@ -11,6 +13,7 @@ export function TodayTab({ site: chosen = '' }: { site?: string }) {
   const live = useLive(chosen)
   const site = useBySite()
   const clock = useAction((v: { id: number; which: 'in' | 'out' }) => clockFor(v.id, v.which), { invalidate: [attKeys.all], success: (r) => r.message })
+  const [person, setPerson] = useState<{ id: number; name: string } | null>(null)
   const rows = live.data ?? []
   const working = rows.filter((p) => state(p) === 'working' && !p.elsewhere).length
   const s = stats.data
@@ -48,18 +51,18 @@ export function TodayTab({ site: chosen = '' }: { site?: string }) {
         )}
       </section>
 
-      <h2 className="mb-3 text-sm font-semibold">{chosen ? `People (${rows.length})` : 'Everybody'}</h2>
+      <h2 className="mb-3 text-sm font-semibold">{chosen ? `People (${rows.length})` : 'Everybody'} <span className="font-normal text-muted-foreground">- press a name to see all their days</span></h2>
       {live.isPending ? <Skeleton className="h-32 w-full" /> : rows.length === 0 ? <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm">{chosen ? 'Nobody is put on this site and nobody clocked in there today. Put people on it under Employees, Access.' : 'No employees yet. Add some under People, Employees.'}</p> : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {rows.map((p) => {
             const st = state(p)
             return (
               <section key={p.id} aria-label={p.full_name} className={`rounded-xl border bg-card p-4 shadow-card ${st === 'working' ? 'border-success/60' : st === 'done' ? 'border-info/50' : 'border-border'}`}>
-                <div className="flex items-start gap-3">
+                <button type="button" aria-label={`All the days of ${p.full_name}`} className="group flex w-full items-start gap-3 rounded-lg text-left" onClick={() => setPerson({ id: p.id, name: p.full_name })}>
                   <span className={`grid size-10 shrink-0 place-items-center rounded-full text-sm font-semibold ${st === 'working' ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground'}`}>{p.full_name.charAt(0)}</span>
-                  <div className="min-w-0 flex-1"><p className="truncate font-medium">{p.full_name}</p><p className="truncate text-xs text-muted-foreground">{p.job_title || p.department || 'Employee'}</p></div>
+                  <div className="min-w-0 flex-1"><p className="truncate font-medium underline-offset-2 group-hover:text-primary group-hover:underline">{p.full_name}</p><p className="truncate text-xs text-muted-foreground">{p.job_title || p.department || 'Employee'}</p></div>
                   <Badge tone={st === 'working' ? 'success' : st === 'done' ? 'info' : 'neutral'} dot>{st === 'working' ? 'Working' : st === 'done' ? 'Done' : 'Not in'}</Badge>
-                </div>
+                </button>
                 <p className="tabular mt-3 flex justify-between text-[13px] text-muted-foreground"><span>In {p.clock_in ? p.clock_in.slice(0, 5) : '--:--'}</span><span>Out {p.clock_out ? p.clock_out.slice(0, 5) : '--:--'}</span><span>{p.total_hours || 0}h</span></p>
                 {p.elsewhere && <p className="mt-1 text-xs text-warning">Clocked in {p.site ? `at ${p.site}` : 'away from the sites'}</p>}
                 {p.check_type && <p className="mt-1 text-xs capitalize text-muted-foreground">{p.check_type}{p.location_label && ` - ${p.location_label.slice(0, 40)}`}</p>}
@@ -69,6 +72,7 @@ export function TodayTab({ site: chosen = '' }: { site?: string }) {
           })}
         </div>
       )}
+      <PersonDaysModal person={person} onClose={() => setPerson(null)} />
     </>
   )
 }

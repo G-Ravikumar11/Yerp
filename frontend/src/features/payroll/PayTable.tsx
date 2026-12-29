@@ -10,7 +10,9 @@ type Figure = 'bonus' | 'overtime_hours' | 'hours_worked' | 'tax_amount' | 'adva
 
 /** Everybody's pay in one table, each figure HR may correct a box, and a name opening onto all that the net is made of.
  * Used for a run about to be made and for drafts already made. */
-export function PayTable({ rows, warnings, pay, busy, onRecalculate, onStructure, left = [], onLeave, help, children }: {
+export function PayTable({ month, rows, warnings, pay, busy, onRecalculate, onStructure, left = [], onLeave, help, children }: {
+  /** The pay month, for the days behind each person's pay. */
+  month: string
   rows: PreviewRow[]; warnings: PayrollPreview['warnings']; pay: PayEdits; busy: boolean
   onRecalculate: (id: number) => void
   /** The person's own salary structure was just saved. */
@@ -75,7 +77,7 @@ export function PayTable({ rows, warnings, pay, busy, onRecalculate, onStructure
                   </tr>
                   {opened === id && !out && (
                     <tr className="border-b border-border/60"><td colSpan={20}>
-                      <PersonPay row={r} extras={edits[id]?.extras ?? r.extras ?? []} stale={stale.includes(id)} busy={busy} onExtras={(extras) => pay.setExtras(r, extras)} onRecalculate={() => onRecalculate(id)} onStructure={() => onStructure(id)} />
+                      <PersonPay row={r} month={month} extras={edits[id]?.extras ?? r.extras ?? []} stale={stale.includes(id)} busy={busy} onExtras={(extras) => pay.setExtras(r, extras)} onRecalculate={() => onRecalculate(id)} onStructure={() => onStructure(id)} />
                     </td></tr>
                   )}
                 </Fragment>

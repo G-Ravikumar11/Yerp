@@ -16,8 +16,10 @@ from app.core.queries import by_id, prime
 from app.core.dates import DEFAULT_WORKING_DAYS
 from app.services.employee_portal import (attendance_settings_for, check_clock_in_location, end_shift, is_late,
                                           late_rule_for_reports, running_shift)
+from app.services.attendance_days import person_days
 from app.services.attendance_sites import asked_site, site_label, site_list
 from app.services.holidays import custom_holidays
+from app.services.payroll_month import clean_month
 from app.validators.common import clean_working_days
 
 
@@ -127,6 +129,16 @@ def get_attendance(request: Request, employee_id: int = 0, date: str = "", site:
             "created_at": a.created_at,
         })
     return result
+
+
+@router.get("/api/attendance/person/{employee_id}")
+def get_person_days(employee_id: int, request: Request, month: str = "", db: Session = Depends(get_read_db)):
+    """One person's days over a pay month: in, out and hours, days off, leave and absences, and what payroll counts."""
+    client = require_items_access(request, db, ("attendance.view_team", "people.manage"))
+    emp = db.query(models.DBEmployee).filter(models.DBEmployee.id == employee_id, models.DBEmployee.client_id == client.id).first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    return person_days(db, client.id, emp, clean_month(month) if month.strip() else "")
 
 
 @router.get("/api/attendance/today")

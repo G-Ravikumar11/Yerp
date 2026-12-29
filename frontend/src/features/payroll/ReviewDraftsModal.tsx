@@ -49,7 +49,7 @@ function Body({ month, onUnsaved }: { month: string; onUnsaved: (n: number) => v
   const waiting = pay.stale.length
   const error = save.error || look.error
   return (
-    <PayTable rows={rows} warnings={warnings} pay={pay} busy={look.isPending} onRecalculate={(id) => look.mutate(pay.sent([id]))}
+    <PayTable month={month} rows={rows} warnings={warnings} pay={pay} busy={look.isPending} onRecalculate={(id) => look.mutate(pay.sent([id]))}
       onStructure={(id) => { pay.change(id, { refill: true }); look.mutate({ [id]: { ...pay.sent([id])[id], refill: true } }) }}>
       {error && <p role="alert" className="text-[13px] text-danger">{error.message}</p>}
       <span className="mr-auto text-sm">{plural(rows.length, 'payslip')}, net <strong>{formatINR(rows.reduce((t, r) => t + r.net_pay, 0))}</strong>{count > 0 && <span className="text-warning"> - {plural(count, 'payslip')} changed, not saved{waiting > 0 ? '; press Recalculate to see the new pay' : ''}</span>}</span>

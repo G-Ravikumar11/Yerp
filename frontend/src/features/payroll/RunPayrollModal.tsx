@@ -61,7 +61,7 @@ function Form({ onClose }: { onClose: () => void }) {
     const waiting = pay.stale.filter((id) => !left.includes(id)).length
     const error = run.error || look.error || one.error
     return (
-      <PayTable rows={preview.rows} warnings={preview.warnings} pay={pay} busy={one.isPending} onRecalculate={(id) => one.mutate(id)} onStructure={(id) => one.mutate(id)}
+      <PayTable month={month} rows={preview.rows} warnings={preview.warnings} pay={pay} busy={one.isPending} onRecalculate={(id) => one.mutate(id)} onStructure={(id) => one.mutate(id)}
         left={left} onLeave={(id) => setLeft((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]))} help={preview.skipped.length ? ` ${preview.skipped.length} skipped (already have a payslip for this period).` : ''}>
         {error && <p role="alert" className="text-[13px] text-danger">{error.message}</p>}
         <span className="mr-auto text-sm">{plural(live.length, 'payslip')}, net <strong>{formatINR(live.reduce((t, r) => t + r.net_pay, 0))}</strong>{waiting > 0 && <span className="text-warning"> - {plural(waiting, 'change')} not worked out yet</span>}</span>

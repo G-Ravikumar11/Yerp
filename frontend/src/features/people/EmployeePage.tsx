@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ChevronDown } from 'lucide-react'
+import { ArrowLeft, CalendarDays, ChevronDown } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Badge, Button, ConfirmDialog, Field, Input, NumField, Select, Skeleton, Tabs, Textarea } from '@/components/ui'
+import { PersonDaysModal } from '@/features/attendance/PersonDays'
 import { deleteEmployee, setEmployeePassword, setEmployeeStatus, showEmployeeChange, updateEmployee, useDepartments, useEmployee, useEmployees, useHrCatalogue, type EmployeeDetail } from '@/api/people'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAction } from '@/lib/mutate'
@@ -195,6 +196,7 @@ export default function EmployeePage() {
   const { can } = useSession()
   const canManage = can('people.manage')
   const [givingPassword, setGivingPassword] = useState(false)
+  const [days, setDays] = useState(false)
   // Drawn from their list row until the record arrives: the profile shows at once, editing waits for the real thing.
   const ready = !q.isPlaceholderData
   const shown: Tab = canManage && ready ? (tab ?? 'profile') : 'profile'
@@ -202,11 +204,12 @@ export default function EmployeePage() {
   if (!e) return <p role="alert" className="py-10 text-center text-sm text-danger">Could not open that employee.</p>
   return (
     <>
+      <PersonDaysModal person={days ? { id: e.id, name: e.full_name } : null} onClose={() => setDays(false)} />
       <Link to="/people/employees" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Employees</Link>
       <PageHeader eyebrow={e.employee_id} title={e.full_name} description={[e.job_title, e.department_name, e.manager_name && `reports to ${e.manager_name}`].filter(Boolean).join(' · ') || undefined} actions={<Badge tone={EMPLOYEE_TONE[e.status] ?? 'neutral'}>{e.status}</Badge>} />
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <Tabs label="Section" value={shown} onChange={setTab} items={canManage && ready ? [{ value: 'profile', label: 'Profile' }, { value: 'access', label: 'Access' }] : [{ value: 'profile', label: 'Profile' }]} />
-        {canManage && ready && <StatusMenu e={e} />}
+        {canManage && ready && <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" onClick={() => setDays(true)}><CalendarDays /> Attendance</Button><StatusMenu e={e} /></div>}
       </div>
       {shown === 'profile' && <Profile key={e.id} e={e} ready={ready} onPassword={() => setGivingPassword(true)} />}
       {shown === 'access' && <EmployeeAccess key={e.id} e={e} />}

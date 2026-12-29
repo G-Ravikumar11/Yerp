@@ -74,6 +74,23 @@ export interface AttSettings {
 }
 export interface OvertimeLog { id?: number; employee_id: number; employee_name: string; date: string; hours: number; reason: string; announced_by: string; status: string }
 
+/** What a day was: 'unrecorded' for somebody who never clocks in, 'ahead' for days to come, 'away' before joining or after leaving. */
+export type DayKind = 'present' | 'absent' | 'leave' | 'holiday' | 'off' | 'unrecorded' | 'ahead' | 'away'
+export interface PersonDay {
+  date: string; working: boolean; kind: DayKind; label: string; clock_in: string; clock_out: string; hours: number; overtime: number
+  late_minutes: number; no_clock_out: boolean; site: string; place: string; note: string
+}
+export interface PersonDays {
+  employee: { id: number; name: string; job_title: string; employee_id: string }
+  month: string; period_start: string; period_end: string
+  months: { month: string; period_start: string; period_end: string }[]
+  days: PersonDay[]
+  counts: { present: number; absent: number; leave: number; holiday: number; off: number; unrecorded: number; late: number; no_clock_out: number; on_days_off: number; hours: number; overtime: number; average_hours: number }
+  /** Payroll's own count of the month so far; null for somebody not paid by the month. */
+  pay: { working_days: number; paid_days: number; lop_days: number; unpaid_leave: number; excess_leave: number; absent: number; late_count: number; late_penalty: number; tracked: boolean } | null
+  payslip: { number: string; status: string; paid_days: number; working_days: number } | null
+}
+
 // `site`: '' for everybody, 'none' for no site, otherwise a project's id.
 const at = (path: string, params: Record<string, string | number>) => {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '').map(([key, v]) => [key, String(v)])).toString()
@@ -88,6 +105,8 @@ export const useLive = (site = '') => useQuery({ ...liveQuery(site), refetchInte
 export const bySiteQuery = () => ({ queryKey: k('by-site'), queryFn: () => get<BySite>('/api/attendance/by-site') })
 export const useBySite = () => useQuery(bySiteQuery())
 export const useAttRecords = (date: string, site = '') => useQuery({ queryKey: k('records', date, site), queryFn: () => get<AttRecord[]>(at('/api/attendance', { date, site })) })
+/** One person's days over a pay month; the one being worked on when none is named. */
+export const usePersonDays = (id: number, month = '') => useQuery({ queryKey: k('person', id, month), queryFn: () => get<PersonDays>(at(`/api/attendance/person/${id}`, { month })), placeholderData: (was) => was })
 export const useAnalytics = (days = 30, site = '') => useQuery({ queryKey: k('analytics', days, site), queryFn: () => get<Analytics>(at('/api/attendance/analytics', { days, site })) })
 export const useAttSettings = () => useQuery({ queryKey: k('settings'), queryFn: () => get<AttSettings>('/api/attendance/settings') })
 export const useOvertime = (site = '') => useQuery({ queryKey: k('overtime', site), queryFn: () => get<OvertimeLog[]>(at('/api/attendance/overtime/logs', { site })) })

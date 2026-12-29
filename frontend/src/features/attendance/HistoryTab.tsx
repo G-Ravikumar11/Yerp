@@ -7,12 +7,14 @@ import { useAction } from '@/lib/mutate'
 import { toast } from '@/stores/toast'
 import { formatDate } from '@/lib/format'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
+import { PersonDaysModal } from './PersonDays'
 
 const csv = (rows: Record<string, unknown>[]) => [Object.keys(rows[0]).join(','), ...rows.map((r) => Object.values(r).map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))].join('\n')
 
 /** The record of clock-ins, for one day or all of them, with a file to take away. */
 export function HistoryTab({ site = '' }: { site?: string }) {
   const [date, setDate] = useState('')
+  const [person, setPerson] = useState<{ id: number; name: string } | null>(null)
   const q = useAttRecords(date, site)
   const out = useAction((r: AttRecord) => clockFor(r.employee_id, 'out'), { invalidate: [attKeys.all], success: (r) => r.message })
   const download = async () => {
@@ -25,7 +27,7 @@ export function HistoryTab({ site = '' }: { site?: string }) {
     toast.success(`Exported ${rows.length} records`)
   }
   const columns: TableColumn<AttRecord>[] = [
-    { id: 'who', header: 'Employee', sort: (r) => r.employee_name, cell: (r) => <div><span className="font-medium">{r.employee_name}</span><div className="text-xs text-muted-foreground">{r.employee_email}</div></div> },
+    { id: 'who', header: 'Employee', sort: (r) => r.employee_name, cell: (r) => <div><button type="button" className="text-left font-medium underline-offset-2 hover:text-primary hover:underline" title="All their days" onClick={() => setPerson({ id: r.employee_id, name: r.employee_name })}>{r.employee_name}</button><div className="text-xs text-muted-foreground">{r.employee_email}</div></div> },
     { id: 'date', header: 'Date', sort: (r) => r.date, cell: (r) => formatDate(r.date) },
     // Said by the filter once a site is chosen.
     ...(site ? [] : [{ id: 'site', header: 'Site', hideBelow: 'xl', sort: (r) => r.site ?? '', cell: (r) => (r.site ? <span className="block max-w-44 truncate" title={r.site}>{r.site}</span> : <span className="text-subtle">none</span>) } satisfies TableColumn<AttRecord>]),
@@ -46,6 +48,7 @@ export function HistoryTab({ site = '' }: { site?: string }) {
         <Button variant="outline" className="ml-auto" onClick={() => void download()}><Download /> Export</Button>
       </div>
       <DataTable label="Attendance" rows={q.data ?? []} columns={columns} rowKey={(r) => r.id} loading={q.isPending} empty={site ? 'No clock-ins there.' : 'No attendance records found.'} footer={<p className="px-4 py-2 text-xs text-muted-foreground">{q.data?.length ?? 0} records</p>} />
+      <PersonDaysModal person={person} onClose={() => setPerson(null)} />
     </>
   )
 }
