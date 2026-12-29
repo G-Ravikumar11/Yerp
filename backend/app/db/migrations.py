@@ -146,6 +146,8 @@ HR_PAYROLL_COLUMNS = (
     ("payslips", "advance_recovery", "FLOAT DEFAULT 0"), ("payslips", "advance_entry_id", "INTEGER"),
     # Expense claims paid with the salary: the reimbursement on the payslip, and the claim's link to it.
     ("payslips", "reimbursement", "FLOAT DEFAULT 0"),
+    # The tax was typed by HR, so working the payslip out again leaves it alone.
+    ("payslips", "tax_typed", "BOOLEAN DEFAULT FALSE"),
     ("expense_claims", "pay_with_salary", "BOOLEAN DEFAULT FALSE"), ("expense_claims", "payslip_id", "INTEGER"),
     ("expense_claims", "salary_amount", "FLOAT DEFAULT 0"), ("expense_claims", "salary_entry_id", "INTEGER"),
     ("attendance_settings", "late_threshold", "INTEGER DEFAULT 3"),

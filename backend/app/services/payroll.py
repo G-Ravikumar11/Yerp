@@ -101,7 +101,7 @@ def compute_payslip_figures(emp, data, lines=None, tax_fn=None):
     return {
         "hours_worked": hours, "overtime_hours": ot_hours, "overtime_rate": money(ot_rate),
         "basic_salary": basic, "overtime_pay": ot_pay, "bonus": bonus, "allowances": allowances,
-        "gross_pay": gross, "tax_amount": tax, "insurance": insurance, "retirement": retirement,
+        "gross_pay": gross, "tax_amount": tax, "tax_typed": typed_tax, "insurance": insurance, "retirement": retirement,
         # Deliberately not returned here: this dict is splatted straight into
         # DBPayslip, which has no such column. It is derived on read instead,
         # which also makes payslips issued before this fix reconcile.
@@ -353,9 +353,10 @@ def pay_warning(emp, figures):
     return "the deductions come to more than the pay" if figures["net_pay"] < 0 else ""
 
 
-def breakdown(emp, figures, lines):
+def breakdown(emp, figures, lines, standing=None):
     """Everything that makes up a payslip's net, by name: {"earnings": [...], "deductions": [...]}. The
-    earnings less the deductions, and any expense claims paid with the salary, are the net."""
+    earnings less the deductions, and any expense claims paid with the salary, are the net. `standing` is the standing
+    deduction a payslip was made with, when it is not today's."""
     earnings, deductions = [], []
 
     def add(into, name, amount, basis="", percent=0.0):
@@ -376,7 +377,7 @@ def breakdown(emp, figures, lines):
     add(earnings, "Bonus", figures["bonus"])
     add(deductions, "Professional tax", figures["professional_tax"], "law" if figures["professional_tax"] else "")
     add(deductions, "Income tax (TDS)", figures["tax_amount"], "law" if figures["tax_amount"] else "")
-    add(deductions, "Standing deduction", emp.deductions or 0)
+    add(deductions, "Standing deduction", (emp.deductions or 0) if standing is None else standing)
     add(deductions, "Salary advance taken back", figures["advance_recovery"])
     return {"earnings": earnings, "deductions": deductions}
 
@@ -432,6 +433,9 @@ def paid_share(ps):
 def refill(db, ps, emp):
     """Works a payslip's lines out again for its paid days, on the salary of its period. False when the structure no longer
     applies to the person."""
+    if not ps.lines and (ps.working_days or 0) <= 0 and proration_applies(emp) and _parse_date(ps.period_start) and _parse_date(ps.period_end):
+        # Made before they had a monthly salary, so its days were never counted.
+        record_days(ps, lop.pay_days(db, ps.client_id, emp, ps.period_start, ps.period_end))
     fresh = refilled(db, ps.client_id, emp, list(ps.lines), paid_share(ps))
     if fresh is None:
         return False
@@ -441,7 +445,7 @@ def refill(db, ps, emp):
 
 def rework_month(db, client_id, month):
     """Works a Draft month's payslips out again where they do not come to the salary. The days, hours, overtime, bonus and
-    advance on each stay, and so do amounts typed for a component HR types; the tax is worked out again. Does not commit."""
+    advance on each stay, and so do amounts typed for a component HR types and a tax HR typed. Does not commit."""
     from app.services import payroll_month
     if payroll_month.status_of(db, client_id, month) != payroll_month.DRAFT:
         raise HTTPException(status_code=409, detail="Only a draft month's payslips can be worked out again.")
@@ -456,6 +460,7 @@ def rework_month(db, client_id, month):
             kept.append({"number": ps.number, "name": name, "reason": "the salary structure does not apply"})
             continue
         inputs = {k: getattr(ps, k) for k in ("hours_worked", "overtime_hours", "overtime_rate", "bonus", "advance_recovery", "reimbursement")}
+        inputs["tax_amount"] = ps.tax_amount if ps.tax_typed else None
         tds = tds_function(db, client_id, emp, ps.period_end, exclude_id=ps.id)
         for key, val in compute_payslip_figures(emp, inputs, list(ps.lines), tds).items():
             setattr(ps, key, val)
@@ -464,10 +469,50 @@ def rework_month(db, client_id, month):
     return {"changed": done, "kept": kept}
 
 
+def review_rows(db, client_id, slips):
+    """Payslips already made, as the rows of a payroll run's preview: (rows, warnings), by name. The figures are the
+    payslips' own; nothing is worked out again."""
+    db.flush()                                       # the advances are read back from the database
+    people = {e.id: e for e in db.query(models.DBEmployee).filter(models.DBEmployee.id.in_({p.employee_id for p in slips})).all()} if slips else {}
+    known = {end: salaries_on(db, client_id, list(people), end) for end in {p.period_end for p in slips}}
+    held, pending = staff_advances.balances(db, client_id), staff_advances.pending_recoveries(db, client_id)
+    rows, warnings = [], []
+    for p in slips:
+        emp = people.get(p.employee_id)
+        if emp is None:
+            continue
+        emp = employee_on(db, emp, p.period_end, known[p.period_end])
+        name = f"{emp.first_name} {emp.last_name}"
+        figures = {k: getattr(p, k) or 0.0 for k in (
+            "hours_worked", "overtime_hours", "overtime_pay", "bonus", "tax_amount", "basic_salary", "allowances", "gross_pay", "insurance", "retirement",
+            "other_deductions", "professional_tax", "advance_recovery", "reimbursement", "total_deductions", "net_pay")}
+        lines = [{k: getattr(l, k) for k in ("name", "kind", "basis", "percent", "counts_as", "amount")} for l in p.lines] or None
+        standing = money(figures["total_deductions"] - sum(figures[k] for k in (
+            "tax_amount", "insurance", "retirement", "other_deductions", "professional_tax", "advance_recovery")))
+        counted = (p.working_days or 0) > 0
+        mine = 0.0 if p.advance_entry_id else figures["advance_recovery"]          # its own recovery is not somebody else's claim on it
+        spoken_for = pending.get(staff_advances.norm_name(staff_advances.employee_name(emp)), 0.0) - mine
+        rows.append({
+            "payslip_id": p.id, "number": p.number, "sent": bool(p.sent), "employee_id": emp.id, "name": name,
+            "monthly_salary": emp.salary if proration_applies(emp) else None,
+            **{k: figures[k] for k in ("hours_worked", "overtime_hours", "bonus", "tax_amount", "basic_salary", "allowances", "gross_pay",
+                                       "total_deductions", "net_pay", "advance_recovery", "reimbursement")},
+            "working_days": p.working_days if counted else None, "paid_days": (p.paid_days or 0.0) if counted else None,
+            "lop_days": (p.lop_days or 0.0) if counted else None,
+            "advance_balance": money(max(staff_advances.balance_for(db, client_id, emp, held) - spoken_for, 0.0)),
+            "has_lines": lines is not None, "extras": extras_on(p.lines), **breakdown(emp, figures, lines, standing),
+        })
+        why = pay_warning(emp, figures)
+        if why:
+            warnings.append({"payslip_id": p.id, "employee_id": emp.id, "name": name, "reason": why})
+    order = lambda r: r["name"].lower()
+    return sorted(rows, key=order), sorted(warnings, key=order)
+
+
 def redraft_month(db, client_id, month):
     """Makes a Draft month's payslips again for its pay period, where they were made for other dates.
 
-    For when the start day is changed after the month was drafted. The bonus, the advance taken back, the month's
+    For when the start day is changed after the month was drafted. The bonus, a tax HR typed, the advance taken back, the month's
     own add-ons and deductions and the notes are carried over; everything else is worked out again. Somebody who cannot be made again (an earlier payslip covers part
     of the new dates, say) keeps the payslip they have and is named. Does not commit."""
     from app.services import pay_period, payroll_month
@@ -495,6 +540,8 @@ def redraft_month(db, client_id, month):
     for p in [p for p in old if p.employee_id in able]:
         was = typed.setdefault(p.employee_id, {"bonus": 0.0, "advance_recovery": 0.0, "extras": []})
         was["extras"] += extras_on(p.lines)
+        if p.tax_typed:
+            was["tax_amount"] = was.get("tax_amount", 0.0) + (p.tax_amount or 0)
         was["bonus"] += p.bonus or 0
         was["advance_recovery"] += p.advance_recovery or 0
         notes[p.employee_id] = p.notes or notes.get(p.employee_id, "")

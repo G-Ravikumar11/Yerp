@@ -29,11 +29,13 @@ function List({ title, items, total }: { title: string; items: PayItem[]; total:
 }
 
 /** Everything one person's pay is made of in a run, and where HR changes it: their structure for good, or this month alone. */
-export function PersonPay({ row, extras, stale, busy, onExtras, onRecalculate }: {
+export function PersonPay({ row, extras, stale, busy, onExtras, onRecalculate, onStructure }: {
   row: PreviewRow; extras: PayExtra[]; stale: boolean; busy: boolean; onExtras: (rows: PayExtra[]) => void; onRecalculate: () => void
+  /** Their own structure was saved, so their pay is to be worked out on it. */
+  onStructure: () => void
 }) {
   const [editing, setEditing] = useState(false)
-  if (editing) return <div className="whitespace-normal text-left font-normal"><SalaryEditor employeeId={row.employee_id} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); onRecalculate() }} /></div>
+  if (editing) return <div className="whitespace-normal text-left font-normal"><SalaryEditor employeeId={row.employee_id} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); onStructure() }} /></div>
   return (
     <div className="grid gap-4 whitespace-normal rounded-lg border border-border bg-muted/30 p-4 text-left font-normal">
       <div className="grid gap-6 md:grid-cols-2">
@@ -43,8 +45,9 @@ export function PersonPay({ row, extras, stale, busy, onExtras, onRecalculate }:
       <p className="text-sm">{row.reimbursement > 0 && <>Expense claims paid with it: {formatINR(row.reimbursement)}. </>}Net pay <strong>{formatINR(row.net_pay)}</strong>{stale && <span className="text-warning"> before the change you just made: press Recalculate</span>}</p>
       <section aria-label="Only for this month" className="border-t border-border pt-3">
         <h4 className="text-[13px] font-semibold">Only for this month</h4>
-        <p className="mb-2 text-[13px] text-muted-foreground">On top of the salary, or off it. Not reduced for days lost.</p>
-        <Extras rows={extras} onChange={onExtras} who={row.name} />
+        {row.has_lines === false
+          ? <p className="text-[13px] text-muted-foreground">They have no monthly salary to add to or take from. Give them one with Change salary structure.</p>
+          : <><p className="mb-2 text-[13px] text-muted-foreground">On top of the salary, or off it. Not reduced for days lost.</p><Extras rows={extras} onChange={onExtras} who={row.name} /></>}
       </section>
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
         <Button size="sm" variant="outline" onClick={() => setEditing(true)}><SlidersHorizontal /> Change salary structure</Button>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Download, Lock, LockOpen } from 'lucide-react'
+import { Download, ListChecks, Lock, LockOpen } from 'lucide-react'
 import { Badge, Button, ConfirmDialog, Field, Input, Select } from '@/components/ui'
 import { BANK_LAYOUTS, EXPORTS, exportUrl, monthTone, moveMonth, payKeys, redraftMonth, reopenMonth, reworkMonth, usePayrollMonths, type ExportKind, type MonthStatus, type PayrollMonth } from '@/api/payroll'
 import { ledgerKeys, useAccounts } from '@/api/ledger'
@@ -11,6 +11,7 @@ import { useSession } from '@/lib/session'
 import { formatINR } from '@/lib/utils'
 import { toast } from '@/stores/toast'
 import { dayMonthYear, monthName as label } from './period'
+import { ReviewDraftsModal } from './ReviewDraftsModal'
 
 /** The next step from each status, what its button says, and what to warn about before taking it. */
 const NEXT: Partial<Record<MonthStatus, { action: 'approve' | 'pay' | 'lock'; button: string; title: string; warn: string }>> = {
@@ -55,6 +56,7 @@ export function MonthPanel() {
   const [reopening, setReopening] = useState(false)
   const [redrafting, setRedrafting] = useState(false)
   const [reworking, setReworking] = useState(false)
+  const [reviewing, setReviewing] = useState(false)
   const [refused, setRefused] = useState<{ kind: ExportKind; detail: string } | null>(null)
   const [busy, setBusy] = useState<ExportKind | null>(null)
   // The bank's layout for the salary file, and the account the salary goes out of (the ICICI and Axis layouts name it).
@@ -110,6 +112,7 @@ export function MonthPanel() {
         {m && <span className="text-[13px] text-muted-foreground">{m.payslips ?? 0} payslip{m.payslips === 1 ? '' : 's'}, net {formatINR(m.net_pay ?? 0)}</span>}
         {m?.period_start && <span className="text-[13px] text-muted-foreground">{dayMonthYear(m.period_start)} to {dayMonthYear(m.period_end)}</span>}
         <div className="ml-auto flex flex-wrap gap-2">
+          {m?.status === 'Draft' && canManage && (m.payslips ?? 0) > 0 && <Button size="sm" variant="outline" onClick={() => setReviewing(true)}><ListChecks /> Review drafts</Button>}
           {next && <Button size="sm" onClick={() => setConfirming(true)}>{next.button}</Button>}
           {m?.status === 'Locked' && masterOr('payroll.reopen') && <Button size="sm" variant="outline" onClick={() => setReopening(true)}><LockOpen /> Reopen month</Button>}
         </div>
@@ -159,7 +162,8 @@ export function MonthPanel() {
           </div>
         )}
       </ConfirmDialog>}
-      <ConfirmDialog open={reworking} onOpenChange={setReworking} title={`Work out ${month ? label(month) : 'the month'}'s payslips again?`} description="Each one is brought to the employee's full salary for its paid days. The days, overtime, bonus, advance and amounts typed for a component such as HRA stay; PF, ESI and tax are worked out again, a tax amount typed by hand included." confirmLabel="Work them out again" loading={rework.isPending} onConfirm={() => rework.mutate()} />
+      <ReviewDraftsModal month={reviewing ? month : null} onClose={() => setReviewing(false)} />
+      <ConfirmDialog open={reworking} onOpenChange={setReworking} title={`Work out ${month ? label(month) : 'the month'}'s payslips again?`} description="Each one is brought to the employee's full salary for its paid days. The days, overtime, bonus, advance and amounts typed for a component such as HRA stay; PF, ESI and tax are worked out again, except a tax amount typed by hand." confirmLabel="Work them out again" loading={rework.isPending} onConfirm={() => rework.mutate()} />
       <ConfirmDialog open={redrafting} onOpenChange={setRedrafting} title={`Make ${month ? label(month) : 'the month'}'s payslips again?`} description={`The drafts made for other dates are replaced with new ones for ${dayMonthYear(m?.period_start)} to ${dayMonthYear(m?.period_end)}, with new numbers. Bonus, advance taken back and notes are kept; anything else typed on them is worked out again.`} confirmLabel="Make them again" loading={redraft.isPending} onConfirm={() => redraft.mutate()} />
       <ConfirmDialog open={reopening} onOpenChange={setReopening} title={`Reopen ${month ? label(month) : 'the month'}?`} description="It goes back to Paid, so its payslips can be corrected. The reason is kept in the audit log." confirmLabel="Reopen month" tone="danger"
         reason={{ label: 'Why is it being reopened?', placeholder: 'For example: wrong PF on two payslips', required: true }} loading={reopen.isPending} onConfirm={(reason) => reopen.mutate(reason)} />

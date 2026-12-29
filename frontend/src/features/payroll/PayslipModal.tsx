@@ -74,6 +74,16 @@ export function PayslipModal({ id, onClose }: { id: number | null; onClose: () =
               <Button loading={saveDays.isPending} disabled={days === null || days === p.paid_days} onClick={() => saveDays.mutate()}>Save days</Button>
             </section>
           )}
+          {!p.lines?.length && p.status !== 'Paid' && p.employee_id && (
+            <section aria-label="Salary structure" className="mt-5 rounded-lg border border-border p-4">
+              {structure ? <SalaryEditor employeeId={p.employee_id} onCancel={() => setStructure(false)} onSaved={() => { setStructure(false); rework.mutate() }} /> : (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="max-w-md text-[13px] text-muted-foreground">This payslip was not made from a monthly salary. Give them one, and it is worked out for the days they came.</p>
+                  <Button variant="outline" onClick={() => setStructure(true)}><SlidersHorizontal /> Change salary structure</Button>
+                </div>
+              )}
+            </section>
+          )}
           {!!p.lines?.length && p.status !== 'Paid' && (
             <section aria-label="Only for this month" className="mt-5 rounded-lg border border-border p-4">
               <h3 className="text-sm font-semibold">Add-ons and deductions, only for this month</h3>

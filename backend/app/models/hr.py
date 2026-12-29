@@ -154,6 +154,7 @@ class DBPayslip(Base):
     gross_pay = Column(Float, default=0.0)
 
     tax_amount = Column(Float, default=0.0)
+    tax_typed = Column(Boolean, default=False)       # the tax is HR's own figure, kept until they clear it
     insurance = Column(Float, default=0.0)
     retirement = Column(Float, default=0.0)
     other_deductions = Column(Float, default=0.0)

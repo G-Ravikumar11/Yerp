@@ -234,10 +234,16 @@ export const createPayslip = (b: PayslipInput, allowOverlap: boolean) => post<{ 
 export type RunPeriod = { period_start: string; period_end: string; pay_date: string }
 /** Figures HR may type over a previewed row; the rest follow from them and the salary structure. */
 /** Figures typed over the worked-out ones; null is a box left empty, which goes back to the worked-out figure. */
-export type RunOverride = Partial<Record<'bonus' | 'overtime_hours' | 'hours_worked' | 'tax_amount' | 'advance_recovery' | 'paid_days', number | null>> & { extras?: PayExtra[] }
+export type RunOverride = Partial<Record<'bonus' | 'overtime_hours' | 'hours_worked' | 'tax_amount' | 'advance_recovery' | 'paid_days', number | null>> & {
+  extras?: PayExtra[]
+  /** Their salary structure changed: a draft is worked out again on it. */
+  refill?: boolean
+}
 export interface PreviewRow {
   /** The full monthly salary on their record; null for somebody paid by the hour. */
   monthly_salary?: number | null
+  /** In a review of drafts: the payslip itself, whether it was emailed, whether it has pay lines, and its month's own add-ons. */
+  payslip_id?: number; number?: string; sent?: boolean; has_lines?: boolean; extras?: PayExtra[]
   /** Everything the net is made of, by name. */
   earnings?: PayItem[]
   deductions?: PayItem[]
@@ -249,7 +255,7 @@ export interface PreviewRow {
   /** Expense claims on the salary that this payslip will carry (non-taxable, added to the net). */
   reimbursement: number
 }
-export interface PayrollPreview { rows: PreviewRow[]; skipped: { name: string; reason: string }[]; warnings: { employee_id?: number; name: string; reason: string }[]; total_gross: number; total_net: number }
+export interface PayrollPreview { rows: PreviewRow[]; skipped: { name: string; reason: string }[]; warnings: { payslip_id?: number; employee_id?: number; name: string; reason: string }[]; total_gross: number; total_net: number }
 const runBody = (b: RunPeriod, employeeIds?: number[], overrides?: Record<number, RunOverride>) => ({ ...b, include_attendance_hours: true, skip_existing: true, employee_ids: employeeIds, overrides })
 /** What the run would pay each person, worked out and thrown away. Master or HR only, on the server. */
 export const previewPayroll = (b: RunPeriod, employeeIds?: number[], overrides?: Record<number, RunOverride>) => post<PayrollPreview>('/api/payroll/preview', runBody(b, employeeIds, overrides))
@@ -310,6 +316,11 @@ export const savePayPeriod = (start_day: number, from_month: string, first_start
 export interface RedraftResult { message: string; created: { name: string }[]; kept: { number: string; name: string; reason: string }[] }
 export interface ReworkResult { message: string; changed: { name: string }[]; kept: { number: string; name: string; reason: string }[] }
 export const reworkMonth = (month: string) => post<ReworkResult>('/api/payroll/month/rework', { month })
+export interface MonthReview { month: string; rows: PreviewRow[]; warnings: { payslip_id: number; name: string; reason: string }[]; message: string }
+/** A draft month's payslips as the rows of a run. */
+export const useMonthReview = (month: string) => useQuery({ queryKey: k('review', month), queryFn: () => get<MonthReview>(`/api/payroll/month/review?month=${month}`), refetchOnWindowFocus: false })
+/** Works out HR's changes to the drafts, by payslip, and with `save` keeps them: all or none. */
+export const reviewMonth = (month: string, edits: Record<number, RunOverride>, save: boolean) => post<MonthReview>('/api/payroll/month/review', { month, edits, save })
 export const redraftMonth = (month: string) => post<RedraftResult>('/api/payroll/month/redraft', { month })
 
 /* --- Leaving, tax and leave: full and final, Form 16, the leave ledger -------------------------------------------- */

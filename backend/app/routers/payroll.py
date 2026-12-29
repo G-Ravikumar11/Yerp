@@ -40,7 +40,7 @@ from app.services.email import TRACKING_PIXEL
 from app.services.salary_structure import (BASES, COUNTS_AS, KINDS, attach_lines, components, default_counts_as, ensure_structure, percent_total,
                                            clean_extras, clean_parts, extras_on, once_line, person_structure, save_own, ONCE,
                                            structure_lines)
-from app.services.payroll import pay_basis, proration_applies, record_days, compute_payslip_figures, find_overlapping_payslip, auto_payroll_enabled, off_salary, refill, rework_month, generate_payroll, pay_period_days, redraft_month, set_auto_payroll, PAYROLL_RUN_OVERRIDES
+from app.services.payroll import pay_basis, proration_applies, record_days, review_rows, compute_payslip_figures, find_overlapping_payslip, auto_payroll_enabled, off_salary, refill, rework_month, generate_payroll, pay_period_days, redraft_month, set_auto_payroll, PAYROLL_RUN_OVERRIDES
 from app.services.wallet_ai import require_credit
 from app.validators.common import validate_email_address
 
@@ -489,6 +489,75 @@ def redraft_payroll_month(request: Request, body: dict = None, db: Session = Dep
     return {"message": "%d payslip(s) made again" % len(done["created"]), **done}
 
 
+def _drafts(db, client, month):
+    """A Draft month's payslips still open to change (one paid on its own is not)."""
+    if payroll_month.status_of(db, client.id, month) != payroll_month.DRAFT:
+        raise HTTPException(status_code=409, detail="Payroll for %s is no longer a draft, so it is not open for review." % month)
+    return [p for p in payroll_month.payslips_of(db, client.id, month) if p.status != "Paid"]
+
+
+@router.get("/api/payroll/month/review")
+def get_month_review(request: Request, month: str = "", db: Session = Depends(get_read_db)):
+    """A draft month's payslips in one table, with everything each net is made of, for HR to go through before approving."""
+    client = require_payroll_editor(request, db)
+    month = payroll_month.clean_month(month)
+    rows, warnings = review_rows(db, client.id, _drafts(db, client, month))
+    return {"month": month, "rows": rows, "warnings": warnings}
+
+
+def _review_edit(raw):
+    """One payslip's changes from the review, checked: the figures HR may type (PAYROLL_RUN_OVERRIDES), the month's add-ons
+    and deductions, and `refill` for a changed salary structure. An emptied tax goes back to being worked out."""
+    raw, out = raw if isinstance(raw, dict) else {}, {}
+    for key in PAYROLL_RUN_OVERRIDES:
+        if key not in raw or (raw[key] in (None, "") and key != "tax_amount"):
+            continue
+        try:
+            out[key] = float(raw[key] or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="%s must be a number." % key.replace("_", " ").capitalize())
+        if not 0 <= out[key] < 1e9:
+            raise HTTPException(status_code=400, detail="%s cannot be negative." % key.replace("_", " ").capitalize())
+    if "extras" in raw:
+        out["extras"] = clean_extras(raw["extras"])
+    if raw.get("refill"):
+        out["refill"] = True
+    return out
+
+
+@router.post("/api/payroll/month/review")
+def post_month_review(request: Request, body: dict = None, db: Session = Depends(get_db)):
+    """Works out, and with `save` keeps, HR's changes to a draft month: {month, edits: {payslip id: {...}}, save}. Answers with
+    the changed payslips' rows. All of them are saved or, when one is refused, none."""
+    client = require_payroll_editor(request, db)
+    body = body or {}
+    month, save = _month_from(body), body.get("save") is True
+    slips = {str(p.id): p for p in _drafts(db, client, month)}
+    edits = body.get("edits") if isinstance(body.get("edits"), dict) else {}
+    changed = []
+    try:
+        for sid, raw in edits.items():
+            ps = slips.get(str(sid))
+            if ps is None:
+                raise HTTPException(status_code=409, detail="One of these payslips was deleted or paid meanwhile. Open the review again.")
+            emp = db.get(models.DBEmployee, ps.employee_id)
+            who, was = "%s %s" % (emp.first_name, emp.last_name), ps.net_pay or 0
+            try:
+                _apply_edit(request, db, client, ps, emp, _review_edit(raw))
+            except HTTPException as exc:
+                raise HTTPException(status_code=exc.status_code, detail="%s: %s" % (who, exc.detail))
+            log_audit(db, client.id, "payslip_updated", "payslip", ps.id, ps.number, "Reviewed: net %.2f to %.2f" % (was, ps.net_pay or 0), request)
+            changed.append(ps)
+        rows, warnings = review_rows(db, client.id, changed)
+        if save:
+            db.commit()
+    finally:
+        if not save:
+            db.rollback()
+    return {"month": month, "rows": rows, "warnings": warnings, "saved": len(changed) if save else 0,
+            "message": "%d payslip%s saved" % (len(changed), "" if len(changed) == 1 else "s") if save else ""}
+
+
 @router.post("/api/payroll/month/rework")
 def rework_payroll_month(request: Request, body: dict = None, db: Session = Depends(get_db)):
     """Works out again a draft month's payslips that do not come to the salary on the employee's record."""
@@ -901,7 +970,17 @@ def update_payslip(ps_id: int, request: Request, body: dict = None, db: Session 
     for key in PAYSLIP_META_FIELDS:
         if key in body and body[key] is not None:
             setattr(ps, key, body[key])
+    _apply_edit(request, db, client, ps, emp, body)
+    log_audit(db, client.id, "payslip_updated", "payslip", ps.id, ps.number, f"Net: {ps.net_pay:.2f}", request)
+    db.commit()
+    return {
+        "message": "Payslip updated",
+        "gross_pay": ps.gross_pay, "total_deductions": ps.total_deductions, "net_pay": ps.net_pay,
+    }
 
+
+def _apply_edit(request, db, client, ps, emp, body):
+    """Changes a payslip's pay as `body` asks and works its totals out again. Does not commit."""
     if body.get("reapply_structure"):
         factor = ps.paid_days / ps.working_days if (ps.working_days or 0) > 0 else 1.0     # the paid days it was made with
         fresh = structure_lines(db, client.id, employee_on(db, emp, ps.period_end), factor=factor,
@@ -909,6 +988,8 @@ def update_payslip(ps_id: int, request: Request, body: dict = None, db: Session 
         if fresh is None:
             raise HTTPException(status_code=400, detail="The salary structure does not apply to this employee: it needs a monthly salary.")
         attach_lines(ps, emp, fresh)
+    if body.get("refill") and not refill(db, ps, employee_on(db, emp, ps.period_end)):
+        raise HTTPException(status_code=400, detail="The salary structure does not apply to this employee: it needs a monthly salary.")
     if "extras" in body:
         # The add-ons and deductions of this month alone, all of them: what is sent replaces what was there.
         if not ps.lines:
@@ -917,8 +998,6 @@ def update_payslip(ps_id: int, request: Request, body: dict = None, db: Session 
         last = max((l.sort_order or 0) for l in ps.lines)
         ps.lines = [l for l in ps.lines if l.basis != ONCE] + [
             models.DBPayslipLine(client_id=ps.client_id, employee_id=emp.id, **{**x, "sort_order": last + i}) for i, x in enumerate(wanted, start=1)]
-    if body.get("refill") and not refill(db, ps, employee_on(db, emp, ps.period_end)):
-        raise HTTPException(status_code=400, detail="The salary structure does not apply to this employee: it needs a monthly salary.")
     lines = list(ps.lines) or None
     prorated_pay = _correct_days(request, db, client, ps, emp, lines, body["paid_days"]) if body.get("paid_days") is not None else {}
     if body.get("paid_days") is not None and lines:
@@ -947,25 +1026,19 @@ def update_payslip(ps_id: int, request: Request, body: dict = None, db: Session 
                                                         "reopen the payslip first to change it." % ps.number)
         inputs["advance_recovery"] = staff_advances.check_recovery(db, client.id, emp, body["advance_recovery"], exclude_id=ps.id)
     if not lines:
-        # PF, ESI and TDS worked out on the old gross would be stale now: they follow the new one unless typed again.
-        for key in ("retirement", "insurance", "tax_amount"):
+        # PF and ESI worked out on the old gross would be stale now: they follow the new one unless typed again. With lines,
+        # the lines own them, and the basic pay, allowances and other deductions.
+        for key in ("retirement", "insurance"):
             if body.get(key) is None:
                 inputs[key] = 0
-    if lines:
-        # The lines own the basic pay, allowances, PF, insurance and other deductions. The tax follows the new gross
-        # unless it was given.
-        inputs["tax_amount"] = body.get("tax_amount")
+        if body.get("hours_worked") is not None and body.get("basic_salary") is None and (emp.salary or 0) <= 0:
+            inputs["basic_salary"] = 0              # paid by the hour: the basic pay is the new hours'
+    # The tax follows the new gross, unless HR typed one, now or before; an empty one puts it back to being worked out.
+    inputs["tax_amount"] = body["tax_amount"] if "tax_amount" in body else ps.tax_amount if ps.tax_typed else None
 
     tds = tds_function(db, client.id, employee_on(db, emp, ps.period_end), ps.period_end, exclude_id=ps.id)
     for key, val in compute_payslip_figures(emp, inputs, lines, tds).items():
         setattr(ps, key, val)
-
-    log_audit(db, client.id, "payslip_updated", "payslip", ps.id, ps.number, f"Net: {ps.net_pay:.2f}", request)
-    db.commit()
-    return {
-        "message": "Payslip updated",
-        "gross_pay": ps.gross_pay, "total_deductions": ps.total_deductions, "net_pay": ps.net_pay,
-    }
 
 
 @router.post("/api/payslips/{ps_id}/mark-paid")
