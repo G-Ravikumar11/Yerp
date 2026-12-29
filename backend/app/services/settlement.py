@@ -71,7 +71,7 @@ def gratuity(basic, start, last):
 def last_basic(db, emp, salary):
     """The Basic of the last salary: the structure's Basic share of it, or all of it without a structure."""
     from app.services.salary_structure import structure_lines
-    lines = structure_lines(db, emp.client_id, SimpleNamespace(salary=salary, pay_frequency=emp.pay_frequency), preview=True)
+    lines = structure_lines(db, emp.client_id, SimpleNamespace(id=emp.id, salary=salary, pay_frequency=emp.pay_frequency), preview=True)
     if lines:
         basic = sum(l["amount"] for l in lines if l["kind"] == "earning" and l["counts_as"] == "basic")
         if basic > 0:

@@ -90,6 +90,7 @@ export const monthTone = (status: MonthStatus | undefined) =>
 
 export interface PayslipDetail {
   id: number
+  employee_id?: number
   number: string
   employee: { full_name: string; employee_id: string; email: string; job_title: string; department_name: string; bank_name: string; bank_account: string; tax_id: string; start_date: string; work_location: string; uan_no?: string; esi_no?: string; aadhaar_masked?: string }
   days: { total: number; work: number; balance_leaves: number }
@@ -161,8 +162,22 @@ export interface PayDetails {
 }
 
 /** One line of a payslip made from the salary structure. */
-/** A share of the salary, typed by hand on a payslip, or whatever the others leave of the salary. */
-export type PayBasis = 'percent' | 'manual' | 'balance'
+/** A share of the salary, typed by hand on a payslip, whatever the others leave of the salary, so much a month (a person's
+ * own structure), or for one payslip alone. */
+export type PayBasis = 'percent' | 'manual' | 'balance' | 'fixed' | 'once'
+/** An add-on or deduction for one payslip alone. */
+export interface PayExtra { name: string; kind: 'earning' | 'deduction'; amount: number }
+/** One thing a net pay is made of, and how it was worked out ('law' for PF, ESI and the taxes). */
+export interface PayItem { name: string; amount: number; basis: string; percent: number }
+/** One part of a person's own salary structure. */
+export interface SalaryPart { name: string; kind: 'earning' | 'deduction'; basis: 'percent' | 'fixed' | 'balance'; percent: number; amount: number; counts_as: string }
+export interface PersonStructure {
+  employee_id: number; name: string
+  /** Their own structure; false while they are on the company's. */
+  own: boolean
+  salary: number; monthly: boolean; parts: SalaryPart[]
+  pf_enabled: boolean; esi_enabled: boolean; pt_enabled: boolean
+}
 export interface PayLine { id: number; name: string; kind: 'earning' | 'deduction'; basis: PayBasis; percent: number; counts_as: string; amount: number }
 /** One component of the company's salary structure. */
 export interface SalaryComponent { id: number; name: string; kind: 'earning' | 'deduction'; basis: PayBasis; percent: number; counts_as: string; is_active: boolean; sort_order: number }
@@ -201,21 +216,31 @@ export const useSalaryStructure = (enabled = true) => useQuery({ queryKey: k('st
 export const addComponent = (b: ComponentInput) => post<{ message?: string }>('/api/salary-structure', b)
 export const saveComponent = (id: number, b: ComponentInput) => put<{ message?: string }>(`/api/salary-structure/${id}`, b)
 export const removeComponent = (id: number) => del<{ message?: string }>(`/api/salary-structure/${id}`)
+export const usePersonStructure = (id: number) => useQuery({ queryKey: k('person-structure', id), queryFn: () => get<PersonStructure>(`/api/employees/${id}/salary-structure`), refetchOnWindowFocus: false })
+export const savePersonStructure = (id: number, b: { parts: SalaryPart[]; pf_enabled: boolean; esi_enabled: boolean; pt_enabled: boolean; salary?: number }) => put<PersonStructure & { message: string }>(`/api/employees/${id}/salary-structure`, b)
+export const resetPersonStructure = (id: number) => del<PersonStructure & { message: string }>(`/api/employees/${id}/salary-structure`)
 export const reorderComponents = (ids: number[]) => post<{ message?: string }>('/api/salary-structure/reorder', { ids })
 /** HR types an amount on a payslip's own line (HRA, say), or brings the payslip up to date with the structure. */
 export const savePayslipLines = (id: number, lines: { id: number; amount: number }[]) => put<{ message?: string }>(`/api/payslips/${id}`, { lines })
 /** Corrects the paid days of a payslip already made; the server works its pay out again. */
 export const savePaidDays = (id: number, paid_days: number) => put<{ net_pay: number }>(`/api/payslips/${id}`, { paid_days })
+/** Replaces the add-ons and deductions a payslip carries for its month alone. */
+export const savePayslipExtras = (id: number, extras: PayExtra[]) => put<{ net_pay: number }>(`/api/payslips/${id}`, { extras })
+/** Works a draft payslip out again on the person's structure as it is now, keeping its days and what was typed on it. */
+export const refillPayslip = (id: number) => put<{ net_pay: number }>(`/api/payslips/${id}`, { refill: true })
 export const reapplyStructure = (id: number) => put<{ message?: string }>(`/api/payslips/${id}`, { reapply_structure: true })
 
 export const createPayslip = (b: PayslipInput, allowOverlap: boolean) => post<{ message?: string }>(`/api/payslips${allowOverlap ? '?allow_overlap=true' : ''}`, b)
 export type RunPeriod = { period_start: string; period_end: string; pay_date: string }
 /** Figures HR may type over a previewed row; the rest follow from them and the salary structure. */
 /** Figures typed over the worked-out ones; null is a box left empty, which goes back to the worked-out figure. */
-export type RunOverride = Partial<Record<'bonus' | 'overtime_hours' | 'hours_worked' | 'tax_amount' | 'advance_recovery' | 'paid_days', number | null>>
+export type RunOverride = Partial<Record<'bonus' | 'overtime_hours' | 'hours_worked' | 'tax_amount' | 'advance_recovery' | 'paid_days', number | null>> & { extras?: PayExtra[] }
 export interface PreviewRow {
   /** The full monthly salary on their record; null for somebody paid by the hour. */
   monthly_salary?: number | null
+  /** Everything the net is made of, by name. */
+  earnings?: PayItem[]
+  deductions?: PayItem[]
   employee_id: number; name: string; hours_worked: number; overtime_hours: number; bonus: number; tax_amount: number
   basic_salary: number; allowances: number; gross_pay: number; total_deductions: number; net_pay: number
   working_days: number | null; paid_days: number | null; lop_days: number | null
@@ -224,7 +249,7 @@ export interface PreviewRow {
   /** Expense claims on the salary that this payslip will carry (non-taxable, added to the net). */
   reimbursement: number
 }
-export interface PayrollPreview { rows: PreviewRow[]; skipped: { name: string; reason: string }[]; warnings: { name: string; reason: string }[]; total_gross: number; total_net: number }
+export interface PayrollPreview { rows: PreviewRow[]; skipped: { name: string; reason: string }[]; warnings: { employee_id?: number; name: string; reason: string }[]; total_gross: number; total_net: number }
 const runBody = (b: RunPeriod, employeeIds?: number[], overrides?: Record<number, RunOverride>) => ({ ...b, include_attendance_hours: true, skip_existing: true, employee_ids: employeeIds, overrides })
 /** What the run would pay each person, worked out and thrown away. Master or HR only, on the server. */
 export const previewPayroll = (b: RunPeriod, employeeIds?: number[], overrides?: Record<number, RunOverride>) => post<PayrollPreview>('/api/payroll/preview', runBody(b, employeeIds, overrides))

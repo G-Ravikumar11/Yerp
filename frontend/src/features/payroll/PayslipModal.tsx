@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Download, Mail, Printer } from 'lucide-react'
+import { Download, Mail, Printer, SlidersHorizontal } from 'lucide-react'
 import { Badge, Button, ConfirmDialog, Modal, NumField, Skeleton } from '@/components/ui'
-import { deletePayslip, emailPayslip, markPaid, payKeys, payslipFile, payslipTone, reapplyStructure, reopenPayslip, savePaidDays, savePayslipLines, usePayslip, type PayLine } from '@/api/payroll'
+import { deletePayslip, emailPayslip, markPaid, payKeys, payslipFile, payslipTone, reapplyStructure, reopenPayslip, savePaidDays, refillPayslip, savePayslipExtras, savePayslipLines, usePayslip, type PayExtra, type PayLine } from '@/api/payroll'
 import { useAction } from '@/lib/mutate'
 import { formatDate } from '@/lib/format'
 import { formatINR } from '@/lib/utils'
+import { Extras, filled } from './Extras'
 import { payslipHtml, printPayslip } from './print'
+import { SalaryEditor } from './SalaryEditor'
 
 export function PayslipModal({ id, onClose }: { id: number | null; onClose: () => void }) {
   const q = usePayslip(id)
@@ -15,7 +17,10 @@ export function PayslipModal({ id, onClose }: { id: number | null; onClose: () =
   const [amounts, setAmounts] = useState<Record<number, number>>({})
   useEffect(() => { setAmounts(Object.fromEntries((p?.lines ?? []).map((l) => [l.id, l.amount]))) }, [p])
   const [days, setDays] = useState<number | null>(null)      // paid days being typed; null is the payslip's own
-  useEffect(() => { setDays(null) }, [p])
+  const [extras, setExtras] = useState<PayExtra[] | null>(null)      // the month's add-ons being typed; null is the payslip's own
+  const [structure, setStructure] = useState(false)
+  useEffect(() => { setDays(null); setExtras(null) }, [p])
+  const own = (p?.lines ?? []).filter((l) => l.basis === 'once').map(({ name, kind, amount }) => ({ name, kind, amount }))
   // Changing one earning moves the balance the other way, so the earnings still come to what they did.
   const balance = p?.lines?.find((l) => l.kind === 'earning' && l.basis === 'balance')
   const type = (line: PayLine, n: number) => setAmounts((a) => {
@@ -32,6 +37,9 @@ export function PayslipModal({ id, onClose }: { id: number | null; onClose: () =
   const reopen = useAction(() => reopenPayslip(id as number), { ...refresh, success: 'Payslip reopened' })
   const saveLines = useAction(() => savePayslipLines(id as number, (p?.lines ?? []).map((l) => ({ id: l.id, amount: amounts[l.id] ?? l.amount }))), { ...refresh, success: 'Amounts saved' })
   const saveDays = useAction(() => savePaidDays(id as number, days as number), { ...refresh, success: (r) => `Paid days saved, net ${formatINR(r.net_pay)}` })
+  const net = (r: { net_pay: number }) => `Saved, net ${formatINR(r.net_pay)}`
+  const saveExtras = useAction(() => savePayslipExtras(id as number, filled(extras ?? [])), { ...refresh, success: net })
+  const rework = useAction(() => refillPayslip(id as number), { ...refresh, success: net })
   const refill = useAction(() => reapplyStructure(id as number), { ...refresh, success: 'Brought up to date with the salary structure' })
   const mail = useAction(() => emailPayslip(id as number), { ...refresh, success: (r) => r.message || 'Payslip emailed' })
   const remove = useAction((force: boolean) => deletePayslip(id as number, force), { invalidate: [['payroll', 'list']], success: 'Payslip deleted', onSuccess: () => { setDeleting(false); onClose() } })
@@ -67,13 +75,25 @@ export function PayslipModal({ id, onClose }: { id: number | null; onClose: () =
             </section>
           )}
           {!!p.lines?.length && p.status !== 'Paid' && (
+            <section aria-label="Only for this month" className="mt-5 rounded-lg border border-border p-4">
+              <h3 className="text-sm font-semibold">Add-ons and deductions, only for this month</h3>
+              <p className="mb-3 mt-1 text-[13px] text-muted-foreground">On top of the salary, or off it. PF, ESI and tax are worked out again.</p>
+              <Extras rows={extras ?? own} onChange={setExtras} who={p.employee.full_name} />
+              <div className="mt-3 flex flex-wrap justify-end gap-2">
+                {!structure && <Button variant="outline" onClick={() => setStructure(true)}><SlidersHorizontal /> Change salary structure</Button>}
+                <Button loading={saveExtras.isPending} disabled={extras === null} onClick={() => saveExtras.mutate()}>Save add-ons</Button>
+              </div>
+              {structure && p.employee_id && <div className="mt-4"><SalaryEditor employeeId={p.employee_id} onCancel={() => setStructure(false)} onSaved={() => { setStructure(false); rework.mutate() }} /></div>}
+            </section>
+          )}
+          {!!p.lines?.length && p.status !== 'Paid' && (
             <section aria-label="Pay components" className="mt-5 rounded-lg border border-border p-4">
               <h3 className="text-sm font-semibold">Pay components</h3>
               <p className="mb-3 mt-1 text-[13px] text-muted-foreground">Worked out from the salary structure when this payslip was made. {balance ? `An amount typed on another earning comes out of ${balance.name}, so the pay still comes to the salary. To pay more, raise ${balance.name} itself.` : 'Type the ones that have no formula, or change any amount, then save.'}</p>
               <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-                {p.lines.map((l) => (
+                {p.lines.filter((l) => l.basis !== 'once').map((l) => (
                   <label key={l.id} className="block text-[13px]">
-                    <span className="mb-1 block text-muted-foreground">{l.name} <span className="text-[11px]">({l.kind === 'earning' ? 'earning' : 'deduction'}{l.basis === 'percent' ? `, ${l.percent}%` : l.basis === 'balance' ? ', the rest' : ', typed'})</span></span>
+                    <span className="mb-1 block text-muted-foreground">{l.name} <span className="text-[11px]">({l.kind === 'earning' ? 'earning' : 'deduction'}{l.basis === 'percent' ? `, ${l.percent}%` : l.basis === 'balance' ? ', the rest' : l.basis === 'fixed' ? ', fixed' : l.basis === 'once' ? ', this month' : ', typed'})</span></span>
                     <NumField aria-label={l.name} value={amounts[l.id] ?? l.amount} onValue={(n) => type(l, n)} />
                   </label>
                 ))}

@@ -95,6 +95,7 @@ from app.models.hr import (
     DBEmployee,
     DBPayslip,
     DBPayComponent,
+    DBEmployeePayPart,
     DBPayslipLine,
     DBSalaryRevision,
     DBOnboardingItem,

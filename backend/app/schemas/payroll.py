@@ -1,5 +1,5 @@
 """What the payroll endpoints are sent."""
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel
 
@@ -34,5 +34,6 @@ class PayrollRunRequest(BaseModel):
     employee_ids: Optional[List[int]] = None
     include_attendance_hours: Optional[bool] = True
     skip_existing: Optional[bool] = True
-    # employee id -> figures HR typed over the previewed ones (bonus, overtime_hours, hours_worked, tax_amount, advance_recovery)
-    overrides: Optional[Dict[int, Dict[str, Optional[float]]]] = None
+    # employee id -> figures HR typed over the previewed ones (bonus, overtime_hours, hours_worked, tax_amount, advance_recovery,
+    # paid_days), and `extras`, a list of {name, kind, amount}: add-ons and deductions for this payslip alone
+    overrides: Optional[Dict[int, Dict[str, Any]]] = None

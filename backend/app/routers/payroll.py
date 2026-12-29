@@ -38,6 +38,7 @@ from app.schemas.invoicing import SendInvoiceEmail
 from app.schemas.payroll import PayrollRunRequest, PayslipCreate
 from app.services.email import TRACKING_PIXEL
 from app.services.salary_structure import (BASES, COUNTS_AS, KINDS, attach_lines, components, default_counts_as, ensure_structure, percent_total,
+                                           clean_extras, clean_parts, extras_on, once_line, person_structure, save_own, ONCE,
                                            structure_lines)
 from app.services.payroll import pay_basis, proration_applies, record_days, compute_payslip_figures, find_overlapping_payslip, auto_payroll_enabled, off_salary, refill, rework_month, generate_payroll, pay_period_days, redraft_month, set_auto_payroll, PAYROLL_RUN_OVERRIDES
 from app.services.wallet_ai import require_credit
@@ -616,6 +617,62 @@ def delete_salary_component(component_id: int, request: Request, db: Session = D
     return {"message": "%s removed" % row.name}
 
 
+def _person(db, client, emp_id):
+    emp = db.query(models.DBEmployee).filter(models.DBEmployee.id == emp_id, models.DBEmployee.client_id == client.id).first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Employee not found")
+    return emp
+
+
+@router.get("/api/employees/{emp_id}/salary-structure")
+def get_person_structure(emp_id: int, request: Request, db: Session = Depends(get_read_db)):
+    """What this person's salary is made of: their own parts, or the company's until HR gives them their own."""
+    client = require_payroll_editor(request, db)
+    return person_structure(db, client.id, _person(db, client, emp_id))
+
+
+@router.put("/api/employees/{emp_id}/salary-structure")
+def put_person_structure(emp_id: int, request: Request, body: dict = None, db: Session = Depends(get_db)):
+    """HR decides what one person's salary is made of, from now on: {parts, pf_enabled, esi_enabled, pt_enabled}. `salary`
+    gives a first monthly salary to somebody who has none; an existing one changes on their record, as an increment."""
+    client = require_payroll_editor(request, db)
+    emp, body = _person(db, client, emp_id), body or {}
+    who = "%s %s" % (emp.first_name, emp.last_name)
+    if (emp.pay_frequency or "monthly") != "monthly":
+        raise HTTPException(status_code=400, detail="%s is not paid by the month. Change how they are paid on their record first." % who)
+    if (emp.salary or 0) <= 0:
+        try:
+            first = money(float(body.get("salary") or 0))
+        except (TypeError, ValueError):
+            first = 0.0
+        if not 0 < first <= 10000000:
+            raise HTTPException(status_code=400, detail="Give %s a monthly salary first." % who)
+        emp.salary = first
+        log_audit(db, client.id, "salary_set", "employee", emp.id, who, "Monthly salary set to %s" % money(first), request)
+    parts = clean_parts(body.get("parts"), emp.salary)
+    save_own(db, client.id, emp.id, parts)
+    for flag in ("pf_enabled", "esi_enabled", "pt_enabled"):
+        if isinstance(body.get(flag), bool):
+            setattr(emp, flag, body[flag])
+    off = [n for n, f in (("PF", "pf_enabled"), ("ESI", "esi_enabled"), ("Prof Tax", "pt_enabled")) if getattr(emp, f, None) is False]
+    log_audit(db, client.id, "salary_structure_person", "employee", emp.id, who, "; ".join(
+        "%s %s" % (p["name"], {"percent": "%g%%" % p["percent"], "fixed": "%.2f a month" % p["amount"]}.get(p["basis"], "the rest"))
+        for p in parts) + (". Not deducted: " + ", ".join(off) if off else ""), request)
+    db.commit()
+    return {"message": "Salary structure of %s saved" % who, **person_structure(db, client.id, emp)}
+
+
+@router.delete("/api/employees/{emp_id}/salary-structure")
+def reset_person_structure(emp_id: int, request: Request, db: Session = Depends(get_db)):
+    """Puts somebody back on the company's own structure."""
+    client = require_payroll_editor(request, db)
+    emp = _person(db, client, emp_id)
+    save_own(db, client.id, emp.id, [])
+    log_audit(db, client.id, "salary_structure_person", "employee", emp.id, "%s %s" % (emp.first_name, emp.last_name), "Back to the company's structure", request)
+    db.commit()
+    return {"message": "Back to the company's structure", **person_structure(db, client.id, emp)}
+
+
 @router.get("/api/payslips/register.xlsx")
 def download_payroll_register(request: Request, ids: str = "", month: str = "", from_month: str = "", to_month: str = "",
                               from_date: str = "", to_date: str = "", db: Session = Depends(get_read_db)):
@@ -847,10 +904,21 @@ def update_payslip(ps_id: int, request: Request, body: dict = None, db: Session 
 
     if body.get("reapply_structure"):
         factor = ps.paid_days / ps.working_days if (ps.working_days or 0) > 0 else 1.0     # the paid days it was made with
-        fresh = structure_lines(db, client.id, employee_on(db, emp, ps.period_end), factor=factor)
+        fresh = structure_lines(db, client.id, employee_on(db, emp, ps.period_end), factor=factor,
+                                extras=extras_on(ps.lines))
         if fresh is None:
             raise HTTPException(status_code=400, detail="The salary structure does not apply to this employee: it needs a monthly salary.")
         attach_lines(ps, emp, fresh)
+    if "extras" in body:
+        # The add-ons and deductions of this month alone, all of them: what is sent replaces what was there.
+        if not ps.lines:
+            raise HTTPException(status_code=400, detail="This payslip was made without a salary structure, so it has no lines to add to.")
+        wanted = [once_line(x) for x in clean_extras(body["extras"])]
+        last = max((l.sort_order or 0) for l in ps.lines)
+        ps.lines = [l for l in ps.lines if l.basis != ONCE] + [
+            models.DBPayslipLine(client_id=ps.client_id, employee_id=emp.id, **{**x, "sort_order": last + i}) for i, x in enumerate(wanted, start=1)]
+    if body.get("refill") and not refill(db, ps, employee_on(db, emp, ps.period_end)):
+        raise HTTPException(status_code=400, detail="The salary structure does not apply to this employee: it needs a monthly salary.")
     lines = list(ps.lines) or None
     prorated_pay = _correct_days(request, db, client, ps, emp, lines, body["paid_days"]) if body.get("paid_days") is not None else {}
     if body.get("paid_days") is not None and lines:

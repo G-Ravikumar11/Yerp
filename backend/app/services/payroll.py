@@ -16,7 +16,8 @@ from app.services.hr import resolve_basic_pay
 from app.services.salary_revisions import employee_on, salaries_on
 from app.services import claim_reimbursement, lop, staff_advances, statutory
 from app.services.income_tax import tds_function
-from app.services.salary_structure import apply_statutory, attach_lines, line_totals, refilled, structure_lines
+from app.services.salary_structure import (ONCE, apply_statutory, attach_lines, clean_extras, extras_on, line_totals, parts_of,
+                                           refilled, structure_lines)
 from app.services.holidays import custom_holidays
 from app.services.wallet_ai import require_credit
 
@@ -49,7 +50,9 @@ def compute_payslip_figures(emp, data, lines=None, tax_fn=None):
 
     ot_pay = money(ot_hours * ot_rate) if ot_hours > 0 else 0.0
     bonus = money(data.get("bonus") or 0)
+    once = 0.0                                      # add-ons for this month alone
     if lines is not None:
+        once = sum(x["amount"] for x in extras_on(lines) if x["kind"] == "earning")
         # Earnings first; PF and ESI follow from the basic and the gross they made, overtime and bonus included.
         apply_statutory(lines, emp, extra_gross=ot_pay + bonus, create=False)
         totals = line_totals(lines)
@@ -67,8 +70,8 @@ def compute_payslip_figures(emp, data, lines=None, tax_fn=None):
     typed_tax = not (tax is None or float(tax) <= 0)
     if not typed_tax:
         if tax_fn is not None:
-            # New-regime TDS on the year's projected salary; bonus and overtime are this month's only, not projected.
-            tax = tax_fn(gross, bonus + ot_pay)
+            # New-regime TDS on the year's projected salary; bonus, overtime and add-ons are this month's only, not projected.
+            tax = tax_fn(gross, bonus + ot_pay + once)
         else:
             tax = money(gross * ((emp.tax_rate or 0) / 100)) if (emp.tax_rate or 0) > 0 else 0.0
     else:
@@ -112,7 +115,7 @@ def proration_applies(emp):
     return (emp.pay_frequency or "monthly") == "monthly" and (emp.salary or 0) > 0
 
 
-def pay_basis(db, client_id, emp, period_start, period_end, data, use_structure=True, paid_days=None, **days_kw):
+def pay_basis(db, client_id, emp, period_start, period_end, data, use_structure=True, paid_days=None, extras=(), parts=None, **days_kw):
     """(days, lines) for a payslip being made: the paid days of the period and the structure lines worked out for them.
 
     `days` is lop.pay_days, or None when paid days do not apply to this person. When there is no structure, a basic pay
@@ -128,7 +131,7 @@ def pay_basis(db, client_id, emp, period_start, period_end, data, use_structure=
         except ValueError as exc:
             raise HTTPException(status_code=400, detail="%s: %s" % (name, exc))
     factor = days["factor"] if days else 1.0
-    lines = structure_lines(db, client_id, emp, factor=factor) if use_structure else None
+    lines = structure_lines(db, client_id, emp, factor=factor, extras=extras, parts=parts) if use_structure else None
     if lines is None and days and factor < 1 and not (data.get("basic_salary") or 0) > 0:
         data["basic_salary"] = lop.prorated(emp.salary, factor)
     return days, lines
@@ -184,7 +187,7 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
     but does not commit: the caller records its own audit entry and commits.
 
     `overrides` maps an employee id to figures HR typed after previewing (PAYROLL_RUN_OVERRIDES); they replace the
-    worked-out ones. `dry_run` works every figure out and returns it with `rows`, adding nothing and charging nothing.
+    worked-out ones, and under `extras` add-ons and deductions for this payslip alone. `dry_run` works every figure out and returns it with `rows`, adding nothing and charging nothing.
     `replacing` is payslips about to be replaced, which do not count as already covering the period.
     """
     from app.services import payroll_month
@@ -214,6 +217,7 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
     settings = attendance_settings_for(db, client_id)
     start_day, end_day = _parse_date(period_start), _parse_date(period_end)
     holidays = custom_holidays(db, client_id, date(start_day.year, 1, 1), date(end_day.year, 12, 31)) if start_day and end_day else {}
+    shapes = parts_of(db, client_id, [e.id for e in employees])                  # what each salary is made of
     for emp in employees:
         clash = find_overlapping_payslip(db, client_id, emp.id, period_start, period_end, replacing=replacing)
         # A dry run asked not to skip works a month out again even where it was already run, to check it against what
@@ -258,15 +262,19 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
                     val = float(val)
                 except (TypeError, ValueError):
                     raise HTTPException(status_code=400, detail="%s for %s %s must be a number." % (key, emp.first_name, emp.last_name))
-                if val < 0:
+                if not 0 <= val < 1e9:
                     raise HTTPException(status_code=400, detail="%s for %s %s cannot be negative." % (key, emp.first_name, emp.last_name))
                 data[key] = val
+        try:
+            extras = clean_extras((overrides.get(emp.id) or {}).get("extras"))
+        except HTTPException as exc:
+            raise HTTPException(status_code=400, detail="%s %s: %s" % (emp.first_name, emp.last_name, exc.detail))
         advance_held = staff_advances.balance_for(db, client_id, emp, held)
         data["advance_recovery"] = staff_advances.check_recovery(db, client_id, emp, data.get("advance_recovery"), held, spoken_for)
         claims = claim_reimbursement.queued(db, client_id, emp.id)
         data["reimbursement"] = claim_reimbursement.total(db, claims)
         days, lines = pay_basis(db, client_id, emp, period_start, period_end, data, paid_days=data.pop("paid_days", None),
-                                settings=settings, holidays=holidays)
+                                extras=extras, parts=shapes[emp.id], settings=settings, holidays=holidays)
         if days and days["working_days"] > 0 and days["active_days"] <= 0:
             skipped.append({"employee_id": emp.id, "name": f"{emp.first_name} {emp.last_name}",
                             "reason": "not employed on any working day of this period"})
@@ -275,6 +283,12 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
             corrected.append("%s %s %g to %g" % (emp.first_name, emp.last_name, days["worked_paid_days"], days["paid_days"]))
         if days and lines is None:
             data["allowances"] = lop.prorated(data["allowances"], days["factor"])
+        notes = ""
+        if lines is None and extras:
+            # Somebody paid by the hour has no lines to carry them: they go into the payslip's own totals, named in its notes.
+            data["allowances"] = money((data["allowances"] or 0) + sum(x["amount"] for x in extras if x["kind"] == "earning"))
+            data["other_deductions"] = sum(x["amount"] for x in extras if x["kind"] == "deduction")
+            notes = "; ".join("%s %s %.2f" % (x["name"], "added" if x["kind"] == "earning" else "deducted", x["amount"]) for x in extras)
         figures = compute_payslip_figures(emp, data, lines, tds_function(db, client_id, emp, period_end))
         if dry_run:
             rows.append({
@@ -289,17 +303,18 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
                 "advance_balance": money(advance_held - spoken_for.get(staff_advances.norm_name(staff_advances.employee_name(emp)), 0.0)),
                 "advance_recovery": figures["advance_recovery"], "reimbursement": figures["reimbursement"],
                 "existing_payslip": clash.number if clash else None,
+                **breakdown(emp, figures, lines),
             })
             total_net += figures["net_pay"]
             total_gross += figures["gross_pay"]
-            if figures["gross_pay"] <= 0:
-                warnings.append({"employee_id": emp.id, "name": f"{emp.first_name} {emp.last_name}",
-                                 "reason": "no salary and no hours recorded for this period - payslip is zero"})
+            why = pay_warning(emp, figures)
+            if why:
+                warnings.append({"employee_id": emp.id, "name": f"{emp.first_name} {emp.last_name}", "reason": why})
             continue
         ps = models.DBPayslip(
             client_id=client_id, employee_id=emp.id, number=f"PS-{seq:04d}",
             period_start=period_start, period_end=period_end, pay_date=pay_date,
-            status="Draft", pay_frequency=emp.pay_frequency or "", **figures,
+            status="Draft", pay_frequency=emp.pay_frequency or "", notes=notes, **figures,
         )
         record_days(ps, days)
         if lines is not None:
@@ -316,12 +331,9 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
         # A zero-value payslip is almost always missing data (an hourly worker
         # with no attendance logged) rather than a genuine nil payment. Surface
         # it instead of quietly paying someone nothing.
-        if figures["gross_pay"] <= 0:
-            warnings.append({
-                "employee_id": emp.id, "name": f"{emp.first_name} {emp.last_name}",
-                "number": ps.number,
-                "reason": "no salary and no hours recorded for this period - payslip is zero",
-            })
+        why = pay_warning(emp, figures)
+        if why:
+            warnings.append({"employee_id": emp.id, "name": f"{emp.first_name} {emp.last_name}", "number": ps.number, "reason": why})
 
     if created and charge and not dry_run:
         # Priced per payslip; charged once for the batch so a part-run cannot
@@ -330,6 +342,43 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
                        f"{period_start}..{period_end}")
     return {"created": created, "skipped": skipped, "warnings": warnings, "rows": rows, "corrected": corrected,
             "total_gross": money(total_gross), "total_net": money(total_net)}
+
+
+def pay_warning(emp, figures):
+    """What is wrong with a payslip that pays nothing, or less than nothing; empty when it is fine."""
+    if figures["gross_pay"] <= 0:
+        if (emp.salary or 0) <= 0 and (emp.hourly_rate or 0) <= 0:
+            return "no salary on their record, so the payslip is zero"
+        return "no paid days in this period, so the payslip is zero" if proration_applies(emp) else "no hours in this period, so the payslip is zero"
+    return "the deductions come to more than the pay" if figures["net_pay"] < 0 else ""
+
+
+def breakdown(emp, figures, lines):
+    """Everything that makes up a payslip's net, by name: {"earnings": [...], "deductions": [...]}. The
+    earnings less the deductions, and any expense claims paid with the salary, are the net."""
+    earnings, deductions = [], []
+
+    def add(into, name, amount, basis="", percent=0.0):
+        if basis or amount:
+            into.append({"name": name, "amount": money(amount), "basis": basis, "percent": percent})
+
+    if lines is not None:
+        for l in lines:
+            by_law = l["counts_as"] in ("pf", "esi")
+            add(earnings if l["kind"] == "earning" else deductions, l["name"], l["amount"], "law" if by_law else l["basis"], l["percent"])
+    else:
+        add(earnings, "Basic pay", figures["basic_salary"])
+        add(earnings, "Allowances", figures["allowances"])
+        add(deductions, "PF", figures["retirement"], "law" if figures["retirement"] else "")
+        add(deductions, "ESI", figures["insurance"], "law" if figures["insurance"] else "")
+        add(deductions, "Other deductions", figures["other_deductions"])
+    add(earnings, "Overtime", figures["overtime_pay"])
+    add(earnings, "Bonus", figures["bonus"])
+    add(deductions, "Professional tax", figures["professional_tax"], "law" if figures["professional_tax"] else "")
+    add(deductions, "Income tax (TDS)", figures["tax_amount"], "law" if figures["tax_amount"] else "")
+    add(deductions, "Standing deduction", emp.deductions or 0)
+    add(deductions, "Salary advance taken back", figures["advance_recovery"])
+    return {"earnings": earnings, "deductions": deductions}
 
 
 # AUTOMATIC MONTHLY PAYROLL
@@ -361,7 +410,7 @@ def off_salary(db, client_id, slips):
         return []
     L = models.DBPayslipLine
     earned = dict(db.query(L.payslip_id, func.sum(L.amount)).filter(
-        L.payslip_id.in_([p.id for p in drafts]), L.kind == "earning").group_by(L.payslip_id).all())
+        L.payslip_id.in_([p.id for p in drafts]), L.kind == "earning", L.basis != ONCE).group_by(L.payslip_id).all())
     people = {e.id: e for e in db.query(models.DBEmployee).filter(models.DBEmployee.id.in_({p.employee_id for p in drafts})).all()}
     known = {end: salaries_on(db, client_id, list(people), end) for end in {p.period_end for p in drafts}}
     out = []
@@ -418,8 +467,8 @@ def rework_month(db, client_id, month):
 def redraft_month(db, client_id, month):
     """Makes a Draft month's payslips again for its pay period, where they were made for other dates.
 
-    For when the start day is changed after the month was drafted. The bonus, the advance taken back and the notes are
-    carried over; everything else is worked out again. Somebody who cannot be made again (an earlier payslip covers part
+    For when the start day is changed after the month was drafted. The bonus, the advance taken back, the month's
+    own add-ons and deductions and the notes are carried over; everything else is worked out again. Somebody who cannot be made again (an earlier payslip covers part
     of the new dates, say) keeps the payslip they have and is named. Does not commit."""
     from app.services import pay_period, payroll_month
     if payroll_month.status_of(db, client_id, month) != payroll_month.DRAFT:
@@ -444,7 +493,8 @@ def redraft_month(db, client_id, month):
                          "reason": why.get(p.employee_id, "no longer on the payroll")})
     typed, notes = {}, {}
     for p in [p for p in old if p.employee_id in able]:
-        was = typed.setdefault(p.employee_id, {"bonus": 0.0, "advance_recovery": 0.0})
+        was = typed.setdefault(p.employee_id, {"bonus": 0.0, "advance_recovery": 0.0, "extras": []})
+        was["extras"] += extras_on(p.lines)
         was["bonus"] += p.bonus or 0
         was["advance_recovery"] += p.advance_recovery or 0
         notes[p.employee_id] = p.notes or notes.get(p.employee_id, "")

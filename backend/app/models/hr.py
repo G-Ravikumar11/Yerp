@@ -212,6 +212,24 @@ class DBPayComponent(Base):
     created_at = Column(String, default=lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 
 
+class DBEmployeePayPart(Base):
+    """One part of an employee's own salary structure. Somebody with any of these is paid by them; everybody else by the
+    company's list (DBPayComponent). PF and ESI are not parts: the law sets them, by the employee's own switches."""
+    __tablename__ = "employee_pay_parts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    client_id = Column(Integer, ForeignKey("clients.id"), nullable=False, index=True)
+    employee_id = Column(Integer, ForeignKey("employees.id"), nullable=False, index=True)
+    name = Column(String, nullable=False)
+    kind = Column(String, default="earning")              # earning | deduction
+    basis = Column(String, default="percent")             # percent of the monthly salary | fixed (so much a month) | balance
+    percent = Column(Float, default=0.0)
+    amount = Column(Float, default=0.0)                   # what a fixed part comes to in a full month
+    counts_as = Column(String, default="")                # earning -> basic | allowance; deduction -> other
+    sort_order = Column(Integer, default=0)
+    created_at = Column(String, default=lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+
+
 class DBPayslipLine(Base):
     """A payslip's own copy of one component: its name, how it was worked out and the amount, as they stood when it was
     made. Changing the salary structure afterwards does not touch payslips already issued."""
