@@ -37,9 +37,9 @@ from app.services.salary_revisions import employee_on, salary_on
 from app.schemas.invoicing import SendInvoiceEmail
 from app.schemas.payroll import PayrollRunRequest, PayslipCreate
 from app.services.email import TRACKING_PIXEL
-from app.services.salary_structure import (BASES, COUNTS_AS, KINDS, attach_lines, components, default_counts_as, ensure_structure,
+from app.services.salary_structure import (BASES, COUNTS_AS, KINDS, attach_lines, components, default_counts_as, ensure_structure, percent_total,
                                            structure_lines)
-from app.services.payroll import pay_basis, proration_applies, record_days, compute_payslip_figures, find_overlapping_payslip, auto_payroll_enabled, generate_payroll, pay_period_days, redraft_month, set_auto_payroll, PAYROLL_RUN_OVERRIDES
+from app.services.payroll import pay_basis, proration_applies, record_days, compute_payslip_figures, find_overlapping_payslip, auto_payroll_enabled, off_salary, refill, rework_month, generate_payroll, pay_period_days, redraft_month, set_auto_payroll, PAYROLL_RUN_OVERRIDES
 from app.services.wallet_ai import require_credit
 from app.validators.common import validate_email_address
 
@@ -215,7 +215,8 @@ def list_payroll_months(request: Request, db: Session = Depends(get_read_db)):
     for month in sorted((set(rows) | set(by_month)) - {""}, reverse=True):
         row = rows.get(month) or models.DBPayrollMonth(month=month, status=payroll_month.DRAFT)
         off = pay_period.off_dates(changes, month, by_month.get(month, [])) if row.status == payroll_month.DRAFT else []
-        out.append({**payroll_month.as_dict(row, by_month.get(month, [])), **pay_period.as_dict(changes, month), "off_dates": len(off)})
+        out.append({**payroll_month.as_dict(row, by_month.get(month, [])), **pay_period.as_dict(changes, month), "off_dates": len(off),
+                    "off_salary": len(off_salary(db, client.id, by_month.get(month, []))) if row.status == payroll_month.DRAFT else 0})
     return out
 
 
@@ -487,6 +488,19 @@ def redraft_payroll_month(request: Request, body: dict = None, db: Session = Dep
     return {"message": "%d payslip(s) made again" % len(done["created"]), **done}
 
 
+@router.post("/api/payroll/month/rework")
+def rework_payroll_month(request: Request, body: dict = None, db: Session = Depends(get_db)):
+    """Works out again a draft month's payslips that do not come to the salary on the employee's record."""
+    client = require_payroll_editor(request, db)
+    month = _month_from(body)
+    done = rework_month(db, client.id, month)
+    for r in done["changed"]:
+        log_audit(db, client.id, "payslip_updated", "payslip", None, r["number"],
+                  "Worked out again on the full salary: net %.2f to %.2f" % (r["net_before"], r["net_pay"]), request)
+    db.commit()
+    return {"message": "%d payslip(s) worked out again" % len(done["changed"]), **done}
+
+
 def _component_out(c):
     return {"id": c.id, "name": c.name, "kind": c.kind, "basis": c.basis, "percent": c.percent or 0.0,
             "counts_as": c.counts_as or default_counts_as(c.kind), "is_active": bool(c.is_active), "sort_order": c.sort_order}
@@ -503,7 +517,9 @@ def _component_values(body, current=None):
     if kind not in KINDS:
         raise HTTPException(status_code=400, detail="A component is an earning or a deduction.")
     if basis not in BASES:
-        raise HTTPException(status_code=400, detail="A component is a percentage of the monthly salary, or typed by hand on each payslip.")
+        raise HTTPException(status_code=400, detail="A component is a percentage of the monthly salary, the rest of it, or typed by hand on each payslip.")
+    if basis == "balance" and kind != "earning":
+        raise HTTPException(status_code=400, detail="Only an earning can be the rest of the salary.")
     try:
         percent = float(body.get("percent", cur.get("percent", 0)) or 0)
     except (TypeError, ValueError):
@@ -515,6 +531,22 @@ def _component_values(body, current=None):
         counts_as = default_counts_as(kind)
     return {"name": name, "kind": kind, "basis": basis, "percent": percent if basis == "percent" else 0.0,
             "counts_as": counts_as, "is_active": bool(body.get("is_active", cur.get("is_active", True)))}
+
+
+def _check_adds_up(db, client_id, values, component_id=None):
+    """The earnings share out one salary: no more than 100% of it, and one component at most takes the rest."""
+    if values["kind"] != "earning" or not values["is_active"]:
+        return
+    rows = [c for c in components(db, client_id, active_only=True) if c.kind == "earning"]
+    others = [c for c in rows if c.id != component_id]
+    if values["basis"] == "balance":
+        taken = next((c.name for c in others if c.basis == "balance"), None)
+        if taken:
+            raise HTTPException(status_code=400, detail="%s already takes the rest of the salary. Change that one first." % taken)
+    if values["basis"] == "percent":
+        total = percent_total(others) + values["percent"]
+        if total > 100 and total > percent_total(rows):
+            raise HTTPException(status_code=400, detail="The earnings would come to %g%% of the salary. Lower another one first: together they cannot pass 100%%." % total)
 
 
 @router.get("/api/salary-structure")
@@ -531,6 +563,7 @@ def add_salary_component(request: Request, body: dict = None, db: Session = Depe
     client = require_payroll_editor(request, db)
     ensure_structure(db, client.id)
     values = _component_values(body or {})
+    _check_adds_up(db, client.id, values)
     last = max([c.sort_order or 0 for c in components(db, client.id)] or [0])
     row = models.DBPayComponent(client_id=client.id, sort_order=last + 1, **values)
     db.add(row)
@@ -560,6 +593,7 @@ def update_salary_component(component_id: int, request: Request, body: dict = No
     if not row:
         raise HTTPException(status_code=404, detail="Component not found")
     values = _component_values(body or {}, _component_out(row))
+    _check_adds_up(db, client.id, values, row.id)
     for key, val in values.items():
         setattr(row, key, val)
     log_audit(db, client.id, "salary_component_changed", "salary_structure", row.id, row.name,
@@ -764,8 +798,8 @@ def payslip_payload(db, client, ps, light=False, row=None):
 
 
 def _correct_days(request, db, client, ps, emp, lines, paid_days):
-    """Puts HR's own paid days on a payslip and works its salary out again for them. The structure's percentage earnings
-    follow; amounts typed by hand stay. Without a structure the basic pay and allowances to use are returned."""
+    """Puts HR's own paid days on a payslip and works its salary out again for them. The structure's earnings follow;
+    amounts typed by hand for a component HR types stay. Without a structure the basic pay and allowances to use are returned."""
     then = employee_on(db, emp, ps.period_end)
     if (ps.working_days or 0) <= 0 or not proration_applies(then):
         raise HTTPException(status_code=400, detail="%s is not paid by the day, so there are no paid days to correct." % ps.number)
@@ -781,10 +815,8 @@ def _correct_days(request, db, client, ps, emp, lines, paid_days):
     if not lines:
         return {"basic_salary": lop.prorated(then.salary, days["factor"]),
                 "allowances": lop.prorated(then.allowances or 0, days["factor"])}
-    fresh = {l["component_id"]: l["amount"] for l in structure_lines(db, client.id, then, factor=days["factor"]) or []}
-    for line in lines:
-        if line.kind == "earning" and line.basis == "percent" and line.component_id in fresh:
-            line.amount = fresh[line.component_id]
+    if not refill(db, ps, then):
+        raise HTTPException(status_code=400, detail="The salary structure no longer applies to this employee. Delete the payslip and make it again.")
     return {}
 
 
@@ -821,7 +853,9 @@ def update_payslip(ps_id: int, request: Request, body: dict = None, db: Session 
         attach_lines(ps, emp, fresh)
     lines = list(ps.lines) or None
     prorated_pay = _correct_days(request, db, client, ps, emp, lines, body["paid_days"]) if body.get("paid_days") is not None else {}
-    if lines and body.get("lines") and not body.get("reapply_structure"):
+    if body.get("paid_days") is not None and lines:
+        lines = list(ps.lines)                      # worked out afresh for the days
+    elif lines and body.get("lines") and not body.get("reapply_structure"):
         by_id = {line.id: line for line in lines}
         for item in body["lines"]:
             try:

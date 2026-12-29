@@ -2,6 +2,7 @@
 from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException
+from sqlalchemy import func
 
 from app import models
 
@@ -15,7 +16,7 @@ from app.services.hr import resolve_basic_pay
 from app.services.salary_revisions import employee_on, salaries_on
 from app.services import claim_reimbursement, lop, staff_advances, statutory
 from app.services.income_tax import tds_function
-from app.services.salary_structure import apply_statutory, attach_lines, line_totals, structure_lines
+from app.services.salary_structure import apply_statutory, attach_lines, line_totals, refilled, structure_lines
 from app.services.holidays import custom_holidays
 from app.services.wallet_ai import require_credit
 
@@ -278,6 +279,7 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
         if dry_run:
             rows.append({
                 "employee_id": emp.id, "name": f"{emp.first_name} {emp.last_name}",
+                "monthly_salary": emp.salary if proration_applies(emp) else None,
                 "hours_worked": figures["hours_worked"], "overtime_hours": figures["overtime_hours"], "bonus": figures["bonus"],
                 "tax_amount": figures["tax_amount"], "basic_salary": figures["basic_salary"], "allowances": figures["allowances"],
                 "gross_pay": figures["gross_pay"], "total_deductions": figures["total_deductions"], "net_pay": figures["net_pay"],
@@ -349,6 +351,68 @@ def set_auto_payroll(db, client_id, enabled):
         row.value = value
     else:
         db.add(models.DBSettings(client_id=client_id, key=AUTO_PAYROLL_KEY, value=value))
+
+
+def off_salary(db, client_id, slips):
+    """The draft payslips among `slips` whose earnings do not come to the salary on the employee's record for the days paid:
+    made before the salary was corrected, or with a component left blank. Payslips made without lines are not judged."""
+    drafts = [p for p in slips if p.status == "Draft" and not p.sent and (p.pay_frequency or "monthly") == "monthly"]
+    if not drafts:
+        return []
+    L = models.DBPayslipLine
+    earned = dict(db.query(L.payslip_id, func.sum(L.amount)).filter(
+        L.payslip_id.in_([p.id for p in drafts]), L.kind == "earning").group_by(L.payslip_id).all())
+    people = {e.id: e for e in db.query(models.DBEmployee).filter(models.DBEmployee.id.in_({p.employee_id for p in drafts})).all()}
+    known = {end: salaries_on(db, client_id, list(people), end) for end in {p.period_end for p in drafts}}
+    out = []
+    for p in drafts:
+        emp = people.get(p.employee_id)
+        if emp is None or p.id not in earned or not proration_applies(emp):
+            continue
+        salary = known[p.period_end].get(emp.id, emp.salary) or 0
+        if abs((earned[p.id] or 0) - salary * paid_share(p)) > 1:
+            out.append(p)
+    return out
+
+
+def paid_share(ps):
+    """The share of the month a payslip pays for; all of it for one made before paid days were kept."""
+    return (ps.paid_days or 0) / ps.working_days if (ps.working_days or 0) > 0 else 1.0
+
+
+def refill(db, ps, emp):
+    """Works a payslip's lines out again for its paid days, on the salary of its period. False when the structure no longer
+    applies to the person."""
+    fresh = refilled(db, ps.client_id, emp, list(ps.lines), paid_share(ps))
+    if fresh is None:
+        return False
+    attach_lines(ps, emp, fresh)
+    return True
+
+
+def rework_month(db, client_id, month):
+    """Works a Draft month's payslips out again where they do not come to the salary. The days, hours, overtime, bonus and
+    advance on each stay, and so do amounts typed for a component HR types; the tax is worked out again. Does not commit."""
+    from app.services import payroll_month
+    if payroll_month.status_of(db, client_id, month) != payroll_month.DRAFT:
+        raise HTTPException(status_code=409, detail="Only a draft month's payslips can be worked out again.")
+    slips = off_salary(db, client_id, payroll_month.payslips_of(db, client_id, month))
+    if not slips:
+        raise HTTPException(status_code=400, detail="Every draft payslip in this month already comes to the salary.")
+    done, kept = [], []
+    for ps in slips:
+        emp = employee_on(db, db.get(models.DBEmployee, ps.employee_id), ps.period_end)
+        name, was = f"{emp.first_name} {emp.last_name}", ps.net_pay or 0
+        if not refill(db, ps, emp):
+            kept.append({"number": ps.number, "name": name, "reason": "the salary structure does not apply"})
+            continue
+        inputs = {k: getattr(ps, k) for k in ("hours_worked", "overtime_hours", "overtime_rate", "bonus", "advance_recovery", "reimbursement")}
+        tds = tds_function(db, client_id, emp, ps.period_end, exclude_id=ps.id)
+        for key, val in compute_payslip_figures(emp, inputs, list(ps.lines), tds).items():
+            setattr(ps, key, val)
+        done.append({"number": ps.number, "name": name, "net_before": money(was), "net_pay": ps.net_pay})
+    db.flush()
+    return {"changed": done, "kept": kept}
 
 
 def redraft_month(db, client_id, month):

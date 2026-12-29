@@ -36,7 +36,7 @@ def test_a_company_starts_with_the_offices_own_list(tenant):
     got = structure(tenant)
     assert [(c["name"], c["kind"], c["basis"], c["percent"]) for c in got] == [
         ("Basic", "earning", "percent", 40.0), ("HRA", "earning", "manual", 0.0), ("Conveyance", "earning", "percent", 10.0),
-        ("Medical allowance", "earning", "percent", 20.0), ("Spcl allowance", "earning", "manual", 0.0), ("PF", "deduction", "percent", 12.0)]
+        ("Medical allowance", "earning", "percent", 20.0), ("Spcl allowance", "earning", "balance", 0.0), ("PF", "deduction", "percent", 12.0)]
 
 
 def test_a_new_payslip_gets_its_lines_worked_out_from_the_monthly_salary(tenant):
@@ -44,11 +44,11 @@ def test_a_new_payslip_gets_its_lines_worked_out_from_the_monthly_salary(tenant)
     lines = lines_of(tenant, pid)
     assert lines["Basic"]["amount"] == 26000 and lines["Conveyance"]["amount"] == 6500
     assert lines["Medical allowance"]["amount"] == 13000 and lines["PF"]["amount"] == 1800
-    assert lines["HRA"]["amount"] == 0 and lines["Spcl allowance"]["amount"] == 0          # blank, for HR to type
+    assert lines["HRA"]["amount"] == 0 and lines["Spcl allowance"]["amount"] == 19500      # typed by HR; what the rest leave
     slip = tenant.get("/api/payslips/%d" % pid).json()
     assert slip["monthly_salary"] == 65000
     assert slip["basic_salary"] == 26000 and slip["retirement"] == 1800                     # the payslip's own totals follow
-    assert slip["gross_pay"] == 45500 and slip["net_pay"] == 45500 - 1800 - 200       # PF to the 15,000 ceiling, and professional tax
+    assert slip["gross_pay"] == 65000 and slip["net_pay"] == 65000 - 1800 - 200       # the whole salary, less PF to the 15,000 ceiling, and professional tax
 
 
 def test_hr_types_the_blank_ones_and_the_totals_follow(tenant):

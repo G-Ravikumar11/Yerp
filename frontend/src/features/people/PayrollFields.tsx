@@ -31,7 +31,7 @@ export function PayrollFields({ id, value, onChange }: { id: string; value: Payr
       <Field label="IFSC" htmlFor={`${id}-ifsc`} hint="11 characters, like HDFC0001234."><Input id={`${id}-ifsc`} maxLength={11} autoComplete="off" value={value.bank_ifsc ?? ''} onChange={(e) => onChange({ bank_ifsc: e.target.value.toUpperCase().replace(/\s/g, '') })} /></Field>
       <div className="col-span-full grid gap-3 sm:grid-cols-3">
         {check('pf_enabled', 'Provident Fund', '12% of the basic pay, up to 15,000')}
-        {check('esi_enabled', 'ESI', '0.75% of gross, while gross is 21,000 or less')}
+        {check('esi_enabled', 'ESI', '0.75% of gross, for a salary of 21,000 or less')}
         {check('pt_enabled', 'Professional tax', 'By gross pay, on the state slab')}
       </div>
       <Field label="Professional tax state" htmlFor={`${id}-ptstate`}><Select id={`${id}-ptstate`} value={value.pt_state || 'TS'} onChange={(e) => onChange({ pt_state: e.target.value })} options={STATES} /></Field>

@@ -58,7 +58,7 @@ function Form({ onClose }: { onClose: () => void }) {
               const out = left.includes(r.employee_id)
               return (
                 <tr key={r.employee_id} className={'border-b border-border/60 last:border-0 ' + (out ? 'opacity-40' : '')}>
-                  <td className="font-medium">{r.name}</td>
+                  <td className="font-medium">{r.name}{!!r.monthly_salary && <span className="block text-[12px] font-normal text-muted-foreground">{formatINR(r.monthly_salary)} a month</span>}</td>
                   <td className="text-right">{r.paid_days === null
                     ? <span className="flex items-center justify-end gap-1.5">{cell(r, 'hours_worked')}<span className="w-20 text-left text-[12px] text-muted-foreground">hours</span></span>
                     : <span className="flex items-center justify-end gap-1.5">{cell(r, 'paid_days', r.working_days ?? undefined, 0.5)}<span className="w-20 text-left text-[12px] text-muted-foreground">of {r.working_days}{r.lop_days ? `, ${r.lop_days} LOP` : ''}</span></span>}</td>
@@ -74,7 +74,7 @@ function Form({ onClose }: { onClose: () => void }) {
           </table>
         </div>
         {preview.warnings.length > 0 && <p className="mt-2 text-[13px] text-warning">{preview.warnings.map((w) => w.name).join(', ')}: no salary and no hours, so the payslip would be zero.</p>}
-        <p className="mt-2 text-[13px] text-muted-foreground">Paid days come from attendance and leave: correct them for anybody who forgot to clock in. Change a figure, then press Recalculate to see the new gross and net.{anyAdvance ? ' An advance taken back comes off the net pay; the receipt that reduces the advance is written when the payslip is marked paid.' : ''}{preview.skipped.length ? ` ${preview.skipped.length} skipped (already paid for this period).` : ''}</p>
+        <p className="mt-2 text-[13px] text-muted-foreground">Gross is the monthly salary for the days paid, with bonus and overtime; Basic is only the part of it PF is worked on. Paid days come from attendance and leave: correct them for anybody who forgot to clock in. Change a figure, then press Recalculate to see the new gross and net.{anyAdvance ? ' An advance taken back comes off the net pay; the receipt that reduces the advance is written when the payslip is marked paid.' : ''}{preview.skipped.length ? ` ${preview.skipped.length} skipped (already paid for this period).` : ''}</p>
         <div className="mt-4 flex items-center justify-end gap-2 border-t border-border pt-4">
           {(run.error || look.error) && <p role="alert" className="text-[13px] text-danger">{(run.error || look.error)?.message}</p>}
           <span className="mr-auto text-sm">{plural(live.length, 'payslip')}, net <strong>{formatINR(live.reduce((t, r) => t + r.net_pay, 0))}</strong></span>

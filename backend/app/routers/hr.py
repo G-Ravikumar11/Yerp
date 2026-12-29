@@ -1330,6 +1330,9 @@ def get_employee_pay_details(emp_id: int, request: Request, period_start: str = 
     emp = db.query(models.DBEmployee).filter(models.DBEmployee.id == emp_id, models.DBEmployee.client_id == client.id).first()
     if not emp:
         raise HTTPException(status_code=404, detail="Employee not found")
+    if period_end:
+        from app.services.salary_revisions import employee_on
+        emp = employee_on(db, emp, period_end)          # the salary of the period, as the payslip will be made on
 
     hours_worked = 0.0
     if period_start and period_end:

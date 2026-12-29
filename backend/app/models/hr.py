@@ -203,7 +203,7 @@ class DBPayComponent(Base):
     client_id = Column(Integer, ForeignKey("clients.id"), nullable=False, index=True)
     name = Column(String, nullable=False)
     kind = Column(String, default="earning")             # earning | deduction
-    basis = Column(String, default="percent")            # percent of the monthly salary | manual (HR types it on each payslip)
+    basis = Column(String, default="percent")            # percent of the monthly salary | manual (HR types it on each payslip) | balance (what the others leave)
     percent = Column(Float, default=0.0)
     # Where the amount goes among the payslip's own totals: earning -> basic | allowance; deduction -> pf | esi | other.
     counts_as = Column(String, default="")

@@ -91,7 +91,7 @@ function Form({ employeeId, onClose }: { employeeId?: number; onClose: () => voi
           <h3 className="text-[13px] font-semibold">From the salary structure</h3>
           <p className="mb-2 text-xs text-muted-foreground">Worked out from the monthly salary. Components typed by hand start at nothing; fill them in on the payslip afterwards.</p>
           <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
-            {d!.structure!.map((l) => <div key={l.name} className="flex justify-between gap-3"><dt className="text-muted-foreground">{l.name}{l.basis === 'percent' ? ` (${l.percent}%)` : ' (typed)'}</dt><dd className="tabular">{l.kind === 'deduction' ? '-' : ''}{formatINR(l.amount)}</dd></div>)}
+            {d!.structure!.map((l) => <div key={l.name} className="flex justify-between gap-3"><dt className="text-muted-foreground">{l.name}{l.basis === 'percent' ? ` (${l.percent}%)` : l.basis === 'balance' ? ' (the rest)' : ' (typed)'}</dt><dd className="tabular">{l.kind === 'deduction' ? '-' : ''}{formatINR(l.amount)}</dd></div>)}
           </dl>
         </section>
       )}

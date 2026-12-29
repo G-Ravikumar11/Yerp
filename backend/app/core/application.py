@@ -51,6 +51,8 @@ async def lifespan(app: FastAPI):
         from app.services.store_defaults import put_on_all
         _boot_step("the materials every store starts with", put_on_all)
         _boot_step("no number taken for a material grade", clear_number_grades)
+        from app.services.salary_structure import give_balance_all
+        _boot_step("salary parts that add up to the salary", give_balance_all)
         from app.services.hr import apply_india_onboarding_all
         _boot_step("onboarding documents", apply_india_onboarding_all)
         _boot_step("the website's first content", _seed_website)

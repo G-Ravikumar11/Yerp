@@ -6,7 +6,8 @@
     this month TDS = (projected tax for the year - TDS already deducted this year) / months left in the year
 
 The year is the financial year, April to March. The salary for the year is what has been paid in it so far, plus this
-month's, plus this month's regular pay (without bonus or overtime, which do not recur) for each month still to come.
+month's, plus a month's regular pay (without bonus or overtime, which do not recur) for each month still to come: the full
+salary, even where this month was cut by loss of pay or a late joining.
 
 Professional tax is not deducted: the new regime allows only the standard deduction against salary. Somebody with a flat
 tax_rate on their record keeps it - that is HR's own override - and only those at 0 are taxed on the regime.
@@ -113,10 +114,11 @@ def earlier_in_year(db, client_id, emp_id, period_end, exclude_id=None):
     return sum(r.gross_pay or 0 for r in rows), sum(r.tax_amount or 0 for r in rows)
 
 
-def tds_for_month(paid_gross, paid_tds, gross, one_off, period_end):
-    """This month's TDS: the year's projected tax less what has been deducted, spread over the months left."""
+def tds_for_month(paid_gross, paid_tds, gross, one_off, period_end, salary=0.0):
+    """This month's TDS: the year's projected tax less what has been deducted, spread over the months left.
+    `salary` is the full monthly salary, which the months to come are taken at when this one paid less."""
     left = months_left(period_end)
-    regular = max(float(gross or 0) - float(one_off or 0), 0.0)
+    regular = max(float(gross or 0) - float(one_off or 0), float(salary or 0), 0.0)
     projected = float(paid_gross) + float(gross or 0) + regular * (left - 1)
     year_tax = annual_tax(projected, fy_start_year(period_end))["total_tax"]
     return money(max(year_tax - float(paid_tds or 0), 0.0) / left)
@@ -128,4 +130,4 @@ def tds_function(db, client_id, emp, period_end, exclude_id=None):
     if not period_end or not _parse_date(period_end) or not uses_regime(emp):
         return None
     paid_gross, paid_tds = earlier_in_year(db, client_id, emp.id, period_end, exclude_id)
-    return lambda gross, one_off=0.0: tds_for_month(paid_gross, paid_tds, gross, one_off, period_end)
+    return lambda gross, one_off=0.0: tds_for_month(paid_gross, paid_tds, gross, one_off, period_end, emp.salary)

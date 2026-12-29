@@ -54,7 +54,7 @@ def test_the_monthly_run_drafts_the_payslips_checks_them_and_tells_hr(tenant):
     by_name = {p["employee_id"]: p for p in mine}
     # Statutory deductions and paid days came from each person's own record
     full = by_name[complete["id"]]
-    assert full["employee_pf"] == 864.0 and full["employer_pf"] == 864.0 and full["professional_tax"] == 0.0
+    assert full["employee_pf"] == 864.0 and full["employer_pf"] == 864.0 and full["professional_tax"] == 150.0
     assert full["working_days"] == 22 and full["paid_days"] == 22
     part = by_name[joiner["id"]]
     assert part["working_days"] == 22 and part["paid_days"] == 12, "joined on the 15th: 15 to 30 September is 12 working days"

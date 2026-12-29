@@ -38,6 +38,22 @@ describe('The salary structure screen', () => {
     expect(within(screen.getByText('PF').closest('tr')!).getByText('Off')).toBeTruthy()
   })
 
+  it('says where the part of the salary nobody named goes', async () => {
+    mount()
+    expect(await screen.findByText(/The percentages come to 40% of the salary; the other 60% goes to a Special allowance line/)).toBeTruthy()
+  })
+
+  it('lets one earning take the rest of the salary, but not a deduction', async () => {
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: 'Edit HRA' }))
+    await user.selectOptions(screen.getByLabelText('Worked out as'), 'balance')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(calls[0]).toMatchObject({ method: 'PUT', url: '/api/salary-structure/2', body: { basis: 'balance' } }))
+    await user.click(screen.getByRole('button', { name: 'Edit PF' }))
+    expect(within(screen.getByLabelText('Worked out as')).queryByRole('option', { name: 'The rest of the salary' })).toBeNull()
+  })
+
   it('adds a component', async () => {
     const user = userEvent.setup()
     mount()

@@ -126,10 +126,10 @@ def ecr_lines(res, sep="#~#"):
 
 
 def test_ecr_line_under_the_wage_ceiling(tenant):
-    # 18,000 salary: Basic 7,200 (40%), gross 12,600; PF 864, EPS 600 (8.33% = 599.76), difference 264.
+    # 18,000 salary: Basic 7,200 (40%), gross 18,000; PF 864, EPS 600 (8.33% = 599.76), difference 264.
     person(tenant, 18000, **FULL)
     assert ecr_lines(get(tenant, "ecr")) == [
-        ["100200300400", "RAVI KUMAR", "12600", "7200", "7200", "7200", "864", "600", "264", "0", "0"]]
+        ["100200300400", "RAVI KUMAR", "18000", "7200", "7200", "7200", "864", "600", "264", "0", "0"]]
 
 
 def test_ecr_caps_the_wages_and_the_pension_and_still_adds_up(tenant):
@@ -168,7 +168,7 @@ def test_esic_has_each_insured_person_with_days_wages_and_both_shares(tenant):
     _, slip = person(tenant, 18000, **FULL)
     rows = sheet_rows(get(tenant, "esic"))
     assert rows[0][0] == "IP Number" and rows[0][4:] == ["Employee Contribution", "Employer Contribution"]
-    assert rows[1] == ["3112345678", "Ravi Kumar18000", 21, 12600, 94.5, 409.5]   # August 2026: 21 working days
+    assert rows[1] == ["3112345678", "Ravi Kumar18000", 21, 18000, 135.0, 585.0]   # August 2026: 21 working days
 
 
 def test_esic_skips_people_over_the_limit_and_names_those_without_an_ip_number(tenant):

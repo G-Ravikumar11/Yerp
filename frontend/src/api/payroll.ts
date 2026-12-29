@@ -62,6 +62,8 @@ export interface PayrollMonth {
   period_start?: string
   period_end?: string
   off_dates?: number
+  /** Draft payslips in it that do not come to the salary on the employee's record for the days paid. */
+  off_salary?: number
   approved_at: string
   approved_by: string
   paid_at: string
@@ -148,20 +150,22 @@ export interface PayDetails {
   is_hourly?: boolean
   /** The salary advance the person holds that a payslip may take back (less what unreleased payslips already recover). */
   advance_balance?: number
-  /** The month's statutory deductions as the server works them out (PF on the basic to 15,000, ESI to a 21,000 gross, PT by state slab). */
+  /** The month's statutory deductions as the server works them out (PF on the basic to 15,000, ESI for a salary to 21,000, PT by state slab). */
   provident_fund?: number
   state_insurance?: number
   professional_tax?: number
   /** Paid days of the period (joining, leaving, unpaid leave, absences, late penalty); null when the pay is not a monthly salary. */
   days?: { working_days: number; active_days: number; unpaid_leave: number; excess_leave: number; absent: number; late_count: number; late_penalty: number; lop_days: number; paid_days: number; factor: number } | null
   /** What the company's salary structure would make of this person's pay; null when it does not apply to them. */
-  structure?: { name: string; kind: 'earning' | 'deduction'; amount: number; basis: 'percent' | 'manual'; percent: number }[] | null
+  structure?: { name: string; kind: 'earning' | 'deduction'; amount: number; basis: PayBasis; percent: number }[] | null
 }
 
 /** One line of a payslip made from the salary structure. */
-export interface PayLine { id: number; name: string; kind: 'earning' | 'deduction'; basis: 'percent' | 'manual'; percent: number; counts_as: string; amount: number }
+/** A share of the salary, typed by hand on a payslip, or whatever the others leave of the salary. */
+export type PayBasis = 'percent' | 'manual' | 'balance'
+export interface PayLine { id: number; name: string; kind: 'earning' | 'deduction'; basis: PayBasis; percent: number; counts_as: string; amount: number }
 /** One component of the company's salary structure. */
-export interface SalaryComponent { id: number; name: string; kind: 'earning' | 'deduction'; basis: 'percent' | 'manual'; percent: number; counts_as: string; is_active: boolean; sort_order: number }
+export interface SalaryComponent { id: number; name: string; kind: 'earning' | 'deduction'; basis: PayBasis; percent: number; counts_as: string; is_active: boolean; sort_order: number }
 export type ComponentInput = Partial<Pick<SalaryComponent, 'name' | 'kind' | 'basis' | 'percent' | 'counts_as' | 'is_active'>>
 
 export interface PayslipInput {
@@ -210,6 +214,8 @@ export type RunPeriod = { period_start: string; period_end: string; pay_date: st
 /** Figures typed over the worked-out ones; null is a box left empty, which goes back to the worked-out figure. */
 export type RunOverride = Partial<Record<'bonus' | 'overtime_hours' | 'hours_worked' | 'tax_amount' | 'advance_recovery' | 'paid_days', number | null>>
 export interface PreviewRow {
+  /** The full monthly salary on their record; null for somebody paid by the hour. */
+  monthly_salary?: number | null
   employee_id: number; name: string; hours_worked: number; overtime_hours: number; bonus: number; tax_amount: number
   basic_salary: number; allowances: number; gross_pay: number; total_deductions: number; net_pay: number
   working_days: number | null; paid_days: number | null; lop_days: number | null
@@ -277,6 +283,8 @@ export const usePayPeriodPreview = (day: number, month: string, first: string) =
 export const savePayPeriod = (start_day: number, from_month: string, first_start: string) =>
   put<PayPeriod & { message: string }>('/api/payroll/period', { start_day, from_month, first_start })
 export interface RedraftResult { message: string; created: { name: string }[]; kept: { number: string; name: string; reason: string }[] }
+export interface ReworkResult { message: string; changed: { name: string }[]; kept: { number: string; name: string; reason: string }[] }
+export const reworkMonth = (month: string) => post<ReworkResult>('/api/payroll/month/rework', { month })
 export const redraftMonth = (month: string) => post<RedraftResult>('/api/payroll/month/redraft', { month })
 
 /* --- Leaving, tax and leave: full and final, Form 16, the leave ledger -------------------------------------------- */

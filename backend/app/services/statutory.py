@@ -10,7 +10,7 @@ PF_RATE = 12.0                 # employee's share, and the employer's in all, of
 PF_WAGE_CEILING = 15000.0      # the PF basic counts only up to this: at most 1,800 a month from the employee
 EPS_RATE = 8.33                # the employer's pension share of the PF basic ...
 EPS_MAX = 1250.0               # ... never more than this a month
-ESI_GROSS_LIMIT = 21000.0      # ESI applies to a month's gross up to and including this
+ESI_WAGE_LIMIT = 21000.0       # ESI covers somebody whose monthly salary is up to and including this
 ESI_EMPLOYEE_RATE = 0.75
 ESI_EMPLOYER_RATE = 3.25
 
@@ -52,11 +52,14 @@ def provident_fund(emp, basic):
 
 
 def esi_applies(emp, gross):
-    return _on(emp, "esi_enabled") and applies_to(emp) and 0 < float(gross or 0) <= ESI_GROSS_LIMIT
+    """Whether somebody is covered is settled by the monthly salary, not by what one month came to: a highly paid person
+    away for most of a month is not brought in, and overtime or a bonus does not put anybody out."""
+    return (_on(emp, "esi_enabled") and applies_to(emp) and float(gross or 0) > 0
+            and float(getattr(emp, "salary", 0) or 0) <= ESI_WAGE_LIMIT)
 
 
 def state_insurance(emp, gross):
-    """(employee ESI, employer ESI) for the month, on the gross; nothing once the gross is over the limit."""
+    """(employee ESI, employer ESI) for the month, on the gross earned; nothing for a salary over the limit."""
     if not esi_applies(emp, gross):
         return 0.0, 0.0
     gross = float(gross)

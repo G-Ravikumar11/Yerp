@@ -32,6 +32,16 @@ beforeEach(() => { calls.length = 0; owner = true })
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('The payroll month', () => {
+  it('offers to work out again the drafts that do not come to the salary', async () => {
+    months = [month('Draft', { off_salary: 9 })]
+    const user = userEvent.setup()
+    mount()
+    expect(await screen.findByText(/9 draft payslips do not come to the salary/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Work them out again' }))
+    await user.click(screen.getAllByRole('button', { name: 'Work them out again' }).at(-1)!)
+    await waitFor(() => expect(calls).toEqual([{ url: '/api/payroll/month/rework', body: { month: '2026-10' } }]))
+  })
+
   it('makes drafts again when they were made for other dates than the pay period', async () => {
     months = [month('Draft', { period_start: '2026-09-26', period_end: '2026-10-25', off_dates: 3 })]
     const user = userEvent.setup()

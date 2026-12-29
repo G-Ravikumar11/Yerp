@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Download, Mail, Printer } from 'lucide-react'
 import { Badge, Button, ConfirmDialog, Modal, NumField, Skeleton } from '@/components/ui'
-import { deletePayslip, emailPayslip, markPaid, payKeys, payslipFile, payslipTone, reapplyStructure, reopenPayslip, savePaidDays, savePayslipLines, usePayslip } from '@/api/payroll'
+import { deletePayslip, emailPayslip, markPaid, payKeys, payslipFile, payslipTone, reapplyStructure, reopenPayslip, savePaidDays, savePayslipLines, usePayslip, type PayLine } from '@/api/payroll'
 import { useAction } from '@/lib/mutate'
 import { formatDate } from '@/lib/format'
 import { formatINR } from '@/lib/utils'
@@ -16,6 +16,17 @@ export function PayslipModal({ id, onClose }: { id: number | null; onClose: () =
   useEffect(() => { setAmounts(Object.fromEntries((p?.lines ?? []).map((l) => [l.id, l.amount]))) }, [p])
   const [days, setDays] = useState<number | null>(null)      // paid days being typed; null is the payslip's own
   useEffect(() => { setDays(null) }, [p])
+  // Changing one earning moves the balance the other way, so the earnings still come to what they did.
+  const balance = p?.lines?.find((l) => l.kind === 'earning' && l.basis === 'balance')
+  const type = (line: PayLine, n: number) => setAmounts((a) => {
+    const next = { ...a, [line.id]: n }
+    if (balance && line.kind === 'earning' && line.id !== balance.id) {
+      const earned = (p?.lines ?? []).filter((l) => l.kind === 'earning')
+      const others = earned.filter((l) => l.id !== balance.id).reduce((t, l) => t + (next[l.id] ?? l.amount), 0)
+      next[balance.id] = Math.max(0, Math.round((earned.reduce((t, l) => t + l.amount, 0) - others) * 100) / 100)
+    }
+    return next
+  })
   const refresh = { invalidate: [payKeys.all] }
   const pay = useAction(() => markPaid(id as number), { ...refresh, success: 'Marked as paid' })
   const reopen = useAction(() => reopenPayslip(id as number), { ...refresh, success: 'Payslip reopened' })
@@ -58,12 +69,12 @@ export function PayslipModal({ id, onClose }: { id: number | null; onClose: () =
           {!!p.lines?.length && p.status !== 'Paid' && (
             <section aria-label="Pay components" className="mt-5 rounded-lg border border-border p-4">
               <h3 className="text-sm font-semibold">Pay components</h3>
-              <p className="mb-3 mt-1 text-[13px] text-muted-foreground">Worked out from the salary structure when this payslip was made. Type the ones that have no formula, or change any amount, then save.</p>
+              <p className="mb-3 mt-1 text-[13px] text-muted-foreground">Worked out from the salary structure when this payslip was made. {balance ? `An amount typed on another earning comes out of ${balance.name}, so the pay still comes to the salary. To pay more, raise ${balance.name} itself.` : 'Type the ones that have no formula, or change any amount, then save.'}</p>
               <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
                 {p.lines.map((l) => (
                   <label key={l.id} className="block text-[13px]">
-                    <span className="mb-1 block text-muted-foreground">{l.name} <span className="text-[11px]">({l.kind === 'earning' ? 'earning' : 'deduction'}{l.basis === 'percent' ? `, ${l.percent}%` : ', typed'})</span></span>
-                    <NumField aria-label={l.name} value={amounts[l.id] ?? l.amount} onValue={(n) => setAmounts((a) => ({ ...a, [l.id]: n }))} />
+                    <span className="mb-1 block text-muted-foreground">{l.name} <span className="text-[11px]">({l.kind === 'earning' ? 'earning' : 'deduction'}{l.basis === 'percent' ? `, ${l.percent}%` : l.basis === 'balance' ? ', the rest' : ', typed'})</span></span>
+                    <NumField aria-label={l.name} value={amounts[l.id] ?? l.amount} onValue={(n) => type(l, n)} />
                   </label>
                 ))}
               </div>

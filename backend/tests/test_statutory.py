@@ -31,11 +31,12 @@ def test_pf_switched_off_or_not_monthly():
     assert s.provident_fund(emp(pay_frequency="weekly"), 10000) == (0.0, 0.0, 0.0)
 
 
-def test_esi_only_up_to_21000_gross():
-    assert s.state_insurance(emp(), 20000) == (150.0, 650.0)
-    assert s.state_insurance(emp(), 21000) == (157.5, 682.5)
-    assert s.state_insurance(emp(), 21000.01) == (0.0, 0.0)
-    assert s.state_insurance(emp(esi_enabled=False), 20000) == (0.0, 0.0)
+def test_esi_only_for_a_salary_up_to_21000():
+    assert s.state_insurance(emp(salary=20000), 20000) == (150.0, 650.0)
+    assert s.state_insurance(emp(salary=21000), 21000) == (157.5, 682.5)
+    assert s.state_insurance(emp(salary=21000.01), 21000.01) == (0.0, 0.0)
+    assert s.state_insurance(emp(salary=30000), 9000) == (0.0, 0.0)          # a short month does not bring anybody in
+    assert s.state_insurance(emp(salary=20000, esi_enabled=False), 20000) == (0.0, 0.0)
 
 
 def test_professional_tax_slabs_for_both_states():
@@ -61,7 +62,7 @@ def test_structure_lines_carry_the_statutory_amounts():
 def test_structure_without_esi_line_gets_one_when_due():
     lines = [{"kind": "earning", "counts_as": "basic", "amount": 8000.0, "name": "Basic", "basis": "percent", "percent": 40.0},
              {"kind": "earning", "counts_as": "allowance", "amount": 8000.0, "name": "HRA", "basis": "manual", "percent": 0.0}]
-    out = apply_statutory(lines, emp())
+    out = apply_statutory(lines, emp(salary=16000))
     assert {l["counts_as"]: l["amount"] for l in out if l["kind"] == "deduction"} == {"pf": 960.0, "esi": 120.0}
 
 
@@ -117,10 +118,11 @@ def test_esi_follows_the_gross_with_overtime_and_bonus_added():
     """Earnings are resolved first; the statutory lines are then worked from the basic and the whole gross."""
     lines = [{"kind": "earning", "counts_as": "basic", "amount": 10000.0, "name": "Basic", "basis": "percent", "percent": 40.0},
              {"kind": "earning", "counts_as": "allowance", "amount": 10000.0, "name": "HRA", "basis": "manual", "percent": 0.0}]
-    lines = apply_statutory(lines, emp())                      # 20,000 gross: ESI 150
+    covered = emp(salary=20000)
+    lines = apply_statutory(lines, covered)                    # 20,000 gross: ESI 150
     assert {l["counts_as"]: l["amount"] for l in lines if l["kind"] == "deduction"} == {"pf": 1200.0, "esi": 150.0}
-    f = compute_payslip_figures(emp(), {"bonus": 2000}, lines)  # 22,000 gross: over the limit
-    assert f["gross_pay"] == 22000.0 and f["insurance"] == 0.0 and f["retirement"] == 1200.0
-    assert f["employer_esi"] == 0.0 and f["professional_tax"] == 200.0
-    f = compute_payslip_figures(emp(), {"bonus": 500}, lines)   # 20,500 gross: ESI 153.75
+    f = compute_payslip_figures(covered, {"bonus": 2000}, lines)  # 22,000 gross: still covered, and worked on all of it
+    assert f["gross_pay"] == 22000.0 and f["insurance"] == 165.0 and f["retirement"] == 1200.0
+    assert f["employer_esi"] == 715.0 and f["professional_tax"] == 200.0
+    f = compute_payslip_figures(covered, {"bonus": 500}, lines)   # 20,500 gross: ESI 153.75
     assert f["insurance"] == 153.75 and f["employer_esi"] == 666.25

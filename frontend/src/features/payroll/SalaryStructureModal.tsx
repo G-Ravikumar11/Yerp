@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Badge, Button, ConfirmDialog, Field, Input, Modal, NumField, Select, Skeleton } from '@/components/ui'
-import { addComponent, payKeys, removeComponent, reorderComponents, saveComponent, useSalaryStructure, type ComponentInput, type SalaryComponent } from '@/api/payroll'
+import { addComponent, payKeys, removeComponent, reorderComponents, saveComponent, useSalaryStructure, type ComponentInput, type PayBasis, type SalaryComponent } from '@/api/payroll'
 import { useAction } from '@/lib/mutate'
 
 const COUNTS: Record<string, { value: string; label: string }[]> = {
@@ -15,7 +15,7 @@ const blank = (): ComponentInput => ({ name: '', kind: 'earning', basis: 'percen
 export function SalaryStructureModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Modal open={open} onOpenChange={(o) => !o && onClose()} size="xl" title="Salary structure"
-      description="Each component is a share of the employee's monthly salary, or is typed by hand on each payslip. A payslip takes these when it is made; changing them later does not touch payslips already made.">
+      description="What the monthly salary is split into. Each part is a percentage of it, the rest of it, or typed by hand on a payslip. A payslip takes these when it is made; changing them later does not touch payslips already made.">
       {open && <Body />}
     </Modal>
   )
@@ -39,7 +39,12 @@ function Body() {
   const v = editing?.v
   const set = (patch: ComponentInput) => setEditing((e) => (e ? { ...e, v: { ...e.v, ...patch } } : e))
   // PF and ESI are set by law whatever percentage is typed here: the payslip works them out from the basic pay and the gross.
-  const how = (c: SalaryComponent) => c.kind === 'deduction' && c.counts_as === 'pf' ? 'By law: 12% of the basic pay, up to 15,000' : c.kind === 'deduction' && c.counts_as === 'esi' ? 'By law: 0.75% of the gross, while it is 21,000 or less' : (c.basis === 'percent' ? `${c.percent}% of the monthly salary` : 'Typed on each payslip')
+  const how = (c: SalaryComponent) => c.kind === 'deduction' && c.counts_as === 'pf' ? 'By law: 12% of the basic pay, up to 15,000' : c.kind === 'deduction' && c.counts_as === 'esi' ? 'By law: 0.75% of the gross, for a salary of 21,000 or less' : c.basis === 'percent' ? `${c.percent}% of the monthly salary` : c.basis === 'balance' ? 'The rest of the salary' : 'Typed on each payslip'
+
+  // The earnings share out one salary, so what they come to is shown: a gap is paid as a line of its own, never dropped.
+  const earnings = rows.filter((c) => c.kind === 'earning' && c.is_active)
+  const total = Math.round(earnings.filter((c) => c.basis === 'percent').reduce((n, c) => n + c.percent, 0) * 100) / 100
+  const rest = earnings.find((c) => c.basis === 'balance')
 
   if (q.isPending) return <Skeleton className="h-64 w-full" />
   return (
@@ -70,14 +75,21 @@ function Body() {
           </tbody>
         </table>
       </div>
+      {earnings.length > 0 && (
+        <p role="status" className={'mt-3 text-[13px] ' + (total > 100 ? 'text-danger' : 'text-muted-foreground')}>
+          {total > 100 ? `The percentages come to ${total}% of the salary, so everybody is paid more than their salary. Lower one of them.`
+            : total === 100 ? 'The percentages come to 100% of the salary.'
+            : `The percentages come to ${total}% of the salary; the other ${Math.round((100 - total) * 100) / 100}% goes to ${rest ? rest.name : 'a Special allowance line'}. Everybody is paid their full salary for the days they worked.`}
+        </p>
+      )}
       {!editing && <div className="mt-4"><Button variant="outline" onClick={() => setEditing({ id: null, v: blank() })}><Plus /> Add a component</Button></div>}
       {editing && v && (
         <div className="mt-4 rounded-lg border border-border p-4">
           <h3 className="mb-3 text-sm font-semibold">{editing.id ? `Change ${v.name || 'component'}` : 'Add a component'}</h3>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Name" htmlFor="sc-name"><Input id="sc-name" value={v.name ?? ''} onChange={(e) => set({ name: e.target.value })} autoFocus /></Field>
-            <Field label="Is" htmlFor="sc-kind"><Select id="sc-kind" value={v.kind ?? 'earning'} onChange={(e) => set({ kind: e.target.value as 'earning' | 'deduction', counts_as: e.target.value === 'earning' ? 'allowance' : 'other' })} options={[{ value: 'earning', label: 'An earning' }, { value: 'deduction', label: 'A deduction' }]} /></Field>
-            <Field label="Worked out as" htmlFor="sc-basis"><Select id="sc-basis" value={v.basis ?? 'percent'} onChange={(e) => set({ basis: e.target.value as 'percent' | 'manual' })} options={[{ value: 'percent', label: 'A percentage of the monthly salary' }, { value: 'manual', label: 'Typed on each payslip' }]} /></Field>
+            <Field label="Is" htmlFor="sc-kind"><Select id="sc-kind" value={v.kind ?? 'earning'} onChange={(e) => set({ kind: e.target.value as 'earning' | 'deduction', ...(v.basis === 'balance' ? { basis: 'percent' as const } : {}), counts_as: e.target.value === 'earning' ? 'allowance' : 'other' })} options={[{ value: 'earning', label: 'An earning' }, { value: 'deduction', label: 'A deduction' }]} /></Field>
+            <Field label="Worked out as" htmlFor="sc-basis"><Select id="sc-basis" value={v.basis ?? 'percent'} onChange={(e) => set({ basis: e.target.value as PayBasis })} options={[{ value: 'percent', label: 'A percentage of the monthly salary' }, ...(v.kind === 'deduction' ? [] : [{ value: 'balance', label: 'The rest of the salary' }]), { value: 'manual', label: 'Typed on each payslip' }]} /></Field>
             {v.basis === 'percent' && <Field label="Percentage" htmlFor="sc-pct" hint="0 to 100"><NumField id="sc-pct" value={v.percent ?? 0} onValue={(n) => set({ percent: n })} /></Field>}
             <Field label="Counts as" htmlFor="sc-counts" hint="Which total on the payslip it goes into."><Select id="sc-counts" value={v.counts_as ?? ''} onChange={(e) => set({ counts_as: e.target.value })} options={COUNTS[v.kind ?? 'earning']!} /></Field>
           </div>
