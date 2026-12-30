@@ -64,6 +64,8 @@ export interface PayrollMonth {
   off_dates?: number
   /** Draft payslips in it that do not come to the salary on the employee's record for the days paid. */
   off_salary?: number
+  /** Payslips in it counted on other working days than the weekly offs and holidays make now. */
+  off_days?: number
   approved_at: string
   approved_by: string
   paid_at: string
@@ -238,12 +240,14 @@ export type RunOverride = Partial<Record<'bonus' | 'overtime_hours' | 'hours_wor
   extras?: PayExtra[]
   /** Their salary structure changed: a draft is worked out again on it. */
   refill?: boolean
+  /** Count a draft's days again on the days off, attendance and leave as they are now. */
+  recount?: boolean
 }
 export interface PreviewRow {
   /** The full monthly salary on their record; null for somebody paid by the hour. */
   monthly_salary?: number | null
   /** In a review of drafts: the payslip itself, whether it was emailed, whether it has pay lines, and its month's own add-ons. */
-  payslip_id?: number; number?: string; sent?: boolean; has_lines?: boolean; extras?: PayExtra[]
+  payslip_id?: number; number?: string; sent?: boolean; has_lines?: boolean; days_typed?: boolean; extras?: PayExtra[]
   /** Everything the net is made of, by name. */
   earnings?: PayItem[]
   deductions?: PayItem[]
@@ -316,7 +320,7 @@ export const savePayPeriod = (start_day: number, from_month: string, first_start
 export interface RedraftResult { message: string; created: { name: string }[]; kept: { number: string; name: string; reason: string }[] }
 export interface ReworkResult { message: string; changed: { name: string }[]; kept: { number: string; name: string; reason: string }[] }
 export const reworkMonth = (month: string) => post<ReworkResult>('/api/payroll/month/rework', { month })
-export interface MonthReview { month: string; rows: PreviewRow[]; warnings: { payslip_id: number; name: string; reason: string }[]; message: string }
+export interface MonthReview { month: string; rows: PreviewRow[]; warnings: { payslip_id: number; name: string; reason: string }[]; message: string; off_days?: number }
 /** A draft month's payslips as the rows of a run. */
 export const useMonthReview = (month: string) => useQuery({ queryKey: k('review', month), queryFn: () => get<MonthReview>(`/api/payroll/month/review?month=${month}`), refetchOnWindowFocus: false })
 /** Works out HR's changes to the drafts, by payslip, and with `save` keeps them: all or none. */

@@ -5,14 +5,14 @@ import { toast } from '@/stores/toast'
 import { attKeys, saveAttSettings, useAttSettings, type AttSettings } from '@/api/attendance'
 import { useAction } from '@/lib/mutate'
 import { useSignedClock } from '@/api/phone'
-
-const DAYS = [['1', 'Mon'], ['2', 'Tue'], ['3', 'Wed'], ['4', 'Thu'], ['5', 'Fri'], ['6', 'Sat'], ['7', 'Sun']] as const
+import { DaysOff } from './DaysOff'
 
 export function SettingsTab() {
   const q = useAttSettings()
   if (q.isPending || !q.data) return <Skeleton className="h-64 w-full max-w-2xl" />
   return (
     <div className="space-y-5">
+      <DaysOff />
       <SignedClockNotice />
       <HeadOffice initial={q.data} />
       <Form initial={q.data} />
@@ -92,11 +92,9 @@ function HeadOffice({ initial }: { initial: AttSettings }) {
 function Form({ initial }: { initial: AttSettings }) {
   const [s, setS] = useState(initial)
   const set = <K extends keyof AttSettings>(k: K, v: AttSettings[K]) => setS((x) => ({ ...x, [k]: v }))
-  const days = s.working_days.split(',').filter(Boolean)
-  const toggle = (d: string) => set('working_days', (days.includes(d) ? days.filter((x) => x !== d) : [...days, d]).sort().join(',') || '1,2,3,4,5')
-  // The head office's place is kept by its own box above, so saving these never moves it.
+  // The head office's place and the weekly off are kept by their own boxes above, so saving these never moves them.
   const save = useAction(() => {
-    const { office_name: _n, office_lat: _a, office_lng: _b, geofence_radius: _r, office_set: _s, office_map: _m, office_position: _p, ...rest } = s
+    const { office_name: _n, office_lat: _a, office_lng: _b, geofence_radius: _r, office_set: _s, office_map: _m, office_position: _p, working_days: _w, ...rest } = s
     return saveAttSettings(rest as AttSettings)
   }, { invalidate: [attKeys.all], success: 'Settings saved' })
   return (
@@ -114,11 +112,6 @@ function Form({ initial }: { initial: AttSettings }) {
           <label className="flex items-center gap-2"><input type="checkbox" checked={s.allow_remote} disabled={s.job_lock !== false} onChange={(e) => set('allow_remote', e.target.checked)} /> Allow remote clock-in{s.job_lock !== false ? ' (Site Lock is on)' : ''}</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={s.require_location} onChange={(e) => set('require_location', e.target.checked)} /> Require location</label>
         </div>
-      </div>
-      <div className="mt-5 border-t border-border pt-4">
-        <p className="mb-2 text-sm font-medium">Working days</p>
-        <div className="flex flex-wrap gap-4 text-sm">{DAYS.map(([v, l]) => <label key={v} className="flex items-center gap-1.5"><input type="checkbox" checked={days.includes(v)} onChange={() => toggle(v)} /> {l}</label>)}</div>
-        <p className="mt-1.5 text-[13px] text-muted-foreground">Leave this off and staff clock in themselves. Either way, signing in on a non-working day never records attendance, so someone opening the portal on a Sunday to read a payslip is not marked present. They can still clock in by hand if they really are working.</p>
       </div>
       <div className="mt-5 border-t border-border pt-4">
         <p className="mb-2 text-sm font-medium">Late arrivals and pay</p>

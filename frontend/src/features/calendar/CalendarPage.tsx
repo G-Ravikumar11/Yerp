@@ -1,16 +1,10 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button, ConfirmDialog, Field, Input, Modal } from '@/components/ui'
-import { del, get, post } from '@/lib/api'
+import { markHoliday, unmarkHoliday, useHolidays, type Holiday } from '@/api/holidays'
 import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
-
-/** `custom` ones are the days this business has marked off itself; the rest are India's public holidays. */
-interface Holiday { date: string; name: string; custom: boolean; id?: number }
-
-const useHolidays = (year: number) => useQuery({ queryKey: ['calendar', 'holidays', year], queryFn: () => get<Holiday[]>(`/api/calendar/holidays?year=${year}`), staleTime: 60_000 })
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
@@ -28,7 +22,7 @@ export default function CalendarPage() {
   // The day being marked, when the dialog is open ('' is a dialog with no day chosen yet).
   const [marking, setMarking] = useState<string | null>(null)
   const [removing, setRemoving] = useState<Holiday | null>(null)
-  const remove = useAction((h: Holiday) => del<{ message: string }>(`/api/calendar/holidays/${h.id}`), { invalidate: [['calendar']], success: 'Holiday removed' })
+  const remove = useAction((h: Holiday) => unmarkHoliday(h.id as number), { invalidate: [['calendar']], success: 'Holiday removed' })
 
   const go = (by: number) => {
     const d = new Date(year, month + by, 1)
@@ -43,7 +37,7 @@ export default function CalendarPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Command Center" title="Calendar" description="Public holidays in India, and the days off this business has added. Every employee has the days you add off."
+      <PageHeader eyebrow="Command Center" title="Calendar" description="India's public holidays, and the days this business has off. A public holiday is a working day unless it is marked as a day off."
         actions={isOwner && <Button onClick={() => setMarking(iso(year, month, now.getMonth() === month && now.getFullYear() === year ? now.getDate() : 1))}><Plus /> Add holiday</Button>} />
       <div className="mb-4 flex items-center gap-2">
         <Button variant="outline" size="sm" aria-label="Previous month" onClick={() => go(-1)}><ChevronLeft /></Button>
@@ -79,9 +73,9 @@ export default function CalendarPage() {
             </div>
           </div>
           <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px] text-muted-foreground">
-            <span className="flex items-center gap-1.5"><span className="size-3 rounded-sm bg-[var(--primary)]/25" /> Public holiday</span>
-            <span className="flex items-center gap-1.5"><span className="size-3 rounded-sm bg-amber-500/40" /> Added by this business</span>
-            {isOwner && <span>Choose a day to add a holiday.</span>}
+            <span className="flex items-center gap-1.5"><span className="size-3 rounded-sm bg-[var(--primary)]/25" /> Public holiday, a working day unless marked off</span>
+            <span className="flex items-center gap-1.5"><span className="size-3 rounded-sm bg-amber-500/40" /> Day off for everybody</span>
+            {isOwner && <span>Choose a day to mark it off.</span>}
           </p>
         </div>
         <aside aria-label="Holidays this month" className="rounded-xl border border-border bg-card p-4">
@@ -93,7 +87,7 @@ export default function CalendarPage() {
                   <div>
                     <span className="font-medium">{new Date(h.date + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', weekday: 'short' })}</span><br />
                     <span className="text-muted-foreground">{h.name}</span>
-                    {h.custom && <span className="ml-1.5 rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-400">Added</span>}
+                    {h.custom && <span className="ml-1.5 rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-400">Day off</span>}
                   </div>
                   {h.custom && isOwner && <Button size="sm" variant="ghost" aria-label={`Remove ${h.name}`} onClick={() => setRemoving(h)}><Trash2 /></Button>}
                 </li>
@@ -102,7 +96,7 @@ export default function CalendarPage() {
           )}
         </aside>
       </div>
-      <MarkHoliday key={marking ?? 'closed'} date={marking} onClose={() => setMarking(null)} />
+      <MarkHoliday key={marking ?? 'closed'} date={marking} called={(byDate.get(marking ?? '') ?? []).map((h) => h.name).join(', ').slice(0, 100)} onClose={() => setMarking(null)} />
       <ConfirmDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} title={`Remove ${removing?.name ?? 'this holiday'}?`} description="The day goes back to being an ordinary day for everybody: it counts as a working day again." confirmLabel="Remove it" tone="danger"
         onConfirm={() => { if (removing) remove.mutate(removing); setRemoving(null) }} />
     </>
@@ -110,14 +104,14 @@ export default function CalendarPage() {
 }
 
 /** Marks a day, or a run of days, as holidays for the whole business. */
-function MarkHoliday({ date, onClose }: { date: string | null; onClose: () => void }) {
+function MarkHoliday({ date, called, onClose }: { date: string | null; called: string; onClose: () => void }) {
   const [day, setDay] = useState(date ?? '')
   const [last, setLast] = useState('')     // empty: just the one day
-  const [name, setName] = useState('')
+  const [name, setName] = useState(called)      // a public holiday's own name, when it is one
   const end = last || day
   const backwards = !!day && !!end && end < day
   const days = day && end && !backwards ? Math.round((new Date(end + 'T00:00').getTime() - new Date(day + 'T00:00').getTime()) / 86_400_000) + 1 : 0
-  const save = useAction(() => post<{ added: number; skipped: number }>('/api/calendar/holidays', { date: day, end_date: last && last !== day ? last : undefined, name: name.trim() }), {
+  const save = useAction(() => markHoliday({ date: day, end_date: last && last !== day ? last : undefined, name: name.trim() }), {
     invalidate: [['calendar']],
     success: (r) => (r.added === 1 ? 'Holiday added' : `${r.added} holidays added`) + (r.skipped ? ` (${r.skipped} already marked)` : ''),
     onSuccess: onClose,

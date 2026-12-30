@@ -40,7 +40,7 @@ from app.services.email import TRACKING_PIXEL
 from app.services.salary_structure import (BASES, COUNTS_AS, KINDS, attach_lines, components, default_counts_as, ensure_structure, percent_total,
                                            clean_extras, clean_parts, extras_on, once_line, person_structure, save_own, ONCE,
                                            structure_lines)
-from app.services.payroll import pay_basis, proration_applies, record_days, review_rows, compute_payslip_figures, find_overlapping_payslip, auto_payroll_enabled, off_salary, refill, rework_month, generate_payroll, pay_period_days, redraft_month, set_auto_payroll, PAYROLL_RUN_OVERRIDES
+from app.services.payroll import off_days, paid_share, pay_basis, proration_applies, record_days, recount_days, review_rows, compute_payslip_figures, find_overlapping_payslip, auto_payroll_enabled, off_salary, refill, rework_month, generate_payroll, pay_period_days, redraft_month, set_auto_payroll, PAYROLL_RUN_OVERRIDES
 from app.services.wallet_ai import require_credit
 from app.validators.common import validate_email_address
 
@@ -217,7 +217,8 @@ def list_payroll_months(request: Request, db: Session = Depends(get_read_db)):
         row = rows.get(month) or models.DBPayrollMonth(month=month, status=payroll_month.DRAFT)
         off = pay_period.off_dates(changes, month, by_month.get(month, [])) if row.status == payroll_month.DRAFT else []
         out.append({**payroll_month.as_dict(row, by_month.get(month, [])), **pay_period.as_dict(changes, month), "off_dates": len(off),
-                    "off_salary": len(off_salary(db, client.id, by_month.get(month, []))) if row.status == payroll_month.DRAFT else 0})
+                    "off_salary": len(off_salary(db, client.id, by_month.get(month, []))) if row.status == payroll_month.DRAFT else 0,
+                    "off_days": len(off_days(db, client.id, by_month.get(month, []))) if row.status == payroll_month.DRAFT else 0})
     return out
 
 
@@ -501,13 +502,15 @@ def get_month_review(request: Request, month: str = "", db: Session = Depends(ge
     """A draft month's payslips in one table, with everything each net is made of, for HR to go through before approving."""
     client = require_payroll_editor(request, db)
     month = payroll_month.clean_month(month)
-    rows, warnings = review_rows(db, client.id, _drafts(db, client, month))
-    return {"month": month, "rows": rows, "warnings": warnings}
+    slips = _drafts(db, client, month)
+    rows, warnings = review_rows(db, client.id, slips)
+    return {"month": month, "rows": rows, "warnings": warnings, "off_days": len(off_days(db, client.id, slips))}
 
 
 def _review_edit(raw):
     """One payslip's changes from the review, checked: the figures HR may type (PAYROLL_RUN_OVERRIDES), the month's add-ons
-    and deductions, and `refill` for a changed salary structure. An emptied tax goes back to being worked out."""
+    and deductions, `refill` for a changed salary structure, and `recount` to count the days again. An emptied tax goes back to
+    being worked out, and emptied paid days to the attendance's own count."""
     raw, out = raw if isinstance(raw, dict) else {}, {}
     for key in PAYROLL_RUN_OVERRIDES:
         if key not in raw or (raw[key] in (None, "") and key != "tax_amount"):
@@ -522,6 +525,10 @@ def _review_edit(raw):
         out["extras"] = clean_extras(raw["extras"])
     if raw.get("refill"):
         out["refill"] = True
+    if "paid_days" in raw and raw["paid_days"] in (None, ""):
+        out["recount"] = "attendance"               # an emptied box goes back to what the attendance says
+    elif raw.get("recount"):
+        out["recount"] = True
     return out
 
 
@@ -549,6 +556,10 @@ def post_month_review(request: Request, body: dict = None, db: Session = Depends
             log_audit(db, client.id, "payslip_updated", "payslip", ps.id, ps.number, "Reviewed: net %.2f to %.2f" % (was, ps.net_pay or 0), request)
             changed.append(ps)
         rows, warnings = review_rows(db, client.id, changed)
+        recounted = {int(i) for i, raw in edits.items() if isinstance(raw, dict) and raw.get("recount")}
+        warned = {w["payslip_id"] for w in warnings}
+        warnings += [{"payslip_id": r["payslip_id"], "employee_id": r["employee_id"], "name": r["name"], "reason": "paid days were corrected by hand before, so check them against the new working days"}
+                     for r in rows if r["days_typed"] and r["payslip_id"] in recounted and r["payslip_id"] not in warned]
         if save:
             db.commit()
     finally:
@@ -923,7 +934,7 @@ def payslip_payload(db, client, ps, light=False, row=None):
     }
 
 
-def _correct_days(request, db, client, ps, emp, lines, paid_days):
+def _correct_days(request, db, client, ps, emp, paid_days):
     """Puts HR's own paid days on a payslip and works its salary out again for them. The structure's earnings follow;
     amounts typed by hand for a component HR types stay. Without a structure the basic pay and allowances to use are returned."""
     then = employee_on(db, emp, ps.period_end)
@@ -936,11 +947,16 @@ def _correct_days(request, db, client, ps, emp, lines, paid_days):
         raise HTTPException(status_code=400, detail=str(exc))
     record_days(ps, days)
     if days["paid_days"] != was:
+        ps.days_typed = True
         log_audit(db, client.id, "payroll_days_corrected", "payslip", ps.id, ps.number,
                   "Paid days corrected: %s %s %g to %g" % (emp.first_name, emp.last_name, was, days["paid_days"]), request)
-    if not lines:
-        return {"basic_salary": lop.prorated(then.salary, days["factor"]),
-                "allowances": lop.prorated(then.allowances or 0, days["factor"])}
+    return _pay_for_days(db, ps, then)
+
+
+def _pay_for_days(db, ps, then):
+    """Works the salary out again for the days now on a payslip: its lines, or without any the basic pay and allowances to use."""
+    if not ps.lines:
+        return {"basic_salary": lop.prorated(then.salary, paid_share(ps)), "allowances": lop.prorated(then.allowances or 0, paid_share(ps))}
     if not refill(db, ps, then):
         raise HTTPException(status_code=400, detail="The salary structure no longer applies to this employee. Delete the payslip and make it again.")
     return {}
@@ -988,6 +1004,13 @@ def _apply_edit(request, db, client, ps, emp, body):
         if fresh is None:
             raise HTTPException(status_code=400, detail="The salary structure does not apply to this employee: it needs a monthly salary.")
         attach_lines(ps, emp, fresh)
+    prorated_pay = {}
+    if body.get("recount"):
+        # The days counted again on the days off, attendance and leave as they stand now ("attendance": HR's own correction too).
+        then = employee_on(db, emp, ps.period_end)
+        if (ps.working_days or 0) > 0 and proration_applies(then):
+            recount_days(db, ps, then, keep_typed=body["recount"] != "attendance")
+            prorated_pay = _pay_for_days(db, ps, then)
     if body.get("refill") and not refill(db, ps, employee_on(db, emp, ps.period_end)):
         raise HTTPException(status_code=400, detail="The salary structure does not apply to this employee: it needs a monthly salary.")
     if "extras" in body:
@@ -998,11 +1021,10 @@ def _apply_edit(request, db, client, ps, emp, body):
         last = max((l.sort_order or 0) for l in ps.lines)
         ps.lines = [l for l in ps.lines if l.basis != ONCE] + [
             models.DBPayslipLine(client_id=ps.client_id, employee_id=emp.id, **{**x, "sort_order": last + i}) for i, x in enumerate(wanted, start=1)]
+    if body.get("paid_days") is not None:
+        prorated_pay = _correct_days(request, db, client, ps, emp, body["paid_days"])
     lines = list(ps.lines) or None
-    prorated_pay = _correct_days(request, db, client, ps, emp, lines, body["paid_days"]) if body.get("paid_days") is not None else {}
-    if body.get("paid_days") is not None and lines:
-        lines = list(ps.lines)                      # worked out afresh for the days
-    elif lines and body.get("lines") and not body.get("reapply_structure"):
+    if lines and body.get("paid_days") is None and body.get("lines") and not body.get("reapply_structure"):
         by_id = {line.id: line for line in lines}
         for item in body["lines"]:
             try:

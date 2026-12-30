@@ -129,6 +129,12 @@ export function MonthPanel() {
           <Button size="sm" variant="outline" onClick={() => setReworking(true)}>Work them out again</Button>
         </div>
       )}
+      {m && canManage && (m.off_days ?? 0) > 0 && !(m.off_dates ?? 0) && (
+        <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-warning-soft p-3 text-[13px] text-warning">
+          <p>{m.off_days === 1 ? '1 payslip was' : `${m.off_days} payslips were`} counted before the weekly off or a holiday changed. Count the days again before approving.</p>
+          <Button size="sm" variant="outline" onClick={() => setReviewing(true)}>Review drafts</Button>
+        </div>
+      )}
       {m?.status === 'Locked' && <p className="mt-2 text-[13px] text-muted-foreground">Locked{m.locked_by ? ` by ${m.locked_by}` : ''}{m.locked_at ? ` on ${m.locked_at.slice(0, 10)}` : ''}. {masterOr('payroll.reopen') ? '' : 'Only the Master, or whoever the Master allows, can reopen it.'}</p>}
       {m?.reopen_reason && m.status !== 'Locked' && <p className="mt-2 text-[13px] text-muted-foreground">Reopened by {m.reopened_by} on {m.reopened_at.slice(0, 10)}: {m.reopen_reason}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">

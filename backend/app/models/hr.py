@@ -165,6 +165,7 @@ class DBPayslip(Base):
     working_days = Column(Float, default=0.0)        # scheduled working days in the month
     lop_days = Column(Float, default=0.0)            # loss of pay: unpaid leave and unexplained absences
     paid_days = Column(Float, default=0.0)           # working_days - lop_days
+    days_typed = Column(Boolean, default=False)      # the paid days are HR's own correction, not the attendance's count
     professional_tax = Column(Float, default=0.0)
     employer_pf = Column(Float, default=0.0)         # 12% in all
     employer_epf = Column(Float, default=0.0)        # 3.67% share

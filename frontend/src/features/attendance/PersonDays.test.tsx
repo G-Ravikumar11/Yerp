@@ -8,7 +8,7 @@ const asked: string[] = []
 const day = (date: string, kind: string, extra = {}) => ({ date, kind, working: true, label: '', clock_in: '', clock_out: '', hours: 0, overtime: 0, late_minutes: 0, no_clock_out: false, site: '', place: '', note: '', ...extra })
 const days = [
   day('2026-11-26', 'present', { clock_in: '09:00:00', clock_out: '18:30:00', hours: 9.5, overtime: 0.5, site: 'Sreekalpa' }), day('2026-11-27', 'present', { clock_in: '10:30:00', clock_out: '18:00:00', hours: 7.5, late_minutes: 75 }),
-  day('2026-11-28', 'off', { working: false, label: 'Day off' }), day('2026-11-30', 'absent'), day('2026-12-01', 'present', { clock_in: '09:05:00', no_clock_out: true }), day('2026-12-25', 'holiday', { label: 'Christmas' }),
+  day('2026-11-28', 'off', { working: false, label: 'Weekly off' }), day('2026-11-30', 'absent'), day('2026-12-01', 'present', { clock_in: '09:05:00', no_clock_out: true }), day('2026-12-25', 'holiday', { label: 'Christmas' }),
 ]
 const record = (over = {}) => ({
   employee: { id: 7, name: 'Prasanth Kumar', job_title: 'Deputy Manager Q.S', employee_id: 'E7' }, month: '2026-12', period_start: '2026-11-26', period_end: '2026-12-25',

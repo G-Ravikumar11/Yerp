@@ -143,6 +143,44 @@ def record_days(ps, days):
         ps.working_days, ps.lop_days, ps.paid_days = days["working_days"], days["lop_days"], days["paid_days"]
 
 
+def recount_days(db, ps, emp, keep_typed=True):
+    """Counts a payslip's days again on the days off, attendance and leave as they are now. Where HR had corrected the paid
+    days, the loss of pay they left stands, out of the new working days; without `keep_typed` the attendance is taken instead."""
+    days = lop.pay_days(db, ps.client_id, emp, ps.period_start, ps.period_end)
+    if ps.days_typed and keep_typed:
+        lost = min(ps.lop_days or 0.0, days["active_days"])
+        paid = max(days["active_days"] - lost, min(ps.paid_days or 0.0, days["working_days"]))
+        days = {**days, "paid_days": round(paid, 2), "lop_days": round(max(days["active_days"] - paid, 0.0), 2)}
+    else:
+        ps.days_typed = False
+    record_days(ps, days)
+
+
+def off_days(db, client_id, slips):
+    """The payslips still open whose working days are not the period's as the weekly offs and holidays stand now."""
+    drafts = [p for p in slips if p.status not in ("Paid", "Void") and (p.working_days or 0) > 0 and _parse_date(p.period_start) and _parse_date(p.period_end)]
+    if not drafts:
+        return []
+    settings = attendance_settings_for(db, client_id)
+    holidays = custom_holidays(db, client_id, min(p.period_start for p in drafts), max(p.period_end for p in drafts))
+    now = {span: working_days_between(span[0], span[1], settings, holidays=holidays) for span in {(p.period_start, p.period_end) for p in drafts}}
+    return [p for p in drafts if abs(p.working_days - now[(p.period_start, p.period_end)]) > 0.001]
+
+
+def mark_corrected_days_all():
+    """Once, for payslips HR corrected before the correction was kept on the payslip itself: the audit log says which."""
+    from app.db import SessionLocal
+    key, A, S, P = "corrected_days_marked", models.DBAuditLog, models.DBSettings, models.DBPayslip
+    with SessionLocal() as db:
+        done = {c for (c,) in db.query(S.client_id).filter(S.key == key).all()}
+        for client_id in {c for (c,) in db.query(P.client_id).distinct().all()} - done - {None}:
+            ids = [i for (i,) in db.query(A.entity_id).filter(A.client_id == client_id, A.action == "payroll_days_corrected", A.entity_id.isnot(None)).distinct().all()]
+            if ids:
+                db.query(P).filter(P.client_id == client_id, P.id.in_(ids)).update({"days_typed": True}, synchronize_session=False)
+            db.add(S(client_id=client_id, key=key, value="1"))
+        db.commit()
+
+
 def find_overlapping_payslip(db, client_id, employee_id, period_start, period_end, exclude_id=None, replacing=()):
     """Guard against paying the same person twice for the same period."""
     start = _parse_date(period_start)
@@ -317,6 +355,7 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
             status="Draft", pay_frequency=emp.pay_frequency or "", notes=notes, **figures,
         )
         record_days(ps, days)
+        ps.days_typed = bool(days) and days.get("worked_paid_days", days["paid_days"]) != days["paid_days"]
         if lines is not None:
             attach_lines(ps, emp, lines)
         seq += 1
@@ -500,7 +539,7 @@ def review_rows(db, client_id, slips):
             "working_days": p.working_days if counted else None, "paid_days": (p.paid_days or 0.0) if counted else None,
             "lop_days": (p.lop_days or 0.0) if counted else None,
             "advance_balance": money(max(staff_advances.balance_for(db, client_id, emp, held) - spoken_for, 0.0)),
-            "has_lines": lines is not None, "extras": extras_on(p.lines), **breakdown(emp, figures, lines, standing),
+            "days_typed": bool(p.days_typed), "has_lines": lines is not None, "extras": extras_on(p.lines), **breakdown(emp, figures, lines, standing),
         })
         why = pay_warning(emp, figures)
         if why:

@@ -14,8 +14,15 @@ export function usePayEdits() {
   // Rows of add-ons left empty are not sent.
   const tidy = (e: RunOverride = {}) => (e.extras ? { ...e, extras: filled(e.extras) } : e)
   const change = (id: number, patch: RunOverride) => { setEdits((e) => ({ ...e, [id]: { ...e[id], ...patch } })); setStale(add(id)); setTouched(add(id)) }
+  /** The same change to several rows at once. */
+  const changeAll = (ids: number[], patch: RunOverride) => {
+    const more = (all: number[]) => [...all, ...ids.filter((id) => !all.includes(id))]
+    setEdits((e) => ({ ...e, ...Object.fromEntries(ids.map((id) => [id, { ...e[id], ...patch }])) }))
+    setStale(more)
+    setTouched(more)
+  }
   return {
-    edits, stale, touched, change,
+    edits, stale, touched, change, changeAll,
     /** An empty row just added is not a change yet. */
     setExtras: (r: PreviewRow, extras: PayExtra[]) => {
       const id = rowId(r)

@@ -6,7 +6,7 @@ import { dayMonthYear, monthName } from '@/features/payroll/period'
 
 const KIND: Record<DayKind, { word: string; tone: 'success' | 'danger' | 'info' | 'warning' | 'neutral' }> = {
   present: { word: 'Present', tone: 'success' }, absent: { word: 'Absent', tone: 'danger' }, leave: { word: 'Leave', tone: 'info' }, holiday: { word: 'Holiday', tone: 'neutral' },
-  off: { word: 'Day off', tone: 'neutral' }, unrecorded: { word: 'No record', tone: 'neutral' }, ahead: { word: 'To come', tone: 'neutral' }, away: { word: 'Not employed', tone: 'neutral' },
+  off: { word: 'Weekly off', tone: 'neutral' }, unrecorded: { word: 'No record', tone: 'neutral' }, ahead: { word: 'To come', tone: 'neutral' }, away: { word: 'Not employed', tone: 'neutral' },
 }
 type Pick = 'all' | 'present' | 'absent' | 'late' | 'no_clock_out' | 'leave'
 const PICK: Record<Pick, (d: PersonDay) => boolean> = {

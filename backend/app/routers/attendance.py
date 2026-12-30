@@ -11,6 +11,7 @@ from app.constants.common import PAYROLL_EXCLUDED_STATUSES
 from app.constants.projects import JOB_CLOSED_STATUSES
 from app.core.audit import log_audit
 from app.core.auth import get_client_user, require_erp_read, require_items_access
+from app.core.auth import holds_master_or, master_or  # noqa: F401
 from app.core.permissions import clocks_in
 from app.core.queries import by_id, prime
 from app.core.dates import DEFAULT_WORKING_DAYS
@@ -24,6 +25,8 @@ from app.validators.common import clean_working_days
 
 
 router = APIRouter()
+
+DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
 @router.post("/api/attendance/clock-in")
@@ -457,16 +460,19 @@ def update_attendance_settings(request: Request, body: dict = None, db: Session 
         db.add(settings)
     if body:
         body = dict(body)
+        if "working_days" in body:
+            body["working_days"] = clean_working_days(body["working_days"])
+            if body["working_days"] != clean_working_days(settings.working_days or DEFAULT_WORKING_DAYS):
+                # The weekly off is on everybody's pay, so it is the Master's to change, or whoever they gave the holidays to.
+                master_or(request, db, "settings.holidays")
+                off = [DAY_NAMES[d - 1] for d in range(1, 8) if str(d) not in body["working_days"].split(",")]
+                log_audit(db, client.id, "weekly_off_changed", "settings", None, "working_days", "Weekly off: " + (", ".join(off) or "none"), request)
         _office_position(settings, body)
         for key, val in body.items():
             # signed_clock_only has its own door, which is the Master's alone (PUT /api/attendance/signed-clock).
             if not hasattr(settings, key) or key in ("id", "client_id", "created_at", "signed_clock_only"):
                 continue
-            if key == "working_days":
-                # Normalised, so a stray value cannot leave a tenant with no
-                # working days at all.
-                val = clean_working_days(val)
-            elif key == "late_threshold":
+            if key == "late_threshold":
                 val = _whole_number(val, "Lates before a penalty", 1, 31)
             elif key == "late_penalty_lop":
                 val = _number_between(val, "Late penalty", 0, 1)

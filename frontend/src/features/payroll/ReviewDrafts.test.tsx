@@ -16,10 +16,11 @@ const drafts = [
 ]
 const noSalary = { payslip_id: 3, employee_id: 13, name: 'Shibalabh', reason: 'no salary on their record, so the payslip is zero' }
 let skipped: { name: string; reason: string }[] = []
+let offDays = 0
 
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
-  get: vi.fn(async (url: string) => url.startsWith('/api/payroll/month/review') ? { month: '2026-12', rows: drafts, warnings: [noSalary] }
+  get: vi.fn(async (url: string) => url.startsWith('/api/payroll/month/review') ? { month: '2026-12', rows: drafts, warnings: [noSalary], off_days: offDays }
     : url === '/api/employees/13/salary-structure' ? { employee_id: 13, name: 'Shibalabh', own: false, salary: 0, monthly: true, pf_enabled: true, esi_enabled: true, pt_enabled: true, parts: [{ name: 'Basic', kind: 'earning', basis: 'balance', percent: 0, amount: 0, counts_as: 'basic' }] }
     : url === '/api/payroll/months' ? [{ month: '2026-12', status: 'Draft', payslips: 3, net_pay: 3808 }]
     : url === '/api/bank-accounts' ? { accounts: [] }
@@ -30,6 +31,7 @@ vi.mock('@/lib/api', async (orig) => ({
     const rows = drafts.filter((r) => body.edits[r.payslip_id]).map((r) => {
       const e = body.edits[r.payslip_id]
       const days = e.paid_days ?? r.paid_days
+      if (e.recount) return r.payslip_id === 1 ? { ...r, working_days: 26, paid_days: 5, lop_days: 21, net_pay: 5000 } : r
       return { ...r, ...e, paid_days: e.refill ? 2 : days, has_lines: r.has_lines || !!e.refill, net_pay: e.refill ? 2000 : (days ?? 0) * 1000, tax_amount: e.tax_amount === null ? 0 : e.tax_amount ?? r.tax_amount }
     })
     return { month: body.month, rows, warnings: [], message: `${rows.length} payslips saved` }
@@ -44,7 +46,7 @@ import { RunPayrollModal } from './RunPayrollModal'
 
 const mount = (ui: ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>)
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
-beforeEach(() => { calls.length = 0; skipped = [] })
+beforeEach(() => { calls.length = 0; skipped = []; offDays = 0 })
 
 async function retype(user: ReturnType<typeof userEvent.setup>, label: string, value: string) {
   const box = await screen.findByLabelText(label)
@@ -107,6 +109,19 @@ it('gives a salary to somebody drafted without one, and works the draft out on i
   await user.click(button('Save structure'))
   await waitFor(() => expect(calls.at(-1)?.body).toEqual({ month: '2026-12', edits: { 3: { refill: true } }, save: false }))
   await waitFor(() => expect(button('Save changes')).toHaveProperty('disabled', false))
+})
+
+it('counts everybody again when the days off changed, and saves only whom it changed', async () => {
+  offDays = 2
+  const user = userEvent.setup()
+  mount(<ReviewDraftsModal month="2026-12" onClose={() => {}} />)
+  expect(await screen.findByText(/2 payslips were counted before the weekly off or a holiday changed/)).toBeTruthy()
+  await user.click(button('Count days again'))
+  await waitFor(() => expect(calls.at(-1)?.body).toEqual({ month: '2026-12', edits: { 1: { recount: true }, 2: { recount: true } }, save: false }))
+  expect(await screen.findByText(/1 payslip changed, not saved/)).toBeTruthy()
+  expect(screen.getByText('of 26, 21 LOP')).toBeTruthy()
+  await user.click(button('Save changes'))
+  await waitFor(() => expect(calls.at(-1)?.body).toEqual({ month: '2026-12', edits: { 1: { recount: true } }, save: true }))
 })
 
 it('asks before closing with changes not saved', async () => {

@@ -68,13 +68,13 @@ def person_days(db, client_id, emp, month="", today=None):
             d.update(kind="present", clock_in=got["clock_in"], clock_out=got["clock_out"], hours=got["hours"], overtime=got["overtime"],
                      late_minutes=minutes_late(first, rule), no_clock_out=bool(got["clock_in"] and not got["clock_out"] and day < today),
                      site=sites.get(first.job_id, ""), place=first.location_label or "", note=(first.notes or "").strip(),
-                     label=holidays.get(iso, "") or ("" if working else "Day off"))
+                     label=holidays.get(iso, "") or ("" if working else "Weekly off"))
         elif (joined and day < joined) or (left and day > left):
             d.update(kind="away", label="Before joining" if joined and day < joined else "After leaving")
         elif iso in holidays:
             d.update(kind="holiday", label=holidays[iso] or "Holiday")
         elif not working:
-            d.update(kind="off", label="Day off")
+            d.update(kind="off", label="Weekly off")
         elif day in leave_on:
             d.update(kind="leave", label=leave_on[day] + ("" if "leave" in leave_on[day].lower() else " leave"))
         elif day >= today:

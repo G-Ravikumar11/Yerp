@@ -332,7 +332,7 @@ PORTAL_PERMISSIONS = [
     {"key": "settings.email", "group": "Settings",
      "label": "Company email (Gmail) connection"},
     {"key": "settings.holidays", "group": "Settings",
-     "label": "Company holiday calendar"},
+     "label": "Weekly offs and company holidays"},
     {"key": "settings.storage", "group": "Settings",
      "label": "File storage report and clean-up"},
     {"key": "settings.errors", "group": "Settings",

@@ -148,6 +148,8 @@ HR_PAYROLL_COLUMNS = (
     ("payslips", "reimbursement", "FLOAT DEFAULT 0"),
     # The tax was typed by HR, so working the payslip out again leaves it alone.
     ("payslips", "tax_typed", "BOOLEAN DEFAULT FALSE"),
+    # The paid days were corrected by HR, so counting the month again leaves the correction standing.
+    ("payslips", "days_typed", "BOOLEAN DEFAULT FALSE"),
     ("expense_claims", "pay_with_salary", "BOOLEAN DEFAULT FALSE"), ("expense_claims", "payslip_id", "INTEGER"),
     ("expense_claims", "salary_amount", "FLOAT DEFAULT 0"), ("expense_claims", "salary_entry_id", "INTEGER"),
     ("attendance_settings", "late_threshold", "INTEGER DEFAULT 3"),
