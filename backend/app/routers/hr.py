@@ -35,6 +35,7 @@ from app.core.permissions import (
     permissions_for,
 )
 from app.core.security import rate_limiter, validate_password_strength
+from app.services.bank_names import bank_of, refuse_own_name
 from app.services.login_email import deliver_login_email, resend_login_email, send_credentials_email, welcome_email
 from app.schemas.hr import DepartmentCreate, DepartmentMembersIn, DocumentRequirementIn, EmployeeCreate, RequirementTemplateIn
 from app.services.store_staff import release_on_leaving
@@ -514,6 +515,7 @@ def create_employee(request: Request, body: EmployeeCreate, background_tasks: Ba
     last_name = clean_person_name(body.last_name, "Last name")
     email = clean_employee_email(db, client_id, body.email, required=bool(body.password))
     org_email = clean_org_email(db, client_id, body.org_email)
+    refuse_own_name(body.bank_name, first_name, last_name)
     validate_employee_money(body.model_dump())
     emergency_contact, emergency_phone = clean_emergency(body.emergency_contact, body.emergency_phone)
     gender = clean_gender(body.gender)
@@ -835,6 +837,8 @@ def update_employee(emp_id: int, request: Request, body: dict = None, db: Sessio
             body["org_email"] = given
         else:
             body["org_email"] = clean_org_email(db, client.id, body["org_email"], exclude_id=emp.id)
+    if (body.get("bank_name") or "") != (emp.bank_name or ""):
+        refuse_own_name(body.get("bank_name"), body.get("first_name", emp.first_name), body.get("last_name", emp.last_name))
     validate_employee_money(body)
     body.update(clean_statutory(body))
     if not is_hr_or_master(request, db):
@@ -1413,7 +1417,7 @@ def get_employee_pay_details(emp_id: int, request: Request, period_start: str = 
         "employee_id_code": emp.employee_id,
         "job_title": emp.job_title,
         "pay_frequency": emp.pay_frequency,
-        "bank_name": emp.bank_name,
+        "bank_name": bank_of(emp),
         "bank_account": emp.bank_account,
         "tax_id": emp.tax_id,
         "salary": basic,

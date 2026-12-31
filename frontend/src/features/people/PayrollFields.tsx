@@ -29,7 +29,7 @@ export function PayrollFields({ id, value, onChange }: { id: string; value: Payr
   return (
     <>
       <div className="col-span-full mt-1 border-t border-border pt-4"><h4 className="text-sm font-semibold">Bank and statutory deductions</h4></div>
-      <Field label="Bank name" htmlFor={`${id}-bank`}><Input id={`${id}-bank`} value={value.bank_name ?? ''} onChange={(e) => onChange({ bank_name: e.target.value })} /></Field>
+      <Field label="Bank name" htmlFor={`${id}-bank`} hint="The bank, like State Bank of India, not the account holder."><Input id={`${id}-bank`} value={value.bank_name ?? ''} onChange={(e) => onChange({ bank_name: e.target.value })} /></Field>
       <Field label="Bank account number" htmlFor={`${id}-acct`}><Input id={`${id}-acct`} inputMode="numeric" autoComplete="off" value={value.bank_account ?? ''} onChange={(e) => onChange({ bank_account: e.target.value })} /></Field>
       <Field label="IFSC" htmlFor={`${id}-ifsc`} hint="11 characters, like HDFC0001234."><Input id={`${id}-ifsc`} maxLength={11} autoComplete="off" value={value.bank_ifsc ?? ''} onChange={(e) => onChange({ bank_ifsc: e.target.value.toUpperCase().replace(/\s/g, '') })} /></Field>
       <div className="col-span-full grid gap-3 sm:grid-cols-3">

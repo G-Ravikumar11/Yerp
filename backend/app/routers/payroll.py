@@ -37,6 +37,7 @@ from app.services.salary_revisions import employee_on, salary_on
 from app.schemas.invoicing import SendInvoiceEmail
 from app.schemas.payroll import PayrollRunRequest, PayslipCreate
 from app.services.email import TRACKING_PIXEL
+from app.services.bank_names import bank_of
 from app.services.salary_structure import (BASES, COUNTS_AS, KINDS, attach_lines, components, default_counts_as, ensure_structure, percent_total,
                                            clean_extras, clean_parts, extras_on, once_line, person_structure, save_own, ONCE,
                                            structure_lines)
@@ -917,7 +918,7 @@ def payslip_payload(db, client, ps, light=False, row=None):
             "email": emp.email if emp else "",
             "job_title": emp.job_title if emp else "",
             "level": emp.level if emp else "",
-            "department_name": dept_name, "bank_name": emp.bank_name if emp else "",
+            "department_name": dept_name, "bank_name": bank_of(emp) if emp else "",
             "bank_account": emp.bank_account if emp else "", "tax_id": emp.tax_id if emp else "",
             "pay_frequency": emp.pay_frequency if emp else "",
             "start_date": emp.start_date if emp else "", "work_location": emp.work_location if emp else "",

@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from fastapi import HTTPException
 
 from app import models
+from app.services.bank_names import bank_of
 from app.core.currency import money
 from app.services import payroll_month, statutory
 
@@ -45,7 +46,7 @@ def salary_bank_file(db, client_id, pairs, month, bank, account, pay_on):
             continue
         lines.append(SimpleNamespace(
             party_name=full_name(emp), doc_number=ps.number or "", amount=money(ps.net_pay), beneficiary_account=acct,
-            beneficiary_ifsc=ifsc, beneficiary_bank=emp.bank_name or "", beneficiary_email=emp.email or ""))
+            beneficiary_ifsc=ifsc, beneficiary_bank=bank_of(emp), beneficiary_email=emp.email or ""))
     ours = account or SimpleNamespace(account_no="", ifsc="")
     header, rows = payouts.file_rows(batch, lines, ours)
     if bank == "csv":
