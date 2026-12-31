@@ -158,7 +158,7 @@ def test_a_structured_payslip_prorates_each_component_and_the_statutory_lines_fo
     slip = tenant.get("/api/payslips/%d" % res.json()["id"]).json()
     by = {l["name"]: l["amount"] for l in slip["lines"]}
     assert by["Basic"] == 6000.0 and by["Conveyance"] == 1500.0     # 8,800 and 2,200 over 15 of 22 days
-    assert by["PF"] == 720.0                                          # 12% of the prorated basic
+    assert by["PF"] == 900.0                                          # 12% of half the prorated gross, the least from October 2026
     assert slip["paid_days"] == 15 and slip["working_days"] == 22
 
 

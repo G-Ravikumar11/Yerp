@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Badge, Button, ConfirmDialog, Field, Input, Modal, NumField, Select, Skeleton } from '@/components/ui'
-import { addComponent, payKeys, removeComponent, reorderComponents, saveComponent, useSalaryStructure, type ComponentInput, type PayBasis, type SalaryComponent } from '@/api/payroll'
+import { addComponent, payKeys, removeComponent, reorderComponents, saveComponent, useSalaryStructure, useStatutoryRules, type ComponentInput, type PayBasis, type SalaryComponent } from '@/api/payroll'
 import { useAction } from '@/lib/mutate'
+import { useSession } from '@/lib/session'
+import { inWords } from './lawRules'
+import { StatutoryRules } from './StatutoryRules'
 
 const COUNTS: Record<string, { value: string; label: string }[]> = {
   earning: [{ value: 'basic', label: 'Basic pay' }, { value: 'allowance', label: 'An allowance' }],
@@ -23,6 +26,7 @@ export function SalaryStructureModal({ open, onClose }: { open: boolean; onClose
 
 function Body() {
   const q = useSalaryStructure()
+  const mayChange = useSession().can('payroll.manage')
   const [editing, setEditing] = useState<{ id: number | null; v: ComponentInput } | null>(null)
   const [removing, setRemoving] = useState<SalaryComponent | null>(null)
   const refresh = { invalidate: [payKeys.all] }
@@ -38,8 +42,9 @@ function Body() {
   }, refresh)
   const v = editing?.v
   const set = (patch: ComponentInput) => setEditing((e) => (e ? { ...e, v: { ...e.v, ...patch } } : e))
-  // PF and ESI are set by law whatever percentage is typed here: the payslip works them out from the basic pay and the gross.
-  const how = (c: SalaryComponent) => c.kind === 'deduction' && c.counts_as === 'pf' ? 'By law: 12% of the basic pay, up to 15,000' : c.kind === 'deduction' && c.counts_as === 'esi' ? 'By law: 0.75% of the gross, for a salary of 21,000 or less' : c.basis === 'percent' ? `${c.percent}% of the monthly salary` : c.basis === 'balance' ? 'The rest of the salary' : 'Typed on each payslip'
+  // PF and ESI are set by law whatever percentage is typed here: the payslip works them out by the rules below.
+  const law = inWords(useStatutoryRules().data?.rules)
+  const how = (c: SalaryComponent) => c.kind === 'deduction' && c.counts_as === 'pf' ? `By law: ${law.pf}` : c.kind === 'deduction' && c.counts_as === 'esi' ? `By law: ${law.esi}` : c.basis === 'percent' ? `${c.percent}% of the monthly salary` : c.basis === 'balance' ? 'The rest of the salary' : 'Typed on each payslip'
 
   // The earnings share out one salary, so what they come to is shown: a gap is paid as a line of its own, never dropped.
   const earnings = rows.filter((c) => c.kind === 'earning' && c.is_active)
@@ -100,6 +105,7 @@ function Body() {
           </div>
         </div>
       )}
+      <StatutoryRules mayChange={mayChange} />
       <ConfirmDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} title={`Remove ${removing?.name ?? ''}?`} description="Payslips already made keep it. Only the payslips made from now on leave it out." confirmLabel="Remove it" tone="danger" loading={remove.isPending} onConfirm={() => { if (removing) remove.mutate(removing) }} />
     </div>
   )

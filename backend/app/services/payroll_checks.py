@@ -7,7 +7,7 @@ payslips as they then stand.
 """
 from app import models
 from app.documents import ecr, esic
-from app.services import payouts, payroll_exports
+from app.services import payouts, payroll_exports, statutory_rules
 
 WAGE_SWING = 20.0          # per cent change in net pay from the month before that is worth a look
 
@@ -66,7 +66,7 @@ def month_checks(db, client_id, month):
     }
     out = {k: {"title": titles[k], "people": v} for k, v in found.items() if v}
     # The statutory files, built now so what would stop them is known before anyone downloads one.
-    ecr_lines, _ = ecr.lines(pairs)
+    ecr_lines, _ = ecr.lines(pairs, statutory_rules.for_month(db, client_id, month))
     esic_rows, _ = esic.rows(pairs, lambda ps, emp: int((ps.paid_days or 0) + 0.5))
     out["_files"] = {"ecr_members": len(ecr_lines), "esic_members": len(esic_rows),
                      "pf_total": sum(int(l[6]) + int(l[7]) + int(l[8]) for l in ecr_lines),

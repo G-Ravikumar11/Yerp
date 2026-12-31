@@ -24,7 +24,7 @@ export function DaysOff() {
       <p className="mt-1 text-[13px] text-muted-foreground">Payroll, attendance and leave count by these.{!mayChange && ' Only the Master, or whoever the Master allows, changes them.'}</p>
       {q.data ? <WeeklyOff key={q.data.working_days} working={q.data.working_days} mayChange={mayChange} /> : <Skeleton className="mt-4 h-20 w-full" />}
       <PublicHolidays working={q.data?.working_days ?? ''} mayChange={mayChange} />
-      <p className="mt-4 rounded-lg bg-muted/50 px-3 py-2 text-[13px] text-muted-foreground">Draft payslips already made keep the days they were counted on. To bring them up to date, open Payroll, press Review drafts, then Count days again. Approved months do not change.</p>
+      <p className="mt-4 rounded-lg bg-muted/50 px-3 py-2 text-[13px] text-muted-foreground">Draft payslips already made keep the days they were counted on. To bring them up to date, open Payroll, press Review drafts, then Work out again. Approved months do not change.</p>
     </section>
   )
 }

@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Button, Field, Input, NumField, Select, Skeleton } from '@/components/ui'
-import { payKeys, resetPersonStructure, savePersonStructure, usePersonStructure, type PersonStructure, type SalaryPart } from '@/api/payroll'
+import { payKeys, resetPersonStructure, savePersonStructure, usePersonStructure, useStatutoryRules, type PersonStructure, type SalaryPart } from '@/api/payroll'
 import { useAction } from '@/lib/mutate'
 import { formatINR } from '@/lib/utils'
+import { inWords } from './lawRules'
 
 const round = (n: number) => Math.round(n * 100) / 100
 
@@ -34,6 +35,7 @@ function Editor({ data, onSaved, onCancel }: { data: PersonStructure; onSaved: (
   const [first, setFirst] = useState(0)               // a first salary, for somebody who has none
   const salary = data.salary || first
   const { amounts, named, rest, hasBalance } = monthlyAmounts(parts, salary)
+  const words = inWords(useStatutoryRules().data?.rules)
   const over = salary > 0 && named > salary + 1
   const set = (i: number, patch: Partial<SalaryPart>) => setParts((all) => all.map((p, n) => (n === i ? { ...p, ...patch } : p)))
   const add = (kind: SalaryPart['kind']) => setParts((all) => [...all, { name: '', kind, basis: 'fixed', percent: 0, amount: 0, counts_as: kind === 'earning' ? 'allowance' : 'other' }])
@@ -86,8 +88,8 @@ function Editor({ data, onSaved, onCancel }: { data: PersonStructure; onSaved: (
         <section aria-label="Deductions set by law">
             <h4 className="mb-2 text-[13px] font-semibold">Deductions set by law</h4>
             <div className="grid gap-2 sm:grid-cols-3">
-              {byLaw('pf_enabled', 'PF', '12% of basic, up to 15,000')}
-              {byLaw('esi_enabled', 'ESI', 'Only for a salary up to 21,000')}
+              {byLaw('pf_enabled', 'PF', words.pf)}
+              {byLaw('esi_enabled', 'ESI', words.esi)}
               {byLaw('pt_enabled', 'Professional tax', 'By the state slab')}
             </div>
         </section>

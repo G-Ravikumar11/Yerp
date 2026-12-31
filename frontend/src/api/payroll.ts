@@ -66,6 +66,8 @@ export interface PayrollMonth {
   off_salary?: number
   /** Payslips in it counted on other working days than the weekly offs and holidays make now. */
   off_days?: number
+  /** Payslips in it whose PF, ESI or professional tax is not what the month's rules make now. */
+  off_rules?: number
   approved_at: string
   approved_by: string
   paid_at: string
@@ -153,7 +155,7 @@ export interface PayDetails {
   is_hourly?: boolean
   /** The salary advance the person holds that a payslip may take back (less what unreleased payslips already recover). */
   advance_balance?: number
-  /** The month's statutory deductions as the server works them out (PF on the basic to 15,000, ESI for a salary to 21,000, PT by state slab). */
+  /** The month's statutory deductions as the server works them out by the rules of the month (useStatutoryRules). */
   provident_fund?: number
   state_insurance?: number
   professional_tax?: number
@@ -247,7 +249,7 @@ export interface PreviewRow {
   /** The full monthly salary on their record; null for somebody paid by the hour. */
   monthly_salary?: number | null
   /** In a review of drafts: the payslip itself, whether it was emailed, whether it has pay lines, and its month's own add-ons. */
-  payslip_id?: number; number?: string; sent?: boolean; has_lines?: boolean; days_typed?: boolean; extras?: PayExtra[]
+  payslip_id?: number; number?: string; sent?: boolean; has_lines?: boolean; days_typed?: boolean; employer_pf?: number; employer_esi?: number; extras?: PayExtra[]
   /** Everything the net is made of, by name. */
   earnings?: PayItem[]
   deductions?: PayItem[]
@@ -320,11 +322,23 @@ export const savePayPeriod = (start_day: number, from_month: string, first_start
 export interface RedraftResult { message: string; created: { name: string }[]; kept: { number: string; name: string; reason: string }[] }
 export interface ReworkResult { message: string; changed: { name: string }[]; kept: { number: string; name: string; reason: string }[] }
 export const reworkMonth = (month: string) => post<ReworkResult>('/api/payroll/month/rework', { month })
-export interface MonthReview { month: string; rows: PreviewRow[]; warnings: { payslip_id: number; name: string; reason: string }[]; message: string; off_days?: number }
+export interface MonthReview { month: string; rows: PreviewRow[]; warnings: { payslip_id: number; name: string; reason: string }[]; message: string; off_days?: number; off_rules?: number }
 /** A draft month's payslips as the rows of a run. */
 export const useMonthReview = (month: string) => useQuery({ queryKey: k('review', month), queryFn: () => get<MonthReview>(`/api/payroll/month/review?month=${month}`), refetchOnWindowFocus: false })
 /** Works out HR's changes to the drafts, by payslip, and with `save` keeps them: all or none. */
 export const reviewMonth = (month: string, edits: Record<number, RunOverride>, save: boolean) => post<MonthReview>('/api/payroll/month/review', { month, edits, save })
+/** The PF, ESI and professional tax rules payslips are made on (services/statutory.py says what each means). */
+export interface StatRules {
+  pf: { employee: number; employer: number; max_wage: number; min_percent: number; above: 'none' | 'employee' | 'both'; eps: number; eps_max_wage: number; whole: boolean }
+  esi: { employee: number; employer: number; salary_limit: number; whole: boolean }
+  /** By state: [gross up to, tax a month], the last with no limit. */
+  pt: Record<string, [number | null, number][]>
+}
+export interface RulesVersion { from_month: string; rules: StatRules; own: boolean; can_remove: boolean }
+export interface RulesOverview { month: string; rules: StatRules; versions: RulesVersion[]; can_start_from: string[]; suggested_from: string; states: { code: string; name: string }[] }
+export const useStatutoryRules = () => useQuery({ queryKey: k('rules'), queryFn: () => get<RulesOverview>('/api/payroll/rules'), staleTime: 60_000, retry: false })
+export const saveStatutoryRules = (from_month: string, rules: StatRules) => put<RulesOverview & { message: string }>('/api/payroll/rules', { from_month, rules })
+export const removeStatutoryRules = (from_month: string) => del<RulesOverview & { message: string }>(`/api/payroll/rules/${from_month}`)
 export const redraftMonth = (month: string) => post<RedraftResult>('/api/payroll/month/redraft', { month })
 
 /* --- Leaving, tax and leave: full and final, Form 16, the leave ledger -------------------------------------------- */

@@ -1378,7 +1378,9 @@ def get_employee_pay_details(emp_id: int, request: Request, period_start: str = 
     from app.services import lop
     from app.services.payroll import proration_applies
     days = lop.pay_days(db, client.id, emp, period_start, period_end) if period_start and period_end and proration_applies(emp) else None
-    structure = structure_lines(db, client.id, emp, preview=True, factor=days["factor"] if days else 1.0) if is_hr_or_master(request, db) else None
+    from app.services import statutory_rules
+    rules = statutory_rules.for_period(db, client.id, period_end or datetime.now().strftime("%Y-%m-%d"))
+    structure = structure_lines(db, client.id, emp, preview=True, factor=days["factor"] if days else 1.0, rules=rules) if is_hr_or_master(request, db) else None
     if days and not structure:
         basic = lop.prorated(emp.salary, days["factor"])           # paid for the days it covers
         gross = money(basic + ot_pay + bonus + allowances)
@@ -1393,9 +1395,9 @@ def get_employee_pay_details(emp_id: int, request: Request, period_start: str = 
     tds = tds_function(db, client.id, emp, period_end) if period_end else None
     if tds is not None:
         tax_amount = tds(gross, bonus + ot_pay)        # new-regime TDS, the way the payslip will work it out
-    pf_amount, _epf, _eps = statutory.provident_fund(emp, pay_basic)
-    esi_amount, _employer_esi = statutory.state_insurance(emp, gross)
-    pt_amount = statutory.professional_tax(emp, gross)
+    pf_amount, _epf, _eps = statutory.provident_fund(emp, pay_basic, gross, rules)
+    esi_amount, _employer_esi = statutory.state_insurance(emp, gross, rules)
+    pt_amount = statutory.professional_tax(emp, gross, rules)
     total_deductions = money(tax_amount + deductions + pf_amount + esi_amount + pt_amount)
     net_pay = money(gross - total_deductions)
     from app.services import staff_advances

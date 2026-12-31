@@ -117,7 +117,7 @@ def parts_of(db, client_id, emp_ids, preview=False):
     return {i: own.get(i, company) for i in emp_ids}
 
 
-def structure_lines(db, client_id, emp, preview=False, factor=1.0, typed=None, extras=(), parts=None):
+def structure_lines(db, client_id, emp, preview=False, factor=1.0, typed=None, extras=(), parts=None, rules=None):
     """The lines a new payslip gets for this employee, or None when the structure does not apply to them: it is worked out
     from a monthly salary, so somebody paid by the hour or the week is paid the way they always were.
 
@@ -125,7 +125,8 @@ def structure_lines(db, client_id, emp, preview=False, factor=1.0, typed=None, e
     `factor` is the fraction of the month's working days the person is paid for (see services.lop): the earnings come to that
     fraction of the salary, and the statutory lines follow from them. `typed` is {component id: amount} for the components
     HR types by hand; they are the amounts paid, not reduced, and come out of the balance. `extras` (clean_extras) are for
-    this payslip alone, on top. `parts` is the person's own entry of parts_of, when the caller has read them for many."""
+    this payslip alone, on top. `parts` is the person's own entry of parts_of, when the caller has read them for many.
+    `rules` are the statutory rules of the pay month (statutory_rules.for_month)."""
     if (emp.salary or 0) <= 0 or (emp.pay_frequency or "monthly") != "monthly":
         return None
     if parts is None:
@@ -146,7 +147,7 @@ def structure_lines(db, client_id, emp, preview=False, factor=1.0, typed=None, e
     lines = _with_balance(lines, money(emp.salary * factor)) + [once_line(x) for x in extras]
     for order, line in enumerate(lines, start=1):
         line["sort_order"] = order
-    return apply_statutory(lines, emp)
+    return apply_statutory(lines, emp, rules=rules)
 
 
 def once_line(extra):
@@ -282,11 +283,11 @@ def _with_balance(lines, payable):
     return lines
 
 
-def refilled(db, client_id, emp, lines, factor):
+def refilled(db, client_id, emp, lines, factor, rules=None):
     """A payslip's lines worked out again from the structure as it is now, keeping the amounts typed by hand on them and the
     add-ons and deductions of the month."""
     typed = {l.component_id: l.amount for l in lines if l.component_id and l.basis == "manual"}
-    return structure_lines(db, client_id, emp, factor=factor, typed=typed, extras=extras_on(lines))
+    return structure_lines(db, client_id, emp, factor=factor, typed=typed, extras=extras_on(lines), rules=rules)
 
 
 def _set(line, key, value):
@@ -296,20 +297,20 @@ def _set(line, key, value):
         setattr(line, key, value)
 
 
-def apply_statutory(lines, emp, extra_gross=0.0, create=True):
+def apply_statutory(lines, emp, extra_gross=0.0, create=True, rules=None):
     """PF and ESI are set by law, not by a percentage HR types, so they are worked out last, from what the earnings came to.
 
     In order: the earnings lines are resolved first (Basic, HRA, the allowances); the Basic they make and the gross -
     those earnings plus `extra_gross`, the overtime and bonus on top - are then handed to the statutory calculator, which
-    gives PF (12% of the basic to 15,000) and ESI (0.75% of the gross, for a salary of 21,000 or less). Those lines' amounts
+    gives PF and ESI by the `rules` of the pay month (rates, limits: services.statutory). Those lines' amounts
     are set from that, whatever percent they carry, and a person's own switches (pf_enabled, esi_enabled) turn them off.
     `create` also adds a PF or ESI line to a structure that has none when the law asks for one; `lines` may be dicts
     (a new payslip) or a payslip's own lines."""
     earnings = [l for l in lines if _get(l, "kind") == "earning"]
     basic = sum(float(_get(l, "amount") or 0) for l in earnings if _get(l, "counts_as") == "basic")
     gross = sum(float(_get(l, "amount") or 0) for l in earnings) + float(extra_gross or 0)
-    pf, _epf, _eps = statutory.provident_fund(emp, basic)
-    esi, _employer_esi = statutory.state_insurance(emp, gross)
+    pf, _epf, _eps = statutory.provident_fund(emp, basic, gross, rules)
+    esi, _employer_esi = statutory.state_insurance(emp, gross, rules)
     for counts_as, name, amount in (("pf", "PF", pf), ("esi", "ESI", esi)):
         own = [l for l in lines if _get(l, "kind") == "deduction" and _get(l, "counts_as") == counts_as]
         for l in own:

@@ -147,7 +147,7 @@ def test_a_salary_corrected_after_the_draft_is_noticed(tenant):
 
 def test_esi_goes_by_the_salary_not_by_what_a_short_month_came_to(tenant):
     away = preview(tenant, make_employee(tenant, salary=60000, pt_enabled=False, tax_rate=0.0), paid_days=5)
-    assert away["gross_pay"] < 21000 and away["total_deductions"] == pytest.approx(away["basic_salary"] * 0.12, abs=0.01), "PF only"
+    assert away["gross_pay"] < 21000 and away["total_deductions"] == pytest.approx(away["gross_pay"] / 2 * 0.12, abs=0.01), "PF only"
     low = SimpleNamespace(salary=20000, pay_frequency="monthly", esi_enabled=True)
     assert statutory.state_insurance(low, 22000) == (165.0, 715.0), "overtime does not put anybody out of ESI"
 

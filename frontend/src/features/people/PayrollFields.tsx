@@ -1,4 +1,6 @@
 import { Field, Input, Select } from '@/components/ui'
+import { useStatutoryRules } from '@/api/payroll'
+import { inWords } from '@/features/payroll/lawRules'
 
 /** The payroll part of an employee form: where the pay goes, which statutory deductions apply, and the probation and contract end dates. */
 export interface PayrollValues {
@@ -16,6 +18,7 @@ export interface PayrollValues {
 const STATES = [{ value: 'TS', label: 'Telangana (TS)' }, { value: 'AP', label: 'Andhra Pradesh (AP)' }]
 
 export function PayrollFields({ id, value, onChange }: { id: string; value: PayrollValues; onChange: (patch: PayrollValues) => void }) {
+  const words = inWords(useStatutoryRules().data?.rules)
   const on = (k: 'pf_enabled' | 'esi_enabled' | 'pt_enabled') => value[k] !== false
   const check = (k: 'pf_enabled' | 'esi_enabled' | 'pt_enabled', label: string, hint: string) => (
     <label className="flex items-start gap-2 text-[13px]">
@@ -30,8 +33,8 @@ export function PayrollFields({ id, value, onChange }: { id: string; value: Payr
       <Field label="Bank account number" htmlFor={`${id}-acct`}><Input id={`${id}-acct`} inputMode="numeric" autoComplete="off" value={value.bank_account ?? ''} onChange={(e) => onChange({ bank_account: e.target.value })} /></Field>
       <Field label="IFSC" htmlFor={`${id}-ifsc`} hint="11 characters, like HDFC0001234."><Input id={`${id}-ifsc`} maxLength={11} autoComplete="off" value={value.bank_ifsc ?? ''} onChange={(e) => onChange({ bank_ifsc: e.target.value.toUpperCase().replace(/\s/g, '') })} /></Field>
       <div className="col-span-full grid gap-3 sm:grid-cols-3">
-        {check('pf_enabled', 'Provident Fund', '12% of the basic pay, up to 15,000')}
-        {check('esi_enabled', 'ESI', '0.75% of gross, for a salary of 21,000 or less')}
+        {check('pf_enabled', 'Provident Fund', words.pf)}
+        {check('esi_enabled', 'ESI', words.esi)}
         {check('pt_enabled', 'Professional tax', 'By gross pay, on the state slab')}
       </div>
       <Field label="Professional tax state" htmlFor={`${id}-ptstate`}><Select id={`${id}-ptstate`} value={value.pt_state || 'TS'} onChange={(e) => onChange({ pt_state: e.target.value })} options={STATES} /></Field>

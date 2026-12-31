@@ -167,7 +167,8 @@ class DBPayslip(Base):
     paid_days = Column(Float, default=0.0)           # working_days - lop_days
     days_typed = Column(Boolean, default=False)      # the paid days are HR's own correction, not the attendance's count
     professional_tax = Column(Float, default=0.0)
-    employer_pf = Column(Float, default=0.0)         # 12% in all
+    pf_wage = Column(Float, default=0.0)             # the wage PF was worked on, by the rules of the month; what the ECR declares
+    employer_pf = Column(Float, default=0.0)         # the employer's share in all, 12% as a rule
     employer_epf = Column(Float, default=0.0)        # 3.67% share
     employer_eps = Column(Float, default=0.0)        # 8.33% pension share, capped at 1,250
     employer_esi = Column(Float, default=0.0)        # 3.25%

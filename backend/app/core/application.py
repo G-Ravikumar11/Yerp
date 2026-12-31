@@ -55,6 +55,8 @@ async def lifespan(app: FastAPI):
         _boot_step("salary parts that add up to the salary", give_balance_all)
         from app.services.payroll import mark_corrected_days_all
         _boot_step("paid days HR has corrected", mark_corrected_days_all)
+        from app.services.payroll import december_on_the_new_rules_all
+        _boot_step("December 2026 on the new PF rules", december_on_the_new_rules_all)
         from app.services.hr import apply_india_onboarding_all
         _boot_step("onboarding documents", apply_india_onboarding_all)
         _boot_step("the website's first content", _seed_website)

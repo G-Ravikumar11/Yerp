@@ -18,7 +18,7 @@ from app.constants.common import PAYSLIP_META_FIELDS, PAYSLIP_PAY_INPUTS
 from app.core.audit import log_audit
 from app.core.public_url import public_url
 from app.core.queries import by_id, prime
-from app.core.auth import get_employee_user, is_master_session, require_owner, require_payroll_editor, require_people_admin
+from app.core.auth import get_employee_user, is_master_session, require_items_access, require_owner, require_payroll_editor, require_people_admin
 from app.core.auth import holds_master_or, master_or  # noqa: F401
 from app.core.currency import esc, inr, money, money_text
 from app.core.dates import _parse_date
@@ -29,7 +29,7 @@ from app.documents import ecr, esic
 from app.documents import payslip as payslip_sheet
 from app.documents.letterhead import letterhead
 from app.services.document_authors import NOT_RECORDED, author_name
-from app.services import claim_reimbursement, lop, pay_period, payroll_exports, payroll_month, staff_advances
+from app.services import claim_reimbursement, lop, pay_period, payroll_exports, payroll_month, staff_advances, statutory_rules
 from app.services.payouts import FORMATS
 from app.services.hr import ytd_totals
 from app.services.income_tax import tds_function
@@ -40,7 +40,7 @@ from app.services.email import TRACKING_PIXEL
 from app.services.salary_structure import (BASES, COUNTS_AS, KINDS, attach_lines, components, default_counts_as, ensure_structure, percent_total,
                                            clean_extras, clean_parts, extras_on, once_line, person_structure, save_own, ONCE,
                                            structure_lines)
-from app.services.payroll import off_days, paid_share, pay_basis, proration_applies, record_days, recount_days, review_rows, compute_payslip_figures, find_overlapping_payslip, auto_payroll_enabled, off_salary, refill, rework_month, generate_payroll, pay_period_days, redraft_month, set_auto_payroll, PAYROLL_RUN_OVERRIDES
+from app.services.payroll import off_days, off_rules, paid_share, rules_of, pay_basis, proration_applies, record_days, recount_days, review_rows, compute_payslip_figures, find_overlapping_payslip, auto_payroll_enabled, off_salary, refill, rework_month, generate_payroll, pay_period_days, redraft_month, set_auto_payroll, PAYROLL_RUN_OVERRIDES
 from app.services.wallet_ai import require_credit
 from app.validators.common import validate_email_address
 
@@ -111,7 +111,8 @@ def create_payslip(request: Request, body: PayslipCreate, allow_overlap: bool = 
     claims = claim_reimbursement.queued(db, client.id, emp.id)
     data["reimbursement"] = claim_reimbursement.total(db, claims)
     days, lines = pay_basis(db, client.id, emp, body.period_start, body.period_end, data, use_structure=body.use_structure is not False)
-    figures = compute_payslip_figures(emp, data, lines, tds_function(db, client.id, emp, body.period_end))
+    figures = compute_payslip_figures(emp, data, lines, tds_function(db, client.id, emp, body.period_end),
+                                      statutory_rules.for_period(db, client.id, body.period_end, body.period_start, body.pay_date))
 
     ps = models.DBPayslip(
         client_id=client.id, employee_id=body.employee_id, number=ps_number,
@@ -218,7 +219,8 @@ def list_payroll_months(request: Request, db: Session = Depends(get_read_db)):
         off = pay_period.off_dates(changes, month, by_month.get(month, [])) if row.status == payroll_month.DRAFT else []
         out.append({**payroll_month.as_dict(row, by_month.get(month, [])), **pay_period.as_dict(changes, month), "off_dates": len(off),
                     "off_salary": len(off_salary(db, client.id, by_month.get(month, []))) if row.status == payroll_month.DRAFT else 0,
-                    "off_days": len(off_days(db, client.id, by_month.get(month, []))) if row.status == payroll_month.DRAFT else 0})
+                    "off_days": len(off_days(db, client.id, by_month.get(month, []))) if row.status == payroll_month.DRAFT else 0,
+                    "off_rules": len(off_rules(db, client.id, by_month.get(month, []))) if row.status == payroll_month.DRAFT else 0})
     return out
 
 
@@ -398,7 +400,7 @@ def export_ecr(request: Request, month: str = "", sep: str = "epfo", allow_incom
                db: Session = Depends(get_read_db)):
     """The EPFO ECR 2.0 text file for a month's PF, ready for the employer portal."""
     client, month, pairs = _export_month(request, db, month)
-    lines, left_out = ecr.lines(pairs)
+    lines, left_out = ecr.lines(pairs, statutory_rules.for_month(db, client.id, month))
     _refuse_left_out(left_out, "PF members", allow_incomplete)
     if not lines:
         raise HTTPException(status_code=400, detail="Nobody had PF deducted in %s." % month)
@@ -504,7 +506,8 @@ def get_month_review(request: Request, month: str = "", db: Session = Depends(ge
     month = payroll_month.clean_month(month)
     slips = _drafts(db, client, month)
     rows, warnings = review_rows(db, client.id, slips)
-    return {"month": month, "rows": rows, "warnings": warnings, "off_days": len(off_days(db, client.id, slips))}
+    return {"month": month, "rows": rows, "warnings": warnings, "off_days": len(off_days(db, client.id, slips)),
+            "off_rules": len(off_rules(db, client.id, slips))}
 
 
 def _review_edit(raw):
@@ -628,6 +631,32 @@ def _check_adds_up(db, client_id, values, component_id=None):
         total = percent_total(others) + values["percent"]
         if total > 100 and total > percent_total(rows):
             raise HTTPException(status_code=400, detail="The earnings would come to %g%% of the salary. Lower another one first: together they cannot pass 100%%." % total)
+
+
+@router.get("/api/payroll/rules")
+def get_statutory_rules(request: Request, db: Session = Depends(get_read_db)):
+    """The PF, ESI and professional tax rules payslips are made on: those of the month being worked on, and every version."""
+    client = require_items_access(request, db, ("payroll.manage", "people.manage", "people.view"))
+    return statutory_rules.overview(db, client.id)
+
+
+@router.put("/api/payroll/rules")
+def put_statutory_rules(request: Request, body: dict = None, db: Session = Depends(get_db)):
+    """New rules from a pay month on: {from_month, rules}. Months already approved keep the ones they were paid on."""
+    client = require_payroll_editor(request, db)
+    month, rules = statutory_rules.save(db, client.id, (body or {}).get("from_month"), (body or {}).get("rules"))
+    log_audit(db, client.id, "statutory_rules_changed", "settings", None, month, statutory_rules.in_words(rules), request)
+    db.commit()
+    return {"message": "Rules saved from %s" % payroll_exports.month_label(month), **statutory_rules.overview(db, client.id)}
+
+
+@router.delete("/api/payroll/rules/{from_month}")
+def delete_statutory_rules(from_month: str, request: Request, db: Session = Depends(get_db)):
+    client = require_payroll_editor(request, db)
+    month = statutory_rules.remove(db, client.id, from_month)
+    log_audit(db, client.id, "statutory_rules_changed", "settings", None, month, "The company's own rules from this month taken away", request)
+    db.commit()
+    return {"message": "Rules from %s taken away" % payroll_exports.month_label(month), **statutory_rules.overview(db, client.id)}
 
 
 @router.get("/api/salary-structure")
@@ -1000,7 +1029,7 @@ def _apply_edit(request, db, client, ps, emp, body):
     if body.get("reapply_structure"):
         factor = ps.paid_days / ps.working_days if (ps.working_days or 0) > 0 else 1.0     # the paid days it was made with
         fresh = structure_lines(db, client.id, employee_on(db, emp, ps.period_end), factor=factor,
-                                extras=extras_on(ps.lines))
+                                extras=extras_on(ps.lines), rules=rules_of(db, ps))
         if fresh is None:
             raise HTTPException(status_code=400, detail="The salary structure does not apply to this employee: it needs a monthly salary.")
         attach_lines(ps, emp, fresh)
@@ -1059,7 +1088,7 @@ def _apply_edit(request, db, client, ps, emp, body):
     inputs["tax_amount"] = body["tax_amount"] if "tax_amount" in body else ps.tax_amount if ps.tax_typed else None
 
     tds = tds_function(db, client.id, employee_on(db, emp, ps.period_end), ps.period_end, exclude_id=ps.id)
-    for key, val in compute_payslip_figures(emp, inputs, lines, tds).items():
+    for key, val in compute_payslip_figures(emp, inputs, lines, tds, rules_of(db, ps)).items():
         setattr(ps, key, val)
 
 

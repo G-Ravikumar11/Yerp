@@ -116,7 +116,7 @@ it('counts everybody again when the days off changed, and saves only whom it cha
   const user = userEvent.setup()
   mount(<ReviewDraftsModal month="2026-12" onClose={() => {}} />)
   expect(await screen.findByText(/2 payslips were counted before the weekly off or a holiday changed/)).toBeTruthy()
-  await user.click(button('Count days again'))
+  await user.click(button('Work out again'))
   await waitFor(() => expect(calls.at(-1)?.body).toEqual({ month: '2026-12', edits: { 1: { recount: true }, 2: { recount: true } }, save: false }))
   expect(await screen.findByText(/1 payslip changed, not saved/)).toBeTruthy()
   expect(screen.getByText('of 26, 21 LOP')).toBeTruthy()

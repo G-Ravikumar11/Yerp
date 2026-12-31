@@ -74,5 +74,5 @@ def esi_figures(ps):
     employee = money(ps.insurance or 0)
     employer = money(ps.employer_esi or 0)
     if employee > 0 and not employer:
-        employer = money((ps.gross_pay or 0) * statutory.ESI_EMPLOYER_RATE / 100.0)
+        employer = money((ps.gross_pay or 0) * statutory.BEFORE["esi"]["employer"] / 100.0)
     return employee, employer

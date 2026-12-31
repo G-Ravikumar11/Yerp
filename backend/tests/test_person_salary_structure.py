@@ -57,8 +57,8 @@ def test_the_persons_own_parts_make_their_pay_and_nobody_elses(tenant, emp):
     assert save(tenant, emp).json()["own"] is True
     r = row(tenant, emp)
     assert named(r["earnings"]) == {"Basic": 36000, "HRA": 14400, "Site allowance": 5000, "Special": 16600}
-    assert named(r["deductions"]) == {"Canteen": 600, "PF": 1800, "Professional tax": 200}
-    assert r["gross_pay"] == 72000 and r["net_pay"] == 72000 - 2600 == adds_up(r)
+    assert named(r["deductions"]) == {"Canteen": 600, "PF": 3000, "Professional tax": 200}
+    assert r["gross_pay"] == 72000 and r["net_pay"] == 72000 - 3800 == adds_up(r)
     assert "Conveyance" in named(row(tenant, other)["earnings"])
 
 
@@ -133,7 +133,7 @@ EXTRAS = [{"name": "Diwali gift", "kind": "earning", "amount": 2000}, {"name": "
 def test_add_ons_and_deductions_for_one_month(tenant, emp):
     was = row(tenant, emp, paid_days=11)
     r = row(tenant, emp, paid_days=11, extras=EXTRAS)
-    assert r["gross_pay"] == was["gross_pay"] + 2000 and r["net_pay"] == round(was["net_pay"] + 2000 - 750.5, 2) == adds_up(r)
+    assert r["gross_pay"] == was["gross_pay"] + 2000 and r["net_pay"] == round(was["net_pay"] + 2000 - 750.5 - 120, 2) == adds_up(r), "and PF on half of the add-on"
     sid = run(tenant, emp, extras=EXTRAS)
     slip = tenant.get("/api/payslips/%d" % sid).json()
     assert {l["name"]: l["basis"] for l in slip["lines"]}["Diwali gift"] == "once"

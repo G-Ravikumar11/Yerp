@@ -43,11 +43,11 @@ function Body({ month, onUnsaved }: { month: string; onUnsaved: (n: number) => v
   // Everybody's days counted again; only the payslips it changes are left to save.
   const recount = useAction((edits: ReturnType<typeof pay.sent>) => reviewMonth(month, edits, false), {
     onSuccess: (r) => {
-      const moved = r.rows.filter((x) => { const was = shown(x); return !was || was.working_days !== x.working_days || was.paid_days !== x.paid_days || was.net_pay !== x.net_pay })
-      if (!moved.length) return toast.brief('Every draft already has these days')
+      const moved = r.rows.filter((x) => { const was = shown(x); return !was || was.working_days !== x.working_days || was.paid_days !== x.paid_days || was.net_pay !== x.net_pay || was.employer_pf !== x.employer_pf || was.employer_esi !== x.employer_esi })
+      if (!moved.length) return toast.brief('Every draft is already up to date')
       pay.changeAll(moved.map(rowId), { recount: true })
       take({ ...r, rows: moved })
-      toast.success(`${plural(moved.length, 'payslip')} counted again. Check them, then save.`)
+      toast.success(`${plural(moved.length, 'payslip')} worked out again. Check them, then save.`)
     },
   })
   const save = useAction(() => reviewMonth(month, pay.sent(touched), true), { invalidate: [payKeys.all], success: (r) => r.message, onSuccess: (r) => { take(r); pay.clear() } })
@@ -65,20 +65,24 @@ function Body({ month, onUnsaved }: { month: string; onUnsaved: (n: number) => v
     const ids = rows.filter((r) => r.paid_days !== null).map(rowId)
     recount.mutate(Object.fromEntries(ids.map((id) => [id, { ...pay.sent([id])[id], recount: true }])))
   }
-  const due = (q.data.off_days ?? 0) > 0 && !touched.length
+  const [offDays, offRules] = [q.data.off_days ?? 0, q.data.off_rules ?? 0]
+  const due = (offDays > 0 || offRules > 0) && !touched.length
   return (
     <>
       {due && (
         <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-warning-soft p-3 text-[13px] text-warning">
-          <p>{plural(q.data.off_days ?? 0, 'payslip')} {q.data.off_days === 1 ? 'was' : 'were'} counted before the weekly off or a holiday changed.</p>
-          <Button size="sm" variant="outline" loading={recount.isPending} onClick={countAgain}><CalendarClock /> Count days again</Button>
+          <div>
+            {offDays > 0 && <p>{plural(offDays, 'payslip')} {offDays === 1 ? 'was' : 'were'} counted before the weekly off or a holiday changed.</p>}
+            {offRules > 0 && <p>{plural(offRules, 'payslip')} {offRules === 1 ? 'does' : 'do'} not follow the PF, ESI and professional tax rules as they are now.</p>}
+          </div>
+          <Button size="sm" variant="outline" loading={recount.isPending} onClick={countAgain}><CalendarClock /> Work out again</Button>
         </div>
       )}
     <PayTable month={month} rows={rows} warnings={warnings} pay={pay} busy={look.isPending} onRecalculate={(id) => look.mutate(pay.sent([id]))}
       onStructure={(id) => { pay.change(id, { refill: true }); look.mutate({ [id]: { ...pay.sent([id])[id], refill: true } }) }}>
       {error && <p role="alert" className="text-[13px] text-danger">{error.message}</p>}
       <span className="mr-auto text-sm">{plural(rows.length, 'payslip')}, net <strong>{formatINR(rows.reduce((t, r) => t + r.net_pay, 0))}</strong>{count > 0 && <span className="text-warning"> - {plural(count, 'payslip')} changed, not saved{waiting > 0 ? '; press Recalculate to see the new pay' : ''}</span>}</span>
-      {!due && <Button variant="ghost" loading={recount.isPending} title="On the days off, attendance and leave as they are now" onClick={countAgain}><CalendarClock /> Count days again</Button>}
+      {!due && <Button variant="ghost" loading={recount.isPending} title="On the days off, attendance, leave and PF, ESI and tax rules as they are now" onClick={countAgain}><CalendarClock /> Work out again</Button>}
       <Button variant="outline" loading={look.isPending} disabled={!waiting} onClick={() => look.mutate(pay.sent(pay.stale))}>Recalculate</Button>
       <Button loading={save.isPending} disabled={!count || waiting > 0} title={waiting > 0 ? 'Press Recalculate first, so you see what will be paid' : undefined} onClick={() => save.mutate()}>Save changes</Button>
     </PayTable>

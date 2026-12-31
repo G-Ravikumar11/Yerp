@@ -14,7 +14,7 @@ from app.core.scheduler import each_active_client, scheduled_job
 from app.services.employee_portal import attendance_settings_for, leave_balance_for, working_days_between
 from app.services.hr import resolve_basic_pay
 from app.services.salary_revisions import employee_on, salaries_on
-from app.services import claim_reimbursement, lop, staff_advances, statutory
+from app.services import claim_reimbursement, lop, staff_advances, statutory, statutory_rules
 from app.services.income_tax import tds_function
 from app.services.salary_structure import (ONCE, apply_statutory, attach_lines, clean_extras, extras_on, line_totals, parts_of,
                                            refilled, structure_lines)
@@ -33,14 +33,14 @@ def default_overtime_rate(emp):
     return round((emp.salary or 0) / ORDINARY_HOURS_PER_MONTH * OVERTIME_MULTIPLIER, 2) if emp.salary else 0
 
 
-def compute_payslip_figures(emp, data, lines=None, tax_fn=None):
+def compute_payslip_figures(emp, data, lines=None, tax_fn=None, rules=None):
     """Single source of truth for payslip arithmetic, used by create, update and
     the bulk payroll run so the three can never drift apart.
 
     `data` is a dict of the editable inputs. `tax_fn(gross, one_off)`, when given, works out the month's TDS on the new
     regime (services.income_tax.tds_function); a tax amount typed in `data` still wins over it. When the payslip has `lines` from the salary structure, they decide the
     basic pay, the allowances, the PF, the insurance and the other deductions; hours, overtime, bonus and tax still
-    come from `data`.
+    come from `data`. `rules` are the PF, ESI and professional tax rules of the pay month (statutory_rules.for_period).
     """
     hours = float(data.get("hours_worked") or 0)
     ot_hours = float(data.get("overtime_hours") or 0)
@@ -54,7 +54,7 @@ def compute_payslip_figures(emp, data, lines=None, tax_fn=None):
     if lines is not None:
         once = sum(x["amount"] for x in extras_on(lines) if x["kind"] == "earning")
         # Earnings first; PF and ESI follow from the basic and the gross they made, overtime and bonus included.
-        apply_statutory(lines, emp, extra_gross=ot_pay + bonus, create=False)
+        apply_statutory(lines, emp, extra_gross=ot_pay + bonus, create=False, rules=rules)
         totals = line_totals(lines)
         basic, allowances = totals["basic_salary"], totals["allowances"]
         insurance, retirement, other = totals["insurance"], totals["retirement"], totals["other_deductions"]
@@ -80,11 +80,12 @@ def compute_payslip_figures(emp, data, lines=None, tax_fn=None):
     if lines is None and statutory.applies_to(emp):
         # No salary structure to carry them: PF and ESI are still the law's, unless somebody typed an amount.
         if retirement <= 0:
-            retirement = statutory.provident_fund(emp, basic)[0]
+            retirement = statutory.provident_fund(emp, basic, gross, rules)[0]
         if insurance <= 0:
-            insurance = statutory.state_insurance(emp, gross)[0]
-    pt = statutory.professional_tax(emp, gross)
-    employer = statutory.employer_contributions(emp, basic, gross)
+            insurance = statutory.state_insurance(emp, gross, rules)[0]
+    pt = statutory.professional_tax(emp, gross, rules)
+    employer = statutory.employer_contributions(emp, basic, gross, rules)
+    pf_on = statutory.pf_wage(basic, gross, rules) if retirement > 0 else 0.0
 
     standing = money(emp.deductions or 0)
     # A salary advance taken back this month: HR's figure, checked against the advance held before it gets here.
@@ -105,7 +106,7 @@ def compute_payslip_figures(emp, data, lines=None, tax_fn=None):
         # Deliberately not returned here: this dict is splatted straight into
         # DBPayslip, which has no such column. It is derived on read instead,
         # which also makes payslips issued before this fix reconcile.
-        "other_deductions": other, "professional_tax": pt, **employer, "advance_recovery": advance, "reimbursement": reimbursement,
+        "other_deductions": other, "professional_tax": pt, "pf_wage": pf_on, **employer, "advance_recovery": advance, "reimbursement": reimbursement,
         "total_deductions": total_deductions, "net_pay": net,
     }
 
@@ -131,7 +132,8 @@ def pay_basis(db, client_id, emp, period_start, period_end, data, use_structure=
         except ValueError as exc:
             raise HTTPException(status_code=400, detail="%s: %s" % (name, exc))
     factor = days["factor"] if days else 1.0
-    lines = structure_lines(db, client_id, emp, factor=factor, extras=extras, parts=parts) if use_structure else None
+    lines = structure_lines(db, client_id, emp, factor=factor, extras=extras, parts=parts,
+                            rules=statutory_rules.for_period(db, client_id, period_end)) if use_structure else None
     if lines is None and days and factor < 1 and not (data.get("basic_salary") or 0) > 0:
         data["basic_salary"] = lop.prorated(emp.salary, factor)
     return days, lines
@@ -327,7 +329,8 @@ def generate_payroll(db, client_id, period_start, period_end, pay_date, employee
             data["allowances"] = money((data["allowances"] or 0) + sum(x["amount"] for x in extras if x["kind"] == "earning"))
             data["other_deductions"] = sum(x["amount"] for x in extras if x["kind"] == "deduction")
             notes = "; ".join("%s %s %.2f" % (x["name"], "added" if x["kind"] == "earning" else "deducted", x["amount"]) for x in extras)
-        figures = compute_payslip_figures(emp, data, lines, tds_function(db, client_id, emp, period_end))
+        figures = compute_payslip_figures(emp, data, lines, tds_function(db, client_id, emp, period_end),
+                                          statutory_rules.for_period(db, client_id, period_end))
         if dry_run:
             rows.append({
                 "employee_id": emp.id, "name": f"{emp.first_name} {emp.last_name}",
@@ -464,6 +467,36 @@ def off_salary(db, client_id, slips):
     return out
 
 
+def off_rules(db, client_id, slips):
+    """The payslips still open whose PF, ESI or professional tax is not what the month's rules make of their own pay: made
+    before the rules, or the person's switches, changed. Only ones with pay lines, where the law's amounts cannot be typed."""
+    drafts = [p for p in slips if p.status not in ("Paid", "Void")]
+    if not drafts:
+        return []
+    L = models.DBPayslipLine
+    lined = {i for (i,) in db.query(L.payslip_id).filter(L.payslip_id.in_([p.id for p in drafts])).distinct().all()}
+    people = {e.id: e for e in db.query(models.DBEmployee).filter(models.DBEmployee.id.in_({p.employee_id for p in drafts})).all()}
+    known = {end: salaries_on(db, client_id, list(people), end) for end in {p.period_end for p in drafts}}
+    out = []
+    for p in drafts:
+        emp = people.get(p.employee_id)
+        if emp is None or p.id not in lined:
+            continue
+        emp, rules = employee_on(db, emp, p.period_end, known[p.period_end]), rules_of(db, p)
+        pf, epf, eps = statutory.provident_fund(emp, p.basic_salary, p.gross_pay, rules)
+        esi, employer_esi = statutory.state_insurance(emp, p.gross_pay, rules)
+        law = (pf, epf, eps, esi, employer_esi, statutory.professional_tax(emp, p.gross_pay, rules))
+        has = (p.retirement, p.employer_epf, p.employer_eps, p.insurance, p.employer_esi, p.professional_tax)
+        if any(abs(a - (b or 0)) > 0.011 for a, b in zip(law, has)):
+            out.append(p)
+    return out
+
+
+def rules_of(db, ps):
+    """The PF, ESI and professional tax rules of a payslip's month."""
+    return statutory_rules.for_period(db, ps.client_id, ps.period_end, ps.period_start, ps.pay_date)
+
+
 def paid_share(ps):
     """The share of the month a payslip pays for; all of it for one made before paid days were kept."""
     return (ps.paid_days or 0) / ps.working_days if (ps.working_days or 0) > 0 else 1.0
@@ -475,11 +508,41 @@ def refill(db, ps, emp):
     if not ps.lines and (ps.working_days or 0) <= 0 and proration_applies(emp) and _parse_date(ps.period_start) and _parse_date(ps.period_end):
         # Made before they had a monthly salary, so its days were never counted.
         record_days(ps, lop.pay_days(db, ps.client_id, emp, ps.period_start, ps.period_end))
-    fresh = refilled(db, ps.client_id, emp, list(ps.lines), paid_share(ps))
+    fresh = refilled(db, ps.client_id, emp, list(ps.lines), paid_share(ps), rules_of(db, ps))
     if fresh is None:
         return False
     attach_lines(ps, emp, fresh)
     return True
+
+
+def december_on_the_new_rules_all():
+    """Once, at the owner's word: December 2026 was drafted while PF still counted 15,000, so its drafts are brought onto the
+    month's rules. Only what the law sets moves - PF, ESI, professional tax and the net; the days, the pay lines and whatever
+    HR typed stay. A month approved, and a payslip paid or already emailed, is left alone."""
+    from app.core.audit import log_audit
+    from app.db import SessionLocal
+    from app.services import payroll_month
+    key, month, S, P = "december_2026_on_new_rules", "2026-12", models.DBSettings, models.DBPayslip
+    with SessionLocal() as db:
+        done = {c for (c,) in db.query(S.client_id).filter(S.key == key).all()}
+        for client_id in {c for (c,) in db.query(P.client_id).filter(P.period_end.like(month + "%")).distinct().all()} - done - {None}:
+            if payroll_month.status_of(db, client_id, month) == payroll_month.DRAFT:
+                for ps in off_rules(db, client_id, [p for p in payroll_month.payslips_of(db, client_id, month) if not p.sent]):
+                    emp, was = employee_on(db, db.get(models.DBEmployee, ps.employee_id), ps.period_end), ps.net_pay or 0
+                    work_out(db, ps, emp)
+                    log_audit(db, client_id, "payslip_updated", "payslip", ps.id, ps.number,
+                              "On the PF rules from October 2026: net %.2f to %.2f" % (was, ps.net_pay or 0), user_type="system", user_name="PF rule change")
+            db.add(S(client_id=client_id, key=key, value="1"))
+        db.commit()
+
+
+def work_out(db, ps, emp):
+    """A payslip's totals worked out again from its own lines and what was typed on it, by the rules of its month."""
+    inputs = {k: getattr(ps, k) for k in ("hours_worked", "overtime_hours", "overtime_rate", "bonus", "advance_recovery", "reimbursement")}
+    inputs["tax_amount"] = ps.tax_amount if ps.tax_typed else None
+    tds = tds_function(db, ps.client_id, emp, ps.period_end, exclude_id=ps.id)
+    for key, val in compute_payslip_figures(emp, inputs, list(ps.lines), tds, rules_of(db, ps)).items():
+        setattr(ps, key, val)
 
 
 def rework_month(db, client_id, month):
@@ -498,11 +561,7 @@ def rework_month(db, client_id, month):
         if not refill(db, ps, emp):
             kept.append({"number": ps.number, "name": name, "reason": "the salary structure does not apply"})
             continue
-        inputs = {k: getattr(ps, k) for k in ("hours_worked", "overtime_hours", "overtime_rate", "bonus", "advance_recovery", "reimbursement")}
-        inputs["tax_amount"] = ps.tax_amount if ps.tax_typed else None
-        tds = tds_function(db, client_id, emp, ps.period_end, exclude_id=ps.id)
-        for key, val in compute_payslip_figures(emp, inputs, list(ps.lines), tds).items():
-            setattr(ps, key, val)
+        work_out(db, ps, emp)
         done.append({"number": ps.number, "name": name, "net_before": money(was), "net_pay": ps.net_pay})
     db.flush()
     return {"changed": done, "kept": kept}
@@ -539,7 +598,7 @@ def review_rows(db, client_id, slips):
             "working_days": p.working_days if counted else None, "paid_days": (p.paid_days or 0.0) if counted else None,
             "lop_days": (p.lop_days or 0.0) if counted else None,
             "advance_balance": money(max(staff_advances.balance_for(db, client_id, emp, held) - spoken_for, 0.0)),
-            "days_typed": bool(p.days_typed), "has_lines": lines is not None, "extras": extras_on(p.lines), **breakdown(emp, figures, lines, standing),
+            "employer_pf": p.employer_pf or 0.0, "employer_esi": p.employer_esi or 0.0, "pf_wage": p.pf_wage or 0.0, "days_typed": bool(p.days_typed), "has_lines": lines is not None, "extras": extras_on(p.lines), **breakdown(emp, figures, lines, standing),
         })
         why = pay_warning(emp, figures)
         if why:
