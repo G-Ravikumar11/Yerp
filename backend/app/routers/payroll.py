@@ -62,9 +62,10 @@ def get_payslips(request: Request, status: str = "", db: Session = Depends(get_r
     result = []
     for p in payslips:
         emp = by_id(db, models.DBEmployee, p.employee_id)
+        month = payroll_month.month_of(p.period_end, p.period_start, p.pay_date)
+        month_status = month_states.get(month, payroll_month.DRAFT)
         result.append({
-            "month": payroll_month.month_of(p.period_end, p.period_start, p.pay_date),
-            "month_status": month_states.get(payroll_month.month_of(p.period_end, p.period_start, p.pay_date), payroll_month.DRAFT),
+            "month": month, "month_status": month_status, "can_send": payroll_month.may_be_sent(p, month_status),
             "id": p.id, "number": p.number,
             "employee_id": p.employee_id,
             "employee_name": f"{emp.first_name} {emp.last_name}" if emp else "",
@@ -1156,8 +1157,8 @@ def delete_payslip(ps_id: int, request: Request, force: bool = False, db: Sessio
 
 
 def queue_payslip_email(request, db, client, ps, emp, background_tasks):
-    """Builds one payslip email, with its PDF made here, and queues it. Marks the payslip sent. Does not charge or
-    commit: the caller does both, once, for however many it sends."""
+    """Builds one payslip email, with its PDF made here, and queues it. Marks the payslip sent, and records it. Does not
+    charge or commit: the caller does both, once, for however many it sends."""
     settings_rows = db.query(models.DBSettings).filter(models.DBSettings.client_id == client.id).all()
     settings_map = {s.key: s.value for s in settings_rows}
     company_name = settings_map.get("company_name", "") or client.company_name or "Billing"
@@ -1268,27 +1269,37 @@ Best regards,
     background_tasks.add_task(send_email_background, emp.email, subject, body_text, from_header, html_body, pdf_b64, pdf_filename, logo_data, client_id=client.id)
     ps.status = "Sent" if ps.status == "Draft" else ps.status
     ps.sent = datetime.now().strftime("%Y-%m-%d")
+    log_audit(db, client.id, "payslip_emailed", "payslip", ps.id, ps.number, "To %s" % emp.email, request)
 
 
 @router.post("/api/payslips/{ps_id}/send")
 def send_payslip_email(ps_id: int, request: Request, background_tasks: BackgroundTasks, payload: Optional[SendInvoiceEmail] = None, db: Session = Depends(get_db)):
-    if payload is None:
-        payload = SendInvoiceEmail()
+    """One person's own payslip, to the address on their record: the same email as when a month's go out together, and
+    under the same rule about which may go. Sending again is allowed."""
     client = require_payroll_editor(request, db)
     ps = db.query(models.DBPayslip).filter(models.DBPayslip.id == ps_id, models.DBPayslip.client_id == client.id).first()
     if not ps:
         raise HTTPException(status_code=404, detail="Payslip not found")
-    emp = db.query(models.DBEmployee).filter(models.DBEmployee.id == ps.employee_id).first()
+    emp = db.query(models.DBEmployee).filter(models.DBEmployee.id == ps.employee_id, models.DBEmployee.client_id == client.id).first()
     if not emp:
         raise HTTPException(status_code=404, detail="Employee not found")
-    if not emp.email or not validate_email_address(emp.email):
-        raise HTTPException(status_code=400, detail="Invalid employee email address")
+    if ps.status == "Void":
+        raise HTTPException(status_code=409, detail="Payslip %s is void, so it cannot be sent." % ps.number)
+    month = payroll_month.month_of(ps.period_end, ps.period_start, ps.pay_date)
+    if not payroll_month.may_be_sent(ps, payroll_month.status_of(db, client.id, month)):
+        raise HTTPException(status_code=409, detail="Payroll for %s is not approved yet. Approve the month, then send the payslip." % (month or "this month"))
+    name = payroll_exports.full_name(emp)
+    if not (emp.email or "").strip():
+        raise HTTPException(status_code=400, detail="%s has no email address, so nothing was sent. Add one to their employee record first." % name)
+    if not validate_email_address(emp.email):
+        raise HTTPException(status_code=400, detail="The email address on record for %s is not a valid one, so nothing was sent. Correct it on their employee record first." % name)
+    again = bool(ps.sent)
 
     require_credit(db, client.id, "payslip_send", 1, ps.number)
 
     queue_payslip_email(request, db, client, ps, emp, background_tasks)
     db.commit()
-    return {"message": "Payslip email sent", "status": ps.status}
+    return {"message": "Payslip %s sent %sto %s" % (ps.number, "again " if again else "", emp.email), "status": ps.status, "sent": ps.sent}
 
 
 @router.get("/api/payslip/track/open/{tracking_id}")

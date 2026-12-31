@@ -21,11 +21,16 @@ def make_slip(tenant, emp, **extra):
     return res.json()["id"]
 
 
+def approve(tenant):
+    assert tenant.post("/api/payroll/month/approve", json={"month": "2026-07"}).status_code == 200
+
+
 # --- A: the email ----------------------------------------------------------------------------------------------------
 
 def test_the_email_is_in_rupees_with_no_pound_and_no_unsubscribe(tenant, outbox):
     emp = make_employee(tenant, salary=150000.0, tax_rate=0.0)
     sid = make_slip(tenant, emp)
+    approve(tenant)
     res = tenant.post("/api/payslips/%d/send" % sid, json={})
     assert res.status_code == 200, res.text
     to, subject, text, sender, html, pdf_b64, filename = outbox[0][:7]
@@ -40,6 +45,7 @@ def test_the_email_is_in_rupees_with_no_pound_and_no_unsubscribe(tenant, outbox)
 def test_large_amounts_are_grouped_the_indian_way(tenant, outbox):
     emp = make_employee(tenant, salary=150000.0, tax_rate=0.0)
     sid = make_slip(tenant, emp, use_structure=False)
+    approve(tenant)
     tenant.post("/api/payslips/%d/send" % sid, json={})
     html = outbox[0][4]
     assert "₹1,50,000.00" in html, "1,50,000 rather than 150,000"
@@ -48,6 +54,7 @@ def test_large_amounts_are_grouped_the_indian_way(tenant, outbox):
 def test_the_pdf_is_made_on_the_server_and_what_the_browser_sends_is_ignored(tenant, outbox):
     emp = make_employee(tenant, salary=30000.0)
     sid = make_slip(tenant, emp)
+    approve(tenant)
     forged = base64.b64encode(b"%PDF-1.4 not the real payslip").decode()
     assert tenant.post("/api/payslips/%d/send" % sid, json={"pdf_data": forged}).status_code == 200
     pdf_b64, filename = outbox[0][5], outbox[0][6]
@@ -87,6 +94,7 @@ def test_a_draft_is_not_shown_until_it_is_sent_or_its_month_approved(tenant, por
 
 def test_a_sent_payslip_is_shown_and_downloads_as_a_pdf(tenant, portal, staffer, outbox):
     sid = make_slip(tenant, staffer)
+    approve(tenant)
     tenant.post("/api/payslips/%d/send" % sid, json={})
     sign_in(portal, staffer)
     assert [p["id"] for p in my_payslips(portal)] == [sid]

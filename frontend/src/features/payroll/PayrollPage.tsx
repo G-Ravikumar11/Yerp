@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Download, ListChecks, Play, Plus } from 'lucide-react'
+import { Download, ListChecks, Mail, Play, Plus } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { DataTable, type TableColumn } from '@/components/data/DataTable'
 import { FilterBar, useListFilters } from '@/components/data/filters'
@@ -18,6 +18,7 @@ import { dayMonthYear } from './period'
 import { PayrollExcelModal } from './PayrollExcelModal'
 import { RunPayrollModal } from './RunPayrollModal'
 import { SalaryStructureModal } from './SalaryStructureModal'
+import { SendPayslip } from './SendPayslip'
 
 /** Whether a pay month's payslips draft themselves the day after it ends. Anybody can see it; the Master changes it. */
 function AutoPayroll() {
@@ -45,6 +46,7 @@ export default function PayrollPage() {
   // Read only (the MD): the payslips and the exports, nothing to run or write.
   const canManage = useSession().can('payroll.manage')
   const [open, setOpen] = useState<number | null>(null)
+  const [sending, setSending] = useState<PayslipRow | null>(null)
   const [creating, setCreating] = useState(false)
   const [running, setRunning] = useState(false)
   const [structure, setStructure] = useState(false)
@@ -54,6 +56,13 @@ export default function PayrollPage() {
   const columns: TableColumn<PayslipRow>[] = [
     { id: 'no', header: 'Number', sort: (p) => p.number, cell: (p) => <button type="button" className="font-mono text-[13px] font-semibold text-primary underline-offset-2 hover:underline" onClick={() => setOpen(p.id)}>{p.number}</button> },
     { id: 'who', header: 'Employee', sort: (p) => p.employee_name, cell: (p) => p.employee_name || '-' },
+    // Near the name, so it is in sight however wide the table is.
+    { id: 'send', header: 'Emailed', sort: (p) => p.sent || '', cell: (p) => (
+      <div className="flex items-center gap-2 whitespace-nowrap">
+        {canManage && p.status !== 'Void' && <Button size="sm" variant="outline" aria-label={`Send ${p.number} to ${p.employee_name}`} onClick={(e) => { e.stopPropagation(); setSending(p) }}><Mail /> {p.sent ? 'Send again' : 'Send'}</Button>}
+        <span className="text-[12px] text-muted-foreground">{p.sent ? formatDate(p.sent) : 'Not sent'}</span>
+      </div>
+    ) },
     { id: 'period', header: 'Period', hideBelow: 'lg', cell: (p) => `${dayMonthYear(p.period_start)} to ${dayMonthYear(p.period_end)}` },
     { id: 'paid', header: 'Pay date', hideBelow: 'xl', sort: (p) => p.pay_date, cell: (p) => formatDate(p.pay_date) || '-' },
     { id: 'gross', header: 'Gross', hideBelow: 'md', align: 'right', sort: (p) => p.gross_pay, cell: (p) => formatINR(p.gross_pay) },
@@ -67,7 +76,7 @@ export default function PayrollPage() {
     { id: 'days', header: 'Paid days', hideBelow: 'lg', align: 'right', cell: (p) => (p.working_days ? `${p.paid_days ?? 0} / ${p.working_days}` : '-') },
     { id: 'adv', header: 'Advance taken back', hideBelow: 'xl', align: 'right', sort: (p) => p.advance_recovery ?? 0, cell: (p) => (p.advance_recovery ? formatINR(p.advance_recovery) : '-') },
     { id: 'net', header: 'Net pay', align: 'right', sort: (p) => p.net_pay, cell: (p) => <strong>{formatINR(p.net_pay)}</strong> },
-    { id: 'status', header: 'Status', cell: (p) => <div className="flex gap-1.5"><Badge tone={payslipTone(p.status)} dot>{p.status}</Badge>{p.sent && p.status.toLowerCase() !== 'sent' && <Badge tone="info">Emailed</Badge>}{p.month_status === 'Locked' && <Badge tone="neutral">Locked</Badge>}</div> },
+    { id: 'status', header: 'Status', cell: (p) => <div className="flex gap-1.5"><Badge tone={payslipTone(p.status)} dot>{p.status}</Badge>{p.month_status === 'Locked' && <Badge tone="neutral">Locked</Badge>}</div> },
   ]
   return (
     <>
@@ -78,7 +87,8 @@ export default function PayrollPage() {
       <FilterBar filters={filters} placeholder="Search by number, employee or status..." />
       <DataTable label="Payslips" rows={filters.filtered} columns={columns} rowKey={(p) => p.id} onRowClick={(p) => setOpen(p.id)} loading={q.isPending} empty={filters.active ? 'Nothing matches those filters.' : 'No payslips yet. Run payroll to create one for everybody.'} />
       <Anomalies />
-      <PayslipModal id={open} onClose={() => setOpen(null)} />
+      <PayslipModal id={open} canSend={rows.find((p) => p.id === open)?.can_send} onClose={() => setOpen(null)} />
+      <SendPayslip target={sending && { ...sending, name: sending.employee_name, email: sending.employee_email, canSend: sending.can_send }} onClose={() => setSending(null)} />
       <PayslipFormModal open={creating} onClose={() => setCreating(false)} />
       <PayrollExcelModal open={excel} onClose={() => setExcel(false)} />
       <RunPayrollModal open={running} onClose={() => setRunning(false)} />

@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react'
 import { Download, Mail, Printer, SlidersHorizontal } from 'lucide-react'
 import { Badge, Button, ConfirmDialog, Modal, NumField, Skeleton } from '@/components/ui'
-import { deletePayslip, emailPayslip, markPaid, payKeys, payslipFile, payslipTone, reapplyStructure, reopenPayslip, savePaidDays, refillPayslip, savePayslipExtras, savePayslipLines, usePayslip, type PayExtra, type PayLine } from '@/api/payroll'
+import { deletePayslip, markPaid, payKeys, payslipFile, payslipTone, reapplyStructure, reopenPayslip, savePaidDays, refillPayslip, savePayslipExtras, savePayslipLines, usePayslip, type PayExtra, type PayLine } from '@/api/payroll'
 import { useAction } from '@/lib/mutate'
 import { formatDate } from '@/lib/format'
 import { formatINR } from '@/lib/utils'
 import { Extras, filled } from './Extras'
 import { payslipHtml, printPayslip } from './print'
 import { SalaryEditor } from './SalaryEditor'
+import { SendPayslip } from './SendPayslip'
 
-export function PayslipModal({ id, onClose }: { id: number | null; onClose: () => void }) {
+export function PayslipModal({ id, canSend, onClose }: { id: number | null; canSend?: boolean; onClose: () => void }) {
   const q = usePayslip(id)
   const p = q.data
   const [deleting, setDeleting] = useState(false)
+  const [sending, setSending] = useState(false)
   // The amounts on the payslip's own lines, as they are being typed.
   const [amounts, setAmounts] = useState<Record<number, number>>({})
   useEffect(() => { setAmounts(Object.fromEntries((p?.lines ?? []).map((l) => [l.id, l.amount]))) }, [p])
@@ -41,7 +43,6 @@ export function PayslipModal({ id, onClose }: { id: number | null; onClose: () =
   const saveExtras = useAction(() => savePayslipExtras(id as number, filled(extras ?? [])), { ...refresh, success: net })
   const rework = useAction(() => refillPayslip(id as number), { ...refresh, success: net })
   const refill = useAction(() => reapplyStructure(id as number), { ...refresh, success: 'Brought up to date with the salary structure' })
-  const mail = useAction(() => emailPayslip(id as number), { ...refresh, success: (r) => r.message || 'Payslip emailed' })
   const remove = useAction((force: boolean) => deletePayslip(id as number, force), { invalidate: [['payroll', 'list']], success: 'Payslip deleted', onSuccess: () => { setDeleting(false); onClose() } })
   return (
     <Modal open={id !== null} onOpenChange={(o) => !o && onClose()} title={p ? `Payslip ${p.number}` : 'Payslip'} description={p ? `${p.employee.full_name} - ${formatDate(p.period_start)} to ${formatDate(p.period_end)}` : undefined} size="xl">
@@ -49,7 +50,7 @@ export function PayslipModal({ id, onClose }: { id: number | null; onClose: () =
         <div>
           <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
             <Badge tone={payslipTone(p.status)} dot>{p.status}</Badge>
-            {p.sent && <Badge tone="info">Emailed</Badge>}
+            {p.sent && <Badge tone="info">Emailed {formatDate(p.sent)}</Badge>}
             <span className="text-muted-foreground">{p.employee.job_title}{p.employee.department_name && ` - ${p.employee.department_name}`} - pay date {formatDate(p.pay_date) || 'not set'}</span>
           </div>
           {!!p.reimbursement && (
@@ -119,9 +120,10 @@ export function PayslipModal({ id, onClose }: { id: number | null; onClose: () =
             <Button variant="outline" onClick={() => printPayslip(p)}><Printer /> Print</Button>
             <Button variant="outline" asChild><a href={payslipFile(p.id, 'pdf')}><Download /> PDF</a></Button>
             <Button variant="outline" asChild><a href={payslipFile(p.id, 'xlsx')}><Download /> Excel</a></Button>
-            <Button variant="outline" loading={mail.isPending} onClick={() => mail.mutate()}><Mail /> {p.sent ? 'Email again' : 'Email to employee'}</Button>
+            {p.status !== 'Void' && <Button variant="outline" onClick={() => setSending(true)}><Mail /> {p.sent ? 'Send again' : 'Send to employee'}</Button>}
             {p.status === 'Paid' ? <Button variant="outline" loading={reopen.isPending} onClick={() => reopen.mutate()}>Reopen</Button> : <Button loading={pay.isPending} onClick={() => pay.mutate()}>Mark as paid</Button>}
           </div>
+          <SendPayslip target={sending ? { ...p, name: p.employee.full_name, email: p.employee.email, canSend } : null} onClose={() => setSending(false)} />
           <ConfirmDialog open={deleting} onOpenChange={setDeleting} title={`Delete ${p.number}?`} description={p.status === 'Paid' ? 'This payslip is marked as paid. Deleting it anyway removes the record of that payment.' : 'The payslip is removed.'} confirmLabel="Delete it" tone="danger" loading={remove.isPending} onConfirm={() => remove.mutate(p.status === 'Paid')} />
         </div>
       )}

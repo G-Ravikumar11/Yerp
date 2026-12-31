@@ -31,7 +31,10 @@ export interface PayslipRow {
   total_deductions: number
   net_pay: number
   status: string
-  sent: boolean
+  /** The day it was last emailed; empty when it never was. */
+  sent: string
+  /** Whether it may be emailed: its month is approved, or it is marked paid. */
+  can_send?: boolean
   /** The statutory breakdown: PF and ESI from the person and from the company, professional tax, and the days paid. */
   employee_pf?: number
   employer_pf?: number
@@ -93,6 +96,8 @@ export const monthTone = (status: MonthStatus | undefined) =>
   status === 'Locked' ? 'neutral' : status === 'Paid' ? 'success' : status === 'Approved' ? 'info' : 'warning'
 
 export interface PayslipDetail {
+  /** The YYYY-MM it belongs to. */
+  month?: string
   id: number
   employee_id?: number
   number: string
@@ -133,7 +138,8 @@ export interface PayslipDetail {
   total_deductions: number
   net_pay: number
   status: string
-  sent: boolean
+  /** The day it was last emailed; empty when it never was. */
+  sent: string
   notes: string
   /** The monthly salary the structure was worked from, and the pay line by line; no lines for a payslip made without one. */
   monthly_salary?: number

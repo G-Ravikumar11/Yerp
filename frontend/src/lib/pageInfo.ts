@@ -110,7 +110,7 @@ export const PAGE_INFO: Record<string, string> = {
   '/people/departments': 'Departments are set per site. Choose a site, press Edit to add or remove its departments, and open one to see its people as a chart by level.',
   '/people/attendance': 'Who is in, absent, late or on leave today, with history and overtime. Holidays are not counted as absent.',
   '/people/leave': 'Leave requests waiting for you, and the leave taken across the business. Approve or decline with a reason.',
-  '/people/payroll': 'Run the month\'s payroll: working days, earnings and deductions for each person, then payslips. The pay period can be the calendar month or a cycle such as the 26th to the 25th.',
+  '/people/payroll': 'Run the month\'s payroll: working days, earnings and deductions for each person, then payslips. The pay period can be the calendar month or a cycle such as the 26th to the 25th. Once a month is approved, Send on a row emails one person their own payslip.',
 
   '/offer-letters': 'Offer, joining, internship, experience and other letters on the company\'s letterhead. Type the name, check the wording, make the PDF and email it from the company\'s mail.',
   '/website': 'The company website: its words, pictures, projects and openings, drafted and published.',

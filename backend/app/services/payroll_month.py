@@ -198,6 +198,12 @@ RELEASED_MONTHS = (APPROVED, PAID, LOCKED)
 SEEN_STATUSES = ("Sent", "Paid")
 
 
+def may_be_sent(payslip, month_status):
+    """Whether a payslip may be emailed to its person: its month is approved, as when they all go out together, or it was
+    itself marked paid. Never a void one, nor a draft HR is still working on."""
+    return payslip.status != "Void" and (month_status in RELEASED_MONTHS or payslip.status == "Paid")
+
+
 def visible_to_staff(db, client_id, payslips):
     """The payslips an employee may see: ones sent to them or paid, and any whose month has been approved. A draft in a
     month still being worked on is HR's, and a void one is nobody's."""
