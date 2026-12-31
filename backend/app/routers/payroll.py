@@ -40,7 +40,7 @@ from app.services.email import TRACKING_PIXEL
 from app.services.salary_structure import (BASES, COUNTS_AS, KINDS, attach_lines, components, default_counts_as, ensure_structure, percent_total,
                                            clean_extras, clean_parts, extras_on, once_line, person_structure, save_own, ONCE,
                                            structure_lines)
-from app.services.payroll import off_days, off_rules, paid_share, rules_of, pay_basis, proration_applies, record_days, recount_days, review_rows, compute_payslip_figures, find_overlapping_payslip, auto_payroll_enabled, off_salary, refill, rework_month, generate_payroll, pay_period_days, redraft_month, set_auto_payroll, PAYROLL_RUN_OVERRIDES
+from app.services.payroll import off_days, off_rules, off_structure, paid_share, rules_of, pay_basis, proration_applies, record_days, recount_days, review_rows, compute_payslip_figures, find_overlapping_payslip, auto_payroll_enabled, off_salary, refill, rework_month, generate_payroll, pay_period_days, redraft_month, set_auto_payroll, PAYROLL_RUN_OVERRIDES
 from app.services.wallet_ai import require_credit
 from app.validators.common import validate_email_address
 
@@ -221,7 +221,8 @@ def list_payroll_months(request: Request, db: Session = Depends(get_read_db)):
         out.append({**payroll_month.as_dict(row, by_month.get(month, [])), **pay_period.as_dict(changes, month), "off_dates": len(off),
                     "off_salary": len(off_salary(db, client.id, by_month.get(month, []))) if row.status == payroll_month.DRAFT else 0,
                     "off_days": len(off_days(db, client.id, by_month.get(month, []))) if row.status == payroll_month.DRAFT else 0,
-                    "off_rules": len(off_rules(db, client.id, by_month.get(month, []))) if row.status == payroll_month.DRAFT else 0})
+                    "off_rules": len(off_rules(db, client.id, by_month.get(month, []))) if row.status == payroll_month.DRAFT else 0,
+                    "off_structure": len(off_structure(db, client.id, by_month.get(month, []))) if row.status == payroll_month.DRAFT else 0})
     return out
 
 
@@ -508,7 +509,7 @@ def get_month_review(request: Request, month: str = "", db: Session = Depends(ge
     slips = _drafts(db, client, month)
     rows, warnings = review_rows(db, client.id, slips)
     return {"month": month, "rows": rows, "warnings": warnings, "off_days": len(off_days(db, client.id, slips)),
-            "off_rules": len(off_rules(db, client.id, slips))}
+            "off_rules": len(off_rules(db, client.id, slips)), "off_structure": len(off_structure(db, client.id, slips))}
 
 
 def _review_edit(raw):

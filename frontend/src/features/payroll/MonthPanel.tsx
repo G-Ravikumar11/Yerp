@@ -129,9 +129,9 @@ export function MonthPanel() {
           <Button size="sm" variant="outline" onClick={() => setReworking(true)}>Work them out again</Button>
         </div>
       )}
-      {m && canManage && ((m.off_days ?? 0) > 0 || (m.off_rules ?? 0) > 0) && !(m.off_dates ?? 0) && (
+      {m && canManage && ((m.off_days ?? 0) > 0 || (m.off_rules ?? 0) > 0 || (m.off_structure ?? 0) > 0) && !(m.off_dates ?? 0) && (
         <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-warning-soft p-3 text-[13px] text-warning">
-          <p>{(m.off_days ?? 0) > 0 && `${m.off_days === 1 ? '1 payslip was' : `${m.off_days} payslips were`} counted before the weekly off or a holiday changed. `}{(m.off_rules ?? 0) > 0 && `${m.off_rules === 1 ? '1 payslip does' : `${m.off_rules} payslips do`} not follow the PF, ESI and professional tax rules as they are now. `}Open Review drafts and press Work out again before approving.</p>
+          <p>{(m.off_days ?? 0) > 0 && `${m.off_days === 1 ? '1 payslip was' : `${m.off_days} payslips were`} counted before the weekly off or a holiday changed. `}{(m.off_rules ?? 0) > 0 && `${m.off_rules === 1 ? '1 payslip does' : `${m.off_rules} payslips do`} not follow the PF, ESI and professional tax rules as they are now. `}{(m.off_structure ?? 0) > 0 && `${m.off_structure === 1 ? '1 payslip was' : `${m.off_structure} payslips were`} made before the salary structure changed. `}Open Review drafts and press Work out again before approving.</p>
           <Button size="sm" variant="outline" onClick={() => setReviewing(true)}>Review drafts</Button>
         </div>
       )}

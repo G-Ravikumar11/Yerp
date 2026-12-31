@@ -10,6 +10,9 @@ import { PayTable } from './PayTable'
 import { rowId, usePayEdits } from './payEdits'
 import { monthName } from './period'
 
+/** What a row's pay is made of: a changed salary structure can move the parts and leave the net where it was. */
+const madeOf = (r: PreviewRow) => JSON.stringify([r.earnings, r.deductions].map((l) => (l ?? []).map((x) => [x.name, x.basis, x.percent, x.amount].join()).sort()))
+
 /** A draft month's payslips gone through together before it is approved: the same table as a run, saved back to the drafts. */
 export function ReviewDraftsModal({ month, onClose }: { month: string | null; onClose: () => void }) {
   const [unsaved, setUnsaved] = useState(0)
@@ -43,7 +46,7 @@ function Body({ month, onUnsaved }: { month: string; onUnsaved: (n: number) => v
   // Everybody's days counted again; only the payslips it changes are left to save.
   const recount = useAction((edits: ReturnType<typeof pay.sent>) => reviewMonth(month, edits, false), {
     onSuccess: (r) => {
-      const moved = r.rows.filter((x) => { const was = shown(x); return !was || was.working_days !== x.working_days || was.paid_days !== x.paid_days || was.net_pay !== x.net_pay || was.employer_pf !== x.employer_pf || was.employer_esi !== x.employer_esi })
+      const moved = r.rows.filter((x) => { const was = shown(x); return !was || was.working_days !== x.working_days || was.paid_days !== x.paid_days || was.net_pay !== x.net_pay || was.employer_pf !== x.employer_pf || was.employer_esi !== x.employer_esi || madeOf(was) !== madeOf(x) })
       if (!moved.length) return toast.brief('Every draft is already up to date')
       pay.changeAll(moved.map(rowId), { recount: true })
       take({ ...r, rows: moved })
@@ -65,8 +68,8 @@ function Body({ month, onUnsaved }: { month: string; onUnsaved: (n: number) => v
     const ids = rows.filter((r) => r.paid_days !== null).map(rowId)
     recount.mutate(Object.fromEntries(ids.map((id) => [id, { ...pay.sent([id])[id], recount: true }])))
   }
-  const [offDays, offRules] = [q.data.off_days ?? 0, q.data.off_rules ?? 0]
-  const due = (offDays > 0 || offRules > 0) && !touched.length
+  const [offDays, offRules, offStructure] = [q.data.off_days ?? 0, q.data.off_rules ?? 0, q.data.off_structure ?? 0]
+  const due = (offDays > 0 || offRules > 0 || offStructure > 0) && !touched.length
   return (
     <>
       {due && (
@@ -74,6 +77,7 @@ function Body({ month, onUnsaved }: { month: string; onUnsaved: (n: number) => v
           <div>
             {offDays > 0 && <p>{plural(offDays, 'payslip')} {offDays === 1 ? 'was' : 'were'} counted before the weekly off or a holiday changed.</p>}
             {offRules > 0 && <p>{plural(offRules, 'payslip')} {offRules === 1 ? 'does' : 'do'} not follow the PF, ESI and professional tax rules as they are now.</p>}
+            {offStructure > 0 && <p>{plural(offStructure, 'payslip')} {offStructure === 1 ? 'was' : 'were'} made before the salary structure changed.</p>}
           </div>
           <Button size="sm" variant="outline" loading={recount.isPending} onClick={countAgain}><CalendarClock /> Work out again</Button>
         </div>
@@ -82,7 +86,7 @@ function Body({ month, onUnsaved }: { month: string; onUnsaved: (n: number) => v
       onStructure={(id) => { pay.change(id, { refill: true }); look.mutate({ [id]: { ...pay.sent([id])[id], refill: true } }) }}>
       {error && <p role="alert" className="text-[13px] text-danger">{error.message}</p>}
       <span className="mr-auto text-sm">{plural(rows.length, 'payslip')}, net <strong>{formatINR(rows.reduce((t, r) => t + r.net_pay, 0))}</strong>{count > 0 && <span className="text-warning"> - {plural(count, 'payslip')} changed, not saved{waiting > 0 ? '; press Recalculate to see the new pay' : ''}</span>}</span>
-      {!due && <Button variant="ghost" loading={recount.isPending} title="On the days off, attendance, leave and PF, ESI and tax rules as they are now" onClick={countAgain}><CalendarClock /> Work out again</Button>}
+      {!due && <Button variant="ghost" loading={recount.isPending} title="On the days off, attendance, leave, salary structure and PF, ESI and tax rules as they are now" onClick={countAgain}><CalendarClock /> Work out again</Button>}
       <Button variant="outline" loading={look.isPending} disabled={!waiting} onClick={() => look.mutate(pay.sent(pay.stale))}>Recalculate</Button>
       <Button loading={save.isPending} disabled={!count || waiting > 0} title={waiting > 0 ? 'Press Recalculate first, so you see what will be paid' : undefined} onClick={() => save.mutate()}>Save changes</Button>
     </PayTable>

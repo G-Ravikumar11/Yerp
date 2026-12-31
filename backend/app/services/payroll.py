@@ -16,7 +16,7 @@ from app.services.hr import resolve_basic_pay
 from app.services.salary_revisions import employee_on, salaries_on
 from app.services import claim_reimbursement, lop, staff_advances, statutory, statutory_rules
 from app.services.income_tax import tds_function
-from app.services.salary_structure import (ONCE, apply_statutory, attach_lines, clean_extras, extras_on, line_totals, parts_of,
+from app.services.salary_structure import (ONCE, apply_statutory, attach_lines, clean_extras, extras_on, line_totals, made_of, parts_of,
                                            refilled, structure_lines)
 from app.services.holidays import custom_holidays
 from app.services.wallet_ai import require_credit
@@ -490,6 +490,30 @@ def off_rules(db, client_id, slips):
         law = (pf, epf, eps, esi, employer_esi, statutory.professional_tax(emp, p.gross_pay, rules))
         has = (p.retirement, p.employer_epf, p.employer_eps, p.insurance, p.employer_esi, p.professional_tax)
         if any(abs(a - (b or 0)) > 0.011 for a, b in zip(law, has)):
+            out.append(p)
+    return out
+
+
+def off_structure(db, client_id, slips):
+    """The payslips still open whose pay is not made of the parts the salary structure, the person's own or the company's, has
+    now. Only ones with pay lines and counted days: the others are not worked out from it."""
+    drafts = [p for p in slips if p.status not in ("Paid", "Void") and (p.working_days or 0) > 0]
+    if not drafts:
+        return []
+    L, lines = models.DBPayslipLine, {}
+    for l in db.query(L).filter(L.payslip_id.in_([p.id for p in drafts])).order_by(L.sort_order, L.id).all():
+        lines.setdefault(l.payslip_id, []).append(l)
+    drafts = [p for p in drafts if p.id in lines]
+    people = {e.id: e for e in db.query(models.DBEmployee).filter(models.DBEmployee.id.in_({p.employee_id for p in drafts})).all()}
+    known = {end: salaries_on(db, client_id, list(people), end) for end in {p.period_end for p in drafts}}
+    parts, out = parts_of(db, client_id, list(people), preview=True), []
+    for p in drafts:
+        emp = people.get(p.employee_id)
+        if emp is None:
+            continue
+        fresh = refilled(db, client_id, employee_on(db, emp, p.period_end, known[p.period_end]), lines[p.id], paid_share(p),
+                         rules_of(db, p), parts[emp.id])
+        if fresh is not None and made_of(fresh) != made_of(lines[p.id]):
             out.append(p)
     return out
 

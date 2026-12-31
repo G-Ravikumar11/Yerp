@@ -71,6 +71,8 @@ export interface PayrollMonth {
   off_days?: number
   /** Payslips in it whose PF, ESI or professional tax is not what the month's rules make now. */
   off_rules?: number
+  /** Payslips in it made on a salary structure that has changed since. */
+  off_structure?: number
   approved_at: string
   approved_by: string
   paid_at: string
@@ -330,7 +332,7 @@ export const savePayPeriod = (start_day: number, from_month: string, first_start
 export interface RedraftResult { message: string; created: { name: string }[]; kept: { number: string; name: string; reason: string }[] }
 export interface ReworkResult { message: string; changed: { name: string }[]; kept: { number: string; name: string; reason: string }[] }
 export const reworkMonth = (month: string) => post<ReworkResult>('/api/payroll/month/rework', { month })
-export interface MonthReview { month: string; rows: PreviewRow[]; warnings: { payslip_id: number; name: string; reason: string }[]; message: string; off_days?: number; off_rules?: number }
+export interface MonthReview { month: string; rows: PreviewRow[]; warnings: { payslip_id: number; name: string; reason: string }[]; message: string; off_days?: number; off_rules?: number; off_structure?: number }
 /** A draft month's payslips as the rows of a run. */
 export const useMonthReview = (month: string) => useQuery({ queryKey: k('review', month), queryFn: () => get<MonthReview>(`/api/payroll/month/review?month=${month}`), refetchOnWindowFocus: false })
 /** Works out HR's changes to the drafts, by payslip, and with `save` keeps them: all or none. */

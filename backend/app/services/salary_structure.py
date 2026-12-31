@@ -283,11 +283,19 @@ def _with_balance(lines, payable):
     return lines
 
 
-def refilled(db, client_id, emp, lines, factor, rules=None):
+def refilled(db, client_id, emp, lines, factor, rules=None, parts=None):
     """A payslip's lines worked out again from the structure as it is now, keeping the amounts typed by hand on them and the
     add-ons and deductions of the month."""
     typed = {l.component_id: l.amount for l in lines if l.component_id and l.basis == "manual"}
-    return structure_lines(db, client_id, emp, factor=factor, typed=typed, extras=extras_on(lines), rules=rules)
+    return structure_lines(db, client_id, emp, factor=factor, typed=typed, extras=extras_on(lines), parts=parts, rules=rules)
+
+
+def made_of(lines):
+    """What a payslip's pay is made of, to tell whether the structure has changed since: its parts, without the law's and the
+    month's own. A fixed part has no percentage to go by, so its amount is told instead."""
+    return sorted((_get(l, "name"), _get(l, "kind"), _get(l, "basis"), round(_get(l, "percent") or 0.0, 4),
+                   _get(l, "counts_as") or default_counts_as(_get(l, "kind")), money(_get(l, "amount") or 0.0) if _get(l, "basis") == "fixed" else 0.0)
+                  for l in lines if _get(l, "basis") != ONCE and _get(l, "counts_as") not in ("pf", "esi"))
 
 
 def _set(line, key, value):
