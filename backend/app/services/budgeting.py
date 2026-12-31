@@ -42,17 +42,19 @@ def settings_of(db, client_id, job_id):
 
 
 def save_settings(db, client_id, job_id, overhead, contingency, note, who):
+    """Keep the budget's percentages and assumptions. Returns whether any of them changed."""
     row = settings_of(db, client_id, job_id)
     if row is None:
         row = models.DBBoqBudget(client_id=client_id, job_id=job_id)
         db.add(row)
+    was = (row.overhead_percent or 0.0, row.contingency_percent or 0.0, row.note or "")
     row.overhead_percent = _pct(overhead, "Overheads")
     row.contingency_percent = _pct(contingency, "Contingency")
     row.note = (note or "").strip()[:2000]
     row.updated_by_name = who
     from datetime import datetime
     row.updated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    return row
+    return was != (row.overhead_percent, row.contingency_percent, row.note)
 
 
 def item_cost(i, resolved) -> float:
@@ -102,13 +104,20 @@ def clean_items(rows):
 
 
 def replace_items(db, client_id, job_id, boq_key, rows, who):
+    """Keep a line's items as sent. Returns whether they are different from what was there."""
     from datetime import datetime
-    db.query(models.DBBoqBudgetItem).filter(models.DBBoqBudgetItem.client_id == client_id, models.DBBoqBudgetItem.job_id == job_id,
-                                         models.DBBoqBudgetItem.boq_key == boq_key).delete(synchronize_session=False)
+    items = clean_items(rows)
+    held = db.query(models.DBBoqBudgetItem).filter(models.DBBoqBudgetItem.client_id == client_id, models.DBBoqBudgetItem.job_id == job_id,
+                                                   models.DBBoqBudgetItem.boq_key == boq_key)
+    was = [{k: getattr(i, k) or (0.0 if k in ("coefficient", "rate", "wastage_percent") else "") for k in (
+        "kind", "description", "uom", "coefficient", "rate", "wastage_percent", "item_code")}
+        for i in held.order_by(models.DBBoqBudgetItem.display_order, models.DBBoqBudgetItem.id).all()]
+    held.delete(synchronize_session=False)
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    for n, r in enumerate(clean_items(rows)):
+    for n, r in enumerate(items):
         db.add(models.DBBoqBudgetItem(client_id=client_id, job_id=job_id, boq_key=boq_key, display_order=n,
                                    updated_by_name=who, updated_at=now, **r))
+    return was != items
 
 
 def boq_headings(db, boq, lines):
@@ -164,6 +173,9 @@ def budget_view(db, client_id, job):
             models.DBBoqBudgetItem.boq_key, models.DBBoqBudgetItem.display_order, models.DBBoqBudgetItem.id).all():
         items.setdefault(i.boq_key, []).append(i)
     cfg = settings_of(db, client_id, job.id)
+    # Who saved anything in it last, a line or the percentages.
+    saved = max([(i.updated_at or "", i.updated_by_name or "") for got in items.values() for i in got]
+                + ([(cfg.updated_at or "", cfg.updated_by_name)] if cfg and cfg.updated_by_name else []), default=("", ""))
     oh, ct = (cfg.overhead_percent or 0.0) if cfg else 0.0, (cfg.contingency_percent or 0.0) if cfg else 0.0
     # Read with the budget every time, never kept: a norm set, changed or removed in the store shows on the next look.
     norms = budget_wastage.norm_percents(db, client_id, [job.id])
@@ -251,7 +263,7 @@ def budget_view(db, client_id, job):
     return {"job": {"id": job.id, "number": job.number or "", "name": job.name or ""},
             "boq": {"id": boq.id, "number": boq.number, "revision": boq.current_rev} if boq else None,
             "overhead_percent": oh, "contingency_percent": ct, "note": (cfg.note if cfg else "") or "",
-            "updated_by_name": (cfg.updated_by_name if cfg else "") or "", "rows": rows, "total": total,
+            "updated_by_name": (cfg.updated_by_name if cfg else "") or "", "saved_at": saved[0], "saved_by": saved[1], "rows": rows, "total": total,
             "headings": headings,
             "sections": [{"group": s["group"], "revenue": money(s["revenue"]), "cost": money(s["cost"]),
                           "profit": money(s["revenue"] - s["cost"]),

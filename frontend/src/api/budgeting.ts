@@ -98,7 +98,37 @@ export interface BudgetTotal {
   wastage_mismatches?: number
 }
 
+/** Where the project's whole budget stands on its way to approval, for whoever is asking (services/budget_approval.py). */
+export interface BudgetApprovalState {
+  id: number | null
+  status: 'DRAFT' | 'SUBMITTED' | 'SENT_BACK' | 'APPROVED'
+  /** Waiting for a signature: nothing in the budget can be changed. */
+  locked: boolean
+  lines: number
+  of_lines: number
+  waiting_on: string
+  /** This person's turn to sign it. */
+  mine: boolean
+  can_send_back: boolean
+  can_send: boolean
+  route: { post: string; name: string; status: 'approved' | 'waiting' | 'pending' | 'rejected' | 'skipped' | 'cancelled'; notes: string; decided_at: string }[]
+  /** Who it would go to if this person sent it now. */
+  goes_to: { post: string; name: string }[]
+  /** The figures moved without an edit since it was sent or approved: the BOQ was revised, or a store norm changed. */
+  changed_outside: boolean
+  sent_by: string; sent_at: string; sent_note: string
+  sent_back_by: string; sent_back_at: string; sent_back_reason: string
+  approved_by: string; approved_at: string; approved_cost: number; approved_lines: number
+  changed_by: string; changed_at: string
+}
+
+export interface BudgetSettings { overhead_percent: number; contingency_percent: number; note: string }
+
 export interface Budget {
+  approval?: BudgetApprovalState
+  /** Who last saved anything in it, and when. */
+  saved_by?: string
+  saved_at?: string
   job: { id: number; number: string; name: string }
   boq: { id: number; number: string; revision: number } | null
   overhead_percent: number
@@ -126,8 +156,11 @@ export const saveBudgetLine = (job: number, key: string, items: BudgetItem[]) =>
 export const resolveBudgetWastage = async (job: number, key: string, items: { kind: CostKind; item_code: string; wastage_percent: number }[]) =>
   (await post<{ items: WastageAnswer[] }>(`/api/jobs/${job}/budget/lines/${encodeURIComponent(key)}/wastage`, { items })).items
 
-export const saveBudgetSettings =(job: number, body: { overhead_percent: number; contingency_percent: number; note: string }) =>
+export const saveBudgetSettings =(job: number, body: BudgetSettings) =>
   put<Budget>(`/api/jobs/${job}/budget`, body)
+
+/** Send the project's whole budget for approval: the HO Coordinator, then the Master, then the MD. */
+export const sendBudget = (job: number, note: string) => post<{ message: string }>(`/api/jobs/${job}/budget/send`, { note })
 
 export const budgetMaterials = (q: string) => get<MaterialOption[]>(`/api/budget/materials?q=${encodeURIComponent(q)}`)
 

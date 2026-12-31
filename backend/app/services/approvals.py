@@ -750,7 +750,9 @@ def _row(kind, label, id, number, amount, **more):
            "note_to_approve": False, "mine": True, "waiting_on": "", "warnings": [],
            # Whose desk it is on: an employee id, 0 for the Master, None when any holder of the right may decide it - and
            # then `not_for` is who may not, it being their own.
-           "desk": None, "not_for": None}
+           "desk": None, "not_for": None,
+           # Signed strictly in turn: the Master may send it back while it is with somebody else, not sign over them.
+           "in_turn": False}
     row.update(more)
     return row
 
@@ -1119,6 +1121,11 @@ def approval_inbox(db, client, emp):
                 party=", ".join(parties)[:120], project=job_label_for(db, next((l.job_id for l in ls if l.job_id), None)),
                 raised_by=j.raised_by_name or "", since=j.raised_at or "", what=(j.narration or "")[:200],
                 view="journal", pdf="/api/journals/%d/voucher.pdf" % j.id, waiting_on="the Master"))
+
+    # A project's whole budget, on its way through the HO Coordinator, the Master and the MD. Read from the turn itself:
+    # whoever's step it is holds the right.
+    from app.services.budget_approval import inbox_rows
+    items += inbox_rows(db, client, emp, _row, _turn)
 
     # 7. Phones waiting to be approved for clock-in: the Master's, or whoever holds devices.approve.
     if emp is None or can(ANYBODY_DECIDES["device"]):

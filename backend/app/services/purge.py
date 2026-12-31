@@ -90,6 +90,7 @@ POLY = {
     "subcontract_orders": {"money": ["sub_advance"], "entity": ["subcontract_order"], "alert": ["subcontract_order"], "files": ["subcontract_order"]},
     "retention_releases": {"money": ["retention_release"], "alert": ["retention_release"]},
     "work_orders": {"entity": ["work_order"]},
+    "boq_budgets": {"entity": ["project_budget"], "alert": ["project_budget"]},
     "boq_variations": {"entity": ["boq_variation"], "alert": ["boq_variation"], "files": ["variation"]},
     "variation_orders": {"alert": ["variation"], "files": ["variation"]},
     "measurements": {"files": ["measurement"]},

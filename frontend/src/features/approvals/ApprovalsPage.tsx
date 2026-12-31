@@ -33,7 +33,7 @@ export default function ApprovalsPage() {
   }, [listed])
 
   const send = useAction((d: Parameters<typeof decide>[0]) => decide(d), {
-    invalidate: [approvalKeys.inbox, ['orders'], ['subbills'], ['vendors']],
+    invalidate: [approvalKeys.inbox, ['orders'], ['subbills'], ['vendors'], ['budgeting']],
     onSuccess: () => {
       setPending(null)
       setOverride(false)
@@ -97,7 +97,7 @@ export default function ApprovalsPage() {
                             <Badge tone="ember">{i.kind_label}</Badge>
                             <span className="font-mono text-[15px] font-semibold">{i.number}</span>
                             {!i.mine && <Badge tone="neutral">With {i.waiting_on}</Badge>}
-                            {!i.mine && owner && <span className="text-xs text-muted-foreground">You can decide it yourself if it is stuck</span>}
+                            {!i.mine && owner && <span className="text-xs text-muted-foreground">{i.in_turn ? 'You can send it back; it comes to you to approve in its turn' : 'You can decide it yourself if it is stuck'}</span>}
                           </div>
                           <p className="mt-2 text-[15px]">
                             {i.party}
@@ -149,9 +149,11 @@ export default function ApprovalsPage() {
                                 <Button size="sm" variant="outline" onClick={() => setPending({ item: i, mode: 'reject' })}>
                                   {i.reject_label}
                                 </Button>
-                                <Button size="sm" onClick={() => setPending({ item: i, mode: 'approve' })}>
-                                  {i.approve_label}
-                                </Button>
+                                {(i.mine || !i.in_turn) && (
+                                  <Button size="sm" onClick={() => setPending({ item: i, mode: 'approve' })}>
+                                    {i.approve_label}
+                                  </Button>
+                                )}
                               </>
                             )}
                           </div>

@@ -32,6 +32,15 @@ describe.each([['the website', ApprovalsPage], ['the phone', ApprovalsCards]])('
     expect(screen.getAllByRole('button', { name: 'Approve' })).toHaveLength(2)      // the Master may step in
   })
 
+  it("lets the Master send a project's budget back early, but not approve it before their turn", async () => {
+    const user = userEvent.setup()
+    inbox = { items: [{ ...item(3, 'P-8', false), kind: 'project_budget', in_turn: true } as ReturnType<typeof item>], mine: 0, count: 1, owner: true }
+    mount(Page)
+    await user.click(await screen.findByRole('checkbox', { name: /with the team too/ }))
+    expect(screen.getByRole('button', { name: 'Send back' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
+  })
+
   it('offers a colleague no button on what is waiting for somebody else', async () => {
     const user = userEvent.setup()
     inbox = { items: [item(2, 'IV0002', false)], mine: 0, count: 1, owner: false }

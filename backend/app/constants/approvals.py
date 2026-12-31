@@ -57,7 +57,8 @@ RAISE_RIGHT = {"bill": ("bills.submit",), "purchase_order": ("bills.submit", "pu
                "work_order": ("workorders.manage",),
                "subcontract_order": ("workorders.manage",), "ra_bill": ("billing.manage",), "sub_bill": ("billing.manage",),
                "boq_variation": ("workorders.manage",), "variation": ("billing.manage",),
-               "contractor": ("vendors.create", "contractors.register"), "retention_release": ("retention.prepare",)}
+               "contractor": ("vendors.create", "contractors.register"), "retention_release": ("retention.prepare",),
+               "project_budget": ("budget.edit",)}
 
 GONE_STATUSES = ("terminated", "inactive", "resigned", "left")
 

@@ -10,6 +10,9 @@ and always. Each signs in turn and is told only when it is their turn.
 * The Master may sign at any point, and that is the last word. A colleague signed in as the company is not the Master.
 * Paper sent before it had a route gets one the first time anybody looks for it.
 
+A project's budget is signed strictly in turn (`in_turn`): its steps are fixed posts, each with its own right, the Master
+signs only when it reaches them, and whoever now holds the post signs for one who has left (services/budget_approval.py).
+
 The route is kept in approval_chains, like every other.
 """
 from datetime import datetime
@@ -23,12 +26,16 @@ from app.core.queries import by_id, chain_rows, forget_chain, prime_chains
 
 
 class Kind:
-    def __init__(self, model, label, waiting, right, verb, status="status", submitter=None, number="number", barred=None, alert="", view=""):
+    def __init__(self, model, label, waiting, right, verb, status="status", submitter=None, number="number", barred=None, alert="", view="",
+                 in_turn=False, right_at=None, successor=None):
         self.model, self.label, self.waiting, self.right, self.verb, self.status = model, label, waiting, right, verb, status
         self.submitter = submitter or (lambda d: d.submitted_by)
         self.number = lambda d: getattr(d, number, "") or ""
         self.barred = barred or (lambda d: set())
         self.alert, self.view = alert, view
+        self.in_turn = in_turn
+        self.right_at = right_at or (lambda row: right)     # the right a step is signed with
+        self.successor = successor or (lambda db, row, doc: None)
 
 
 def changers(con):
@@ -51,6 +58,10 @@ KINDS = {
                       submitter=lambda v: v.raised_by, alert="variation_submitted", view="measurement-view"),
     "retention_release": Kind(models.DBRetentionRelease, "Retention release", "SUBMITTED", "retention.certify", "certify",
                               submitter=lambda r: r.raised_by, alert="retention_submitted", view="money-view"),
+    "project_budget": Kind(models.DBBoqBudget, "Project budget", "SUBMITTED", "budgets.approve", "approve",
+                           alert="budget_submitted", view="approvals-view", in_turn=True,
+                           right_at=lambda row: budget_approval.right_at(row),
+                           successor=lambda db, row, doc: budget_approval.successor(db, row, doc)),
 }
 
 
@@ -78,11 +89,12 @@ def route_plan(db, kind, client_id, submitter_id, job_id=None, barred=()):
     return rungs + [chain_rung(None, db, client_id)]
 
 
-def start(db, kind, doc, submitter_id):
-    """The route fixed as it is sent: the hierarchy above whoever sent it, and the Master last."""
+def start(db, kind, doc, submitter_id, rungs=None):
+    """The route fixed as it is sent: the hierarchy above whoever sent it, and the Master last - or the steps given."""
     k = KINDS[kind]
     forget(db, kind, doc.id)
-    rungs = route_plan(db, kind, doc.client_id, submitter_id, getattr(doc, "job_id", None), {b for b in k.barred(doc) if b})
+    if rungs is None:
+        rungs = route_plan(db, kind, doc.client_id, submitter_id, getattr(doc, "job_id", None), {b for b in k.barred(doc) if b})
     for i, rung in enumerate(rungs, 1):
         db.add(models.DBApprovalChain(client_id=doc.client_id, entity_type=kind, entity_id=doc.id, employee_id=submitter_id,
                                       approver_id=rung["employee_id"], level=rung["level"], step=i, status="pending", created_at=_now()))
@@ -92,14 +104,21 @@ def start(db, kind, doc, submitter_id):
 
 
 def ensure(db, kind, doc):
+    if KINDS[kind].in_turn:
+        return                                              # always sent with its route; nobody left on it is the Master's
     if is_waiting(kind, doc) and not any(r.status == "pending" for r in chain_rows(db, kind, doc.id)):
         start(db, kind, doc, KINDS[kind].submitter(doc))
 
 
 def _able(db, kind, row, doc):
     emp = by_id(db, models.DBEmployee, row.approver_id)
-    return (emp is not None and (emp.status or "active") not in GONE_STATUSES and employee_can(emp, KINDS[kind].right)
+    return (emp is not None and (emp.status or "active") not in GONE_STATUSES and employee_can(emp, KINDS[kind].right_at(row))
             and row.approver_id not in KINDS[kind].barred(doc))
+
+
+def _signer(db, kind, row, doc):
+    """Who signs this step now: the person it was sent to, or whoever has taken their post. None when nobody can."""
+    return row.approver_id if _able(db, kind, row, doc) else KINDS[kind].successor(db, row, doc)
 
 
 def current(db, kind, doc):
@@ -107,7 +126,11 @@ def current(db, kind, doc):
     for row in chain_rows(db, kind, doc.id):
         if row.status != "pending":
             continue
-        if row.approver_id is None or _able(db, kind, row, doc):
+        if row.approver_id is None:
+            return row
+        signer = _signer(db, kind, row, doc)
+        if signer is not None:
+            row.approver_id = signer
             return row
         row.status, row.notes, row.decided_at = "skipped", "No longer able to sign it", _now()
     return None
@@ -118,8 +141,13 @@ def waits_with(db, kind, doc):
     if not is_waiting(kind, doc):
         return "", None
     for row in chain_rows(db, kind, doc.id):
-        if row.status == "pending" and (row.approver_id is None or _able(db, kind, row, doc)):
-            return name_of(db, row), row.approver_id
+        if row.status != "pending":
+            continue
+        if row.approver_id is None:
+            return owner_label(db, row.client_id), None
+        signer = _signer(db, kind, row, doc)
+        if signer is not None:
+            return _person(db, signer), signer
     return owner_label(db, doc.client_id), None
 
 
@@ -150,13 +178,19 @@ def decide(db, kind, doc, actor_id, actor_name, approve, comments=""):
             raise HTTPException(403, "%s is waiting with %s.%s" % (
                 number, waiting, " It comes to you after that." if later else " It is not on your list to %s." % k.verb))
     note = (comments or "").strip()
+    if k.in_turn and actor_id is None and step is not None and step.approver_id is not None:
+        if approve:
+            yours = any(r.approver_id is None and r.status == "pending" for r in rows)
+            raise HTTPException(409, "%s is waiting with %s. %s" % (number, waiting, "It comes to you after that." if yours
+                                                                    else "Yours is not the signature it needs now."))
+        step = None                                         # called back by the Master before that person's turn was taken
     if not approve:
         for row in rows:
             if row.status == "pending":
                 row.status, row.notes, row.decided_at = ("rejected", note, _now()) if step is not None and row.id == step.id else ("cancelled", row.notes, row.decided_at)
         db.flush()
         return False
-    if actor_id is None:
+    if actor_id is None and not (k.in_turn and step is not None):
         for row in rows:
             if row.status == "pending":
                 row.status, row.notes, row.decided_at = (
@@ -195,4 +229,5 @@ def route(db, kind, doc):
 # Names this module only needs once it is running. They come from modules that in turn need this one,
 # so they are imported last, after everything above has been defined.
 from app.core.notifications import notify, notify_employee
+from app.services import budget_approval
 from app.services.approvals import _person, chain_rung, hierarchy_chain, owner_label, raised_by_owner

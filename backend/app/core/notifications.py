@@ -295,6 +295,8 @@ NOTIFY_KINDS = {
     "contractor_registered": "A sub contractor's registration is waiting for approval",
     "retention_submitted": "A contractor's retention is waiting to be certified",
     "variation_approved": "A variation has been agreed",
+    "budget_submitted": "A project's budget is waiting for your approval",
+    "budget_decided": "A project's budget was approved by the MD, or sent back",
     "money_in": "Money received",
     "money_out": "Money paid out",
     "qc_failed": "A quality check failed or an NCR was raised",

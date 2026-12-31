@@ -203,10 +203,24 @@ def _stepped(model, **over):
     return send
 
 
+def _budget(tenant, team):
+    from test_boq import make_boq, saved
+    person(tenant, "ho_coordinator"), person(tenant, "md")
+    jid, boq = make_boq(tenant)
+    saved(tenant, boq)
+    key = tenant.get("/api/jobs/%d/budget" % jid).json()["rows"][0]["key"]
+    with As(team["qs"]) as c:
+        assert c.put("/api/jobs/%d/budget/lines/%s" % (jid, key), json={"items": [{"kind": "LABOUR", "description": "Gang", "coefficient": 1, "rate": 9}]}).status_code == 200
+        res = c.post("/api/jobs/%d/budget/send" % jid, json={})
+        assert res.status_code == 200, res.text
+    return "qs", res.json()["approval"]["id"], jid
+
+
 SENT = {"contractor": _contractor, "purchase_order": _purchase, "bill": _site_cost, "subcontract_order": _work_order, "sub_bill": _sub_bill,
         "ra_bill": _stepped(models.DBRABill, status="SUBMITTED", this_bill=1000),
         "variation": _stepped(models.DBVariationOrder, status="SUBMITTED", value=500),
-        "retention_release": _stepped(models.DBRetentionRelease, side="contractor", status="SUBMITTED", amount=500, net_amount=500, stage="DLP")}
+        "retention_release": _stepped(models.DBRetentionRelease, side="contractor", status="SUBMITTED", amount=500, net_amount=500, stage="DLP"),
+        "project_budget": _budget}
 
 
 @pytest.mark.parametrize("kind", SENT)
@@ -258,7 +272,8 @@ SENDS = {"bill": "/api/employee/bills/999999/submit", "purchase_order": "/api/em
          "work_order": "/api/erp/work-orders/999999/submit", "subcontract_order": "/api/wo/orders/999999/submit",
          "ra_bill": "/api/ra-bills/999999/submit", "sub_bill": "/api/sub-bills/999999/submit",
          "boq_variation": "/api/boq-variations/999999/submit", "variation": "/api/variations/999999/submit",
-         "contractor": "/api/wo/contractors", "retention_release": "/api/retention/releases"}
+         "contractor": "/api/wo/contractors", "retention_release": "/api/retention/releases",
+         "project_budget": "/api/jobs/999999/budget/send"}
 
 
 @pytest.mark.parametrize("kind", RAISE_RIGHT)

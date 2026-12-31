@@ -457,6 +457,9 @@ def approvals_decide(body: ApprovalDecisionIn, request: Request, db: Session = D
     if kind == "journal":
         from app.routers.journals import decide_journal
         return decide_journal(body.id, decision == "approve", note, request, db)
+    if kind == "project_budget":
+        from app.services import budget_approval
+        return budget_approval.decide(db, client, emp, body.id, decision == "approve", note, request)
     if kind == "device":
         # A phone waiting to be approved for clock-in: the Master's, or whoever holds devices.approve (a colleague was refused above).
         from app.routers.phone_clock import _master as phones, decide as decide_phone

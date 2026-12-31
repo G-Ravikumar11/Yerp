@@ -7,6 +7,7 @@ The difference is the profit - per line, per section and for the project - befor
 from datetime import datetime
 
 from sqlalchemy import Column, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import relationship
 
 from app.db.session import Base
 
@@ -16,7 +17,8 @@ def _now():
 
 
 class DBBoqBudget(Base):
-    """The budget's settings for one project: the overheads and contingency added on top of the direct cost."""
+    """The budget of one project as a whole: the overheads and contingency added on top of the direct cost, and where the
+    budget stands on its way to approval (services/budget_approval.py)."""
     __tablename__ = "boq_budgets"
     __table_args__ = (UniqueConstraint("client_id", "job_id", name="uq_boq_budget"),)
 
@@ -28,6 +30,36 @@ class DBBoqBudget(Base):
     note = Column(Text, default="")
     updated_by_name = Column(String, default="")
     updated_at = Column(String, default=_now)
+    # '' or DRAFT being prepared | SUBMITTED | SENT_BACK | APPROVED. A budget from before this is '', and in use as it was.
+    status = Column(String, default="")
+    submitted_by = Column(Integer, nullable=True)             # the member of staff; empty when the Master or a colleague sent it
+    submitted_by_name = Column(String, default="")
+    submitted_at = Column(String, default="")
+    sent_note = Column(Text, default="")
+    sent_cost = Column(Float, default=0.0)                    # what it came to, and how much of the BOQ it covered, as it was sent
+    sent_lines = Column(Integer, default=0)
+    sent_of_lines = Column(Integer, default=0)
+    sent_back_by_name = Column(String, default="")
+    sent_back_at = Column(String, default="")
+    sent_back_reason = Column(Text, default="")
+    # The last approval. Kept when the budget is changed afterwards, so the screen can say what was approved and when.
+    approved_by_name = Column(String, default="")
+    approved_at = Column(String, default="")
+    approved_cost = Column(Float, default=0.0)
+    approved_lines = Column(Integer, default=0)
+    changed_by_name = Column(String, default="")              # who first changed it after that approval, and when
+    changed_at = Column(String, default="")
+
+    job = relationship("DBJob", viewonly=True)
+
+    @property
+    def number(self):
+        """What it is called on its way up: the project it is for."""
+        return (self.job.number or self.job.name or "") if self.job is not None else ""
+
+    @property
+    def amount(self):
+        return self.sent_cost or 0.0
 
 
 class DBBoqBudgetItem(Base):

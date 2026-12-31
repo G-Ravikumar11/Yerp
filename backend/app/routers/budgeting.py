@@ -6,12 +6,14 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.audit import log_audit
-from app.core.auth import require_items_access, require_owner, wo_actor
+from app.core.auth import is_colleague, require_items_access, require_owner, session_can, session_person, wo_actor
 from app.core.auth import holds_master_or, master_or  # noqa: F401
 from app.core.currency import inr
 from app.core.notifications import notify
+from app.core.person import CURRENT_PERSON
 from app.core.sheets import sheet_response
 from app.db import get_db, get_read_db
+from app.services import budget_approval
 from app.services.boq import boq_lines_of_job
 from app.services.budgeting import (KIND_LABEL, MAX_ITEMS_PER_LINE, budget_view, replace_items, resolve_wastage, save_settings, suggest_items)
 from app.services.earned_value import earned_value
@@ -27,8 +29,23 @@ _SELLING = frozenset({"rate", "revenue", "profit", "margin", "boq_value", "budge
                       "projected_profit", "losing"})
 
 
+# Who opens the budget: those who see or set budgets, and those who sign them.
+SEES = ("budget.view", "budget.edit", "budgets.check", "budgets.approve")
+
+
+def _state(request, db, client, job):
+    """Where the budget stands on its way to approval, for whoever is asking."""
+    _, emp = session_person(request, db)
+    return budget_approval.state(db, client, job, emp, master=emp is None and not is_colleague(request),
+                                 may_edit=session_can(request, db, "budget.edit"))
+
+
+def _view(request, db, client, job):
+    """The whole budget as the screen gets it."""
+    return {**_priced(request, db, budget_view(db, client.id, job)), "approval": _state(request, db, client, job)}
+
+
 def _priced(request, db, view):
-    from app.core.auth import session_can
     if session_can(request, db, "boq.prices"):
         return {**view, "prices_hidden": False}
 
@@ -69,6 +86,10 @@ class WastageAsksIn(BaseModel):
     items: List[WastageAskIn] = []
 
 
+class BudgetSendIn(BaseModel):
+    note: Optional[str] = ""
+
+
 class BudgetSettingsIn(BaseModel):
     overhead_percent: float = 0.0
     contingency_percent: float = 0.0
@@ -79,25 +100,39 @@ class BudgetSettingsIn(BaseModel):
 def job_budget_control(job_id: int, request: Request, db: Session = Depends(get_read_db)):
     """The project's BOQ lines with how much of each is budgeted, given to contractors and left (services/budget_control.py)."""
     from app.services.budget_control import project_budget
-    client = require_items_access(request, db, ("budget.view", "budget.edit"))
+    client = require_items_access(request, db, SEES)
     return project_budget(db, client.id, job_or_404(db, client.id, job_id))
 
 
 @router.get("/api/jobs/{job_id}/budget")
 def job_budget(job_id: int, request: Request, db: Session = Depends(get_read_db)):
-    client = require_items_access(request, db, ("budget.view", "budget.edit"))
-    return _priced(request, db, budget_view(db, client.id, job_or_404(db, client.id, job_id)))
+    client = require_items_access(request, db, SEES)
+    return _view(request, db, client, job_or_404(db, client.id, job_id))
 
 
 @router.put("/api/jobs/{job_id}/budget")
 def job_budget_settings(job_id: int, body: BudgetSettingsIn, request: Request, db: Session = Depends(get_db)):
     client, _, who = wo_actor(request, db, "budget.edit")
     job = job_or_404(db, client.id, job_id)
-    save_settings(db, client.id, job.id, body.overhead_percent, body.contingency_percent, body.note, who)
+    budget_approval.open_to_change(db, client.id, job)
+    if save_settings(db, client.id, job.id, body.overhead_percent, body.contingency_percent, body.note, who):
+        budget_approval.changed(db, client.id, job, who, request)
     log_audit(db, client.id, "budget_settings", "job", job.id, job.number or "",
               "overheads %s%%, contingency %s%%" % (body.overhead_percent, body.contingency_percent), request)
     db.commit()
-    return _priced(request, db, budget_view(db, client.id, job))
+    return _view(request, db, client, job)
+
+
+@router.post("/api/jobs/{job_id}/budget/send")
+def job_budget_send(job_id: int, body: BudgetSendIn, request: Request, db: Session = Depends(get_db)):
+    """Send the project's whole budget for approval: the HO Coordinator, then the Master, then the MD."""
+    client, actor_id, who = wo_actor(request, db, "budget.edit")
+    if actor_id is None:
+        person = CURRENT_PERSON.get()                        # the Master, or a colleague, by name
+        who = person.name if person is not None else who
+    job = job_or_404(db, client.id, job_id)
+    message = budget_approval.send(db, client, job, actor_id, who, actor_id is None and not is_colleague(request), body.note, request)
+    return {"message": message, "approval": _state(request, db, client, job)}
 
 
 @router.put("/api/jobs/{job_id}/budget/lines/{key}")
@@ -108,9 +143,11 @@ def job_budget_line(job_id: int, key: str, body: BudgetLineIn, request: Request,
     line = next((l for l in boq_lines_of_job(db, client.id, job.id) if l.key == key), None)
     if line is None:
         raise HTTPException(404, "That line is not in this project's BOQ.")
+    budget_approval.open_to_change(db, client.id, job)
     from app.services.budgeting import unit_costs
     was = unit_costs(db, client.id, job.id).get(key) or {"MATERIAL": 0.0, "LABOUR": 0.0, "OTHER": 0.0}
-    replace_items(db, client.id, job.id, key, [i.dict() for i in body.items], who)
+    if replace_items(db, client.id, job.id, key, [i.dict() for i in body.items], who):
+        budget_approval.changed(db, client.id, job, who, request)
     db.flush()
     now = unit_costs(db, client.id, job.id).get(key) or {"MATERIAL": 0.0, "LABOUR": 0.0, "OTHER": 0.0}
     # Logged with the figures, not just a count: what one unit cost before and after, part by part.
@@ -132,7 +169,7 @@ def job_budget_line(job_id: int, key: str, body: BudgetLineIn, request: Request,
         if md is not None and md.id != actor_id:
             notify_employee(db, client.id, md.id, title, what, link="/next/projects/budgeting?job=%d" % job.id)
     db.commit()
-    return _priced(request, db, budget_view(db, client.id, job))
+    return _view(request, db, client, job)
 
 
 @router.post("/api/jobs/{job_id}/budget/lines/{key}/wastage")
@@ -158,13 +195,13 @@ def budget_materials(request: Request, q: str = "", db: Session = Depends(get_re
 @router.get("/api/jobs/{job_id}/budget/earned-value")
 def job_earned_value(job_id: int, request: Request, db: Session = Depends(get_read_db)):
     """Budget against actual by BOQ line and heading: planned value, earned value, actual cost, CPI and SPI."""
-    client = require_items_access(request, db, ("budget.view", "budget.edit"))
+    client = require_items_access(request, db, SEES)
     return earned_value(db, client.id, job_or_404(db, client.id, job_id))
 
 
 @router.get("/api/jobs/{job_id}/budget/earned-value.xlsx")
 def job_earned_value_export(job_id: int, request: Request, db: Session = Depends(get_read_db)):
-    client = require_items_access(request, db, ("budget.view", "budget.edit"))
+    client = require_items_access(request, db, SEES)
     job = job_or_404(db, client.id, job_id)
     ev = earned_value(db, client.id, job)
     t = ev["total"]
@@ -192,7 +229,7 @@ def job_earned_value_export(job_id: int, request: Request, db: Session = Depends
 
 @router.get("/api/jobs/{job_id}/budget.xlsx")
 def job_budget_export(job_id: int, request: Request, db: Session = Depends(get_read_db)):
-    client = require_items_access(request, db, ("budget.view", "budget.edit"))
+    client = require_items_access(request, db, SEES)
     job = job_or_404(db, client.id, job_id)
     b = _priced(request, db, budget_view(db, client.id, job))
     blank = lambda v: "" if v is None else v                  # a price this person is not shown is a blank cell
@@ -201,7 +238,7 @@ def job_budget_export(job_id: int, request: Request, db: Session = Depends(get_r
     t = b["total"]
     preamble = [
         ("PROJECT BUDGET AGAINST BOQ", client.company_name or ""),
-        ("Project", "%s %s" % (job.number or "", job.name or "")),
+        ("Project", "%s %s" % (job.number or "", job.name or ""), "Approval", budget_approval.in_words(_state(request, db, client, job))),
         ("Overheads %", b["overhead_percent"], "Contingency %", b["contingency_percent"]),
         ("BOQ value", t["boq_value"], "Budget cost", t["cost"], "Profit", t["profit"], "Margin %", t["margin"] if t["margin"] is not None else ""),
         (),
@@ -262,4 +299,4 @@ async def job_budget_upload(job_id: int, request: Request, file: UploadFile = Fi
               "%d lines added from Excel by %s; %d already budgeted left as they were, %d left empty, %d skipped with a problem"
               % (out["added"], who, c["kept"], c["empty"], c["error"]), request)
     db.commit()
-    return {**out, "budget": _priced(request, db, budget_view(db, client.id, job))}
+    return {**out, "budget": _view(request, db, client, job)}

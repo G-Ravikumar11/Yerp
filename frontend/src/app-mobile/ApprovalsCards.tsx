@@ -34,7 +34,7 @@ export default function ApprovalsCards() {
 
   const send = useAction((d: Parameters<typeof decide>[0]) => decide(d), {
     // Claims and store issues are decided here too, so their own lists are asked afresh as well.
-    invalidate: [approvalKeys.inbox, ['orders'], ['subbills'], ['vendors'], payoutKeys.all, ['store']],
+    invalidate: [approvalKeys.inbox, ['orders'], ['subbills'], ['vendors'], ['budgeting'], payoutKeys.all, ['store']],
     onSuccess: () => {
       setPending(null)
       setOverride(false)
@@ -96,7 +96,7 @@ export default function ApprovalsCards() {
                       <p className="mt-1.5 font-[family-name:var(--font-display)] text-[16px] font-bold leading-snug">{i.party}{i.project && <span className="font-normal text-muted-foreground"> · {i.project}</span>}</p>
                       {i.what && <p className="mt-1 text-[13.5px] leading-snug text-muted-foreground">{i.what}</p>}
                       <p className="mt-2 text-xs text-muted-foreground">{i.raised_by && `Raised by ${i.raised_by}`}{i.since && ` · ${formatDate(i.since)}`}</p>
-                      {!i.mine && owner && <p className="mt-1 text-xs text-muted-foreground">You can decide it yourself if it is stuck.</p>}
+                      {!i.mine && owner && <p className="mt-1 text-xs text-muted-foreground">{i.in_turn ? 'You can send it back; it comes to you to approve in its turn.' : 'You can decide it yourself if it is stuck.'}</p>}
                       {i.warnings.map((w) => <p key={w} className="mt-2 flex items-start gap-1.5 rounded-xl bg-warning/10 p-2.5 text-[13px] text-warning"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> {w}</p>)}
 
                       <div className="mt-3.5 flex flex-wrap items-center gap-2">
@@ -106,7 +106,7 @@ export default function ApprovalsCards() {
                         {(i.mine || owner) && (
                           <div className="grid w-full grid-cols-2 gap-2">
                             <button type="button" onClick={() => setPending({ item: i, mode: 'reject' })} className={cn(ghostBtn, 'h-11 rounded-xl text-sm')}>{i.reject_label}</button>
-                            <button type="button" onClick={() => setPending({ item: i, mode: 'approve' })} className={cn(redBtn, 'h-11 rounded-xl text-sm')}>{i.approve_label}</button>
+                            {(i.mine || !i.in_turn) && <button type="button" onClick={() => setPending({ item: i, mode: 'approve' })} className={cn(redBtn, 'h-11 rounded-xl text-sm')}>{i.approve_label}</button>}
                           </div>
                         )}
                       </div>

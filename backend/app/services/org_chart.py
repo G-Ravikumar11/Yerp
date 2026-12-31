@@ -20,7 +20,7 @@ from app.core.permissions import (
     role_rank,
 )
 from app.core.queries import prime_staff
-from app.services import approval_steps, payment_requests, site_cash
+from app.services import approval_steps, budget_approval, payment_requests, site_cash
 from app.services.approvals import (
     APPROVE_RIGHT,
     approval_inbox,
@@ -193,6 +193,7 @@ def _climbing(db, client_id):
         ("contractor", approval_steps.KINDS["contractor"].label, approval_steps.KINDS["contractor"].right,
          lambda e, job: approval_steps.route_plan(db, "contractor", client_id, e, None, {e})),
         ("retention_release", "Contractor retention release", approval_steps.KINDS["retention_release"].right, stepped("retention_release")),
+        ("project_budget", "Project's whole budget", "budgets.approve", lambda e, job: budget_approval.route_for(db, client_id, e, job)),
     ]
 
 
@@ -243,12 +244,12 @@ def approvals(db, client, job=None):
             if finance_above:
                 notes.append("From %s, %s signs too." % (inr(finance_above), employee_name(purse) if purse else "whoever may pay bills (nobody yet)"))
         if kind in ("purchase_order", "subcontract_order"):
-            notes.append("Past the project's budget, it goes on to the last steps under Project budget.")
+            notes.append("Past the project's budget, it goes on to the last steps under Past the project budget.")
         kinds.append({"kind": kind, "label": label, "climbs": True, "right": right, "right_label": RIGHT_LABEL[right],
                       "holders": holders(right), "notes": notes,
                       # None is the Master's own paper, which only the Master signs.
                       "routes": _grouped((e.id, _signs(route(e.id, job_id) or [{"employee_id": None}], own)) for e in senders)})
-    kinds.append({"kind": "budget", "label": "Project budget", "climbs": True, "right": "budgets.approve",
+    kinds.append({"kind": "budget", "label": "Past the project budget", "climbs": True, "right": "budgets.approve",
                   "right_label": RIGHT_LABEL["budgets.approve"], "holders": holders("budgets.approve"),
                   "notes": ["A purchase or work order past the project's budget, and a budget raised after it was approved."],
                   "routes": [{"raised_by": [], "steps": _signs(budget_rungs(db, client.id), own)}]})

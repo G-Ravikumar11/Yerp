@@ -245,6 +245,8 @@ def plan(db, client_id, job, content: bytes):
 
 def commit(db, client_id, job, content: bytes, who):
     """Add the lines the plan says to add, checked against the budget as it stands now. Returns the plan with what was done."""
+    from app.services import budget_approval
+    budget_approval.open_to_change(db, client_id, job)
     p = plan(db, client_id, job, content)
     added = 0
     for e in p["rows"]:
@@ -254,6 +256,8 @@ def commit(db, client_id, job, content: bytes, who):
                   "coefficient": 1, "rate": e["unit"][k], "wastage_percent": 0} for k in KINDS if e["unit"][k]]
         replace_items(db, client_id, job.id, e["key"], items, who)
         added += 1
+    if added:
+        budget_approval.changed(db, client_id, job, who)
     p["added"] = added
     p["at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     return p

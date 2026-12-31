@@ -454,7 +454,8 @@ def get_employees(request: Request, q: str = "", status: str = "", db: Session =
 MASTER_ONLY_ROLES = frozenset({"owner", "md", "hod"})
 MASTER_ONLY_RIGHTS = PERMISSION_KEYS - set().union(*(r for code, r in ROLE_PERMISSIONS.items() if code not in MASTER_ONLY_ROLES))
 # Who sees the client's prices is the Master's to say, though the HO Coordinator level carries it.
-MASTER_ONLY_RIGHTS = MASTER_ONLY_RIGHTS | {"boq.prices"}
+# So is who signs a project's budget, though the HO Coordinator level carries the first signature.
+MASTER_ONLY_RIGHTS = MASTER_ONLY_RIGHTS | {"boq.prices", "budgets.check"}
 
 
 def _roles_for(request):

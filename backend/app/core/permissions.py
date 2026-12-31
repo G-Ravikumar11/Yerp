@@ -235,6 +235,9 @@ PORTAL_PERMISSIONS = [
     # it. With nobody holding it, the Master's signature is the last word, as before.
     {"key": "budgets.approve", "group": "Contracts",
      "label": "Project budget approvals (MD)"},
+    # The first signature on a project's whole budget, before the Master's and the MD's (services/budget_approval.py).
+    {"key": "budgets.check", "group": "Contracts",
+     "label": "Check a project's budget first (HO Coordinator)"},
     # Receiving is its own job, done by whoever is at the gate when the lorry
     # arrives - usually not the person who raised the order and never the one
     # who pays the bill. Kept separate so those three signatures stay apart.
@@ -562,9 +565,9 @@ PERMISSION_ROLES = [
         "description": "Head office coordinator - the middleman between the sites and the heads. Sees every "
                        "vendor, work order, BOQ and bill on every site, follows up whatever is waiting, keeps "
                        "drafts up to date, and signs work orders and bills on their way up when somebody reports "
-                       "to them. Creates projects, but starts nothing else new: no vendor codes, work orders, "
+                       "to them. Checks each project's budget first, before the Master. Creates projects, but starts nothing else new: no vendor codes, work orders, "
                        "BOQs, tenders, bills or variations.",
-        "permissions": list(_HEAD_OFFICE) + ["subcontracts.approve", "bills.approve", "boq.prices"],
+        "permissions": list(_HEAD_OFFICE) + ["subcontracts.approve", "bills.approve", "boq.prices", "budgets.check"],
     },
     # ONE FOR EACH LEVEL (L1 - L19) that had no access level of its own. Project manager (L5) and HO Coordinator
     # (L3) already exist and are left as they are. Ranks keep the ladder rules: from rank 3 up every portal, and
@@ -915,7 +918,7 @@ _LAYOUT = {
     "Everyone": {"Own work": ["self.service", "bills.submit"]},
     "Projects": {"Portal": ["projects.view"],
                  "Site work": ["site.record", "site.signoff", "safety.signoff", "quality.signoff", "diary.reports", "sites.all"],
-                 "Budgets": ["budget.view", "budget.edit", "budget.upload", "budgets.approve"],
+                 "Budgets": ["budget.view", "budget.edit", "budget.upload", "budgets.check", "budgets.approve"],
                  "Project control": ["jobs.lock", "records.delete"],
                  "Reports": ["reports.view"]},
     "Clients": {"Portal": ["clients.view"],

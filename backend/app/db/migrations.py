@@ -326,6 +326,16 @@ WEBSITE_COLUMNS = (
     ("job_requisitions", "experience", "VARCHAR DEFAULT ''"),
     # The budget's own wastage % on a material item; the store's norm, where one is set, is used instead of it.
     ("boq_budget_items", "wastage_percent", "FLOAT DEFAULT 0"),
+    # A project's budget on its way to approval: HO QS sends it, then the HO Coordinator, the Master and the MD.
+    ("boq_budgets", "status", "VARCHAR DEFAULT ''"), ("boq_budgets", "submitted_by", "INTEGER"),
+    ("boq_budgets", "submitted_by_name", "VARCHAR DEFAULT ''"), ("boq_budgets", "submitted_at", "VARCHAR DEFAULT ''"),
+    ("boq_budgets", "sent_note", "TEXT DEFAULT ''"), ("boq_budgets", "sent_cost", "FLOAT DEFAULT 0"),
+    ("boq_budgets", "sent_lines", "INTEGER DEFAULT 0"), ("boq_budgets", "sent_of_lines", "INTEGER DEFAULT 0"),
+    ("boq_budgets", "sent_back_by_name", "VARCHAR DEFAULT ''"), ("boq_budgets", "sent_back_at", "VARCHAR DEFAULT ''"),
+    ("boq_budgets", "sent_back_reason", "TEXT DEFAULT ''"), ("boq_budgets", "approved_by_name", "VARCHAR DEFAULT ''"),
+    ("boq_budgets", "approved_at", "VARCHAR DEFAULT ''"), ("boq_budgets", "approved_cost", "FLOAT DEFAULT 0"),
+    ("boq_budgets", "approved_lines", "INTEGER DEFAULT 0"), ("boq_budgets", "changed_by_name", "VARCHAR DEFAULT ''"),
+    ("boq_budgets", "changed_at", "VARCHAR DEFAULT ''"),
     # A reorder alert's lifecycle: its figures at the last check, the indent or enquiry raised for it, and its earlier episodes.
     ("store_reorder_alert", "status", "VARCHAR DEFAULT 'OPEN'"), ("store_reorder_alert", "project_id", "INTEGER"),
     ("store_reorder_alert", "on_hand", "NUMERIC(18,3)"), ("store_reorder_alert", "available", "NUMERIC(18,3)"),

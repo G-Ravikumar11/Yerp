@@ -5,11 +5,12 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { ProjectPicker } from '@/components/data/ProjectPicker'
 import { DataTable, type TableColumn } from '@/components/data/DataTable'
 import { Badge, Button, Card, Field, NumField, Stat, StatGrid, Tabs, Textarea } from '@/components/ui'
-import { budgetFileUrl, budgetKey, pct, saveBudgetSettings, useBudget, type Budget, type BudgetRow } from '@/api/budgeting'
+import { budgetFileUrl, budgetKey, pct, saveBudgetSettings, useBudget, type Budget, type BudgetRow, type BudgetSettings } from '@/api/budgeting'
 import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { cn, compactINR, formatINR, formatRate } from '@/lib/utils'
 import { plural } from '@/lib/format'
+import { BudgetApproval } from './BudgetApproval'
 import { BudgetLineModal } from './BudgetLineModal'
 import { EarnedValueView } from './EarnedValue'
 import { BudgetControlView } from './BudgetControlView'
@@ -41,7 +42,15 @@ export default function BudgetingPage() {
   const q = useBudget(job)
   const b = q.data
   const t = b?.total
-  const edit = can('budget.edit')
+  const setsBudget = can('budget.edit')
+  // While the budget waits for a signature nobody changes it; the server refuses it too.
+  const locked = !!b?.approval?.locked
+  const edit = setsBudget && !locked
+  // The percentages and assumptions as typed, kept here so that Save draft and Send for approval take them along.
+  const [typed, setTyped] = useState<(BudgetSettings & { job: number }) | null>(null)
+  const kept: BudgetSettings = { overhead_percent: b?.overhead_percent ?? 0, contingency_percent: b?.contingency_percent ?? 0, note: b?.note ?? '' }
+  const settings: BudgetSettings = typed && typed.job === job && !locked ? { overhead_percent: typed.overhead_percent, contingency_percent: typed.contingency_percent, note: typed.note } : kept
+  const dirty = settings.overhead_percent !== kept.overhead_percent || settings.contingency_percent !== kept.contingency_percent || settings.note !== kept.note
 
   const lines = (b?.rows ?? []).filter((r) => (show === 'todo' ? !r.budgeted : show === 'loss' ? (r.profit ?? 0) < 0 && r.budgeted : true))
   // All lines are shown with the BOQ's headings in bold above their sections, each section folded or open; a filtered view shows
@@ -90,7 +99,7 @@ export default function BudgetingPage() {
       <PageHeader eyebrow="Projects" title="Budgeting" description="Price each line of the client's BOQ with our own cost - material, labour and the rest - and see the profit before the work is bought."
         actions={<>
           <Button variant="outline" disabled={!b?.boq} onClick={() => window.open(budgetFileUrl(job), '_blank')}><Download /> Excel</Button>
-          {masterOr('budget.upload') && <Button variant="outline" disabled={!b?.boq} onClick={() => setUploading(true)}><Upload /> Upload Excel</Button>}
+          {masterOr('budget.upload') && <Button variant="outline" disabled={!b?.boq || locked} title={locked ? 'The budget is waiting for approval' : undefined} onClick={() => setUploading(true)}><Upload /> Upload Excel</Button>}
         </>} />
       {uploading && job > 0 && <BudgetUploadModal job={job} onClose={() => setUploading(false)} />}
       <div className="mb-4 flex flex-wrap items-end gap-4"><ProjectPicker value={job} onChange={setJob} id="bud-job" /></div>
@@ -101,6 +110,7 @@ export default function BudgetingPage() {
         <Card className="p-6 text-sm text-muted-foreground">This project has no BOQ yet. Add one under Clients &gt; BOQ and its lines will appear here to be priced.</Card>
       )}
       {view === 'budget' && (job === 0 || q.isPending || b?.boq) && (<>
+        {job > 0 && b?.boq && b.approval && <BudgetApproval key={job} job={job} b={b} edit={setsBudget} prices={prices} settings={settings} dirty={dirty} onSaved={() => setTyped(null)} />}
         <StatGrid>
           {prices && <Stat label="BOQ value" value={compactINR(t?.boq_value)} sub={t ? `${plural(t.lines, 'line')}, ${t.lines_budgeted} budgeted${t.lines_over_given ? `, ${t.lines_over_given} given past budget` : ''}` : undefined} loading={q.isPending && job > 0} />}
           <Stat label="Material" value={compactINR(t?.material)} loading={q.isPending && job > 0} />
@@ -125,7 +135,7 @@ export default function BudgetingPage() {
             </ul>
           </div>
         )}
-        {b && edit && <Settings key={job + ':' + b.overhead_percent + ':' + b.contingency_percent} job={job} b={b} />}
+        {b && edit && <Settings job={job} value={settings} dirty={dirty} onChange={(v) => setTyped({ ...v, job })} onSaved={() => setTyped(null)} />}
         <div className="my-4 flex flex-wrap items-center justify-between gap-3">
           <Tabs label="Show" value={show} onChange={setShow} items={[
             { value: 'all', label: `All lines (${b?.rows.length ?? 0})` },
@@ -146,18 +156,14 @@ export default function BudgetingPage() {
 }
 
 /** Overheads and contingency, as a share of the direct cost, and a note on what the budget assumes. */
-function Settings({ job, b }: { job: number; b: Budget }) {
-  const [oh, setOh] = useState(b.overhead_percent)
-  const [ct, setCt] = useState(b.contingency_percent)
-  const [note, setNote] = useState(b.note)
-  const dirty = oh !== b.overhead_percent || ct !== b.contingency_percent || note !== b.note
-  const save = useAction(() => saveBudgetSettings(job, { overhead_percent: oh, contingency_percent: ct, note }), { invalidate: [budgetKey(job)], success: 'Budget settings saved' })
+function Settings({ job, value, dirty, onChange, onSaved }: { job: number; value: BudgetSettings; dirty: boolean; onChange: (v: BudgetSettings) => void; onSaved: () => void }) {
+  const save = useAction(() => saveBudgetSettings(job, value), { invalidate: [budgetKey(job)], success: 'Budget settings saved', onSuccess: onSaved })
   return (
     <Card className="mt-4 p-4">
       <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-[10rem_10rem_1fr_auto]">
-        <Field label="Overheads %" hint="Site and office, on direct cost" htmlFor="bud-oh"><NumField id="bud-oh" value={oh} onValue={setOh} /></Field>
-        <Field label="Contingency %" hint="Kept back for the unforeseen" htmlFor="bud-ct"><NumField id="bud-ct" value={ct} onValue={setCt} /></Field>
-        <Field label="Assumptions" htmlFor="bud-note"><Textarea id="bud-note" rows={1} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Rates as of, what is excluded..." /></Field>
+        <Field label="Overheads %" hint="Site and office, on direct cost" htmlFor="bud-oh"><NumField id="bud-oh" value={value.overhead_percent} onValue={(v) => onChange({ ...value, overhead_percent: v })} /></Field>
+        <Field label="Contingency %" hint="Kept back for the unforeseen" htmlFor="bud-ct"><NumField id="bud-ct" value={value.contingency_percent} onValue={(v) => onChange({ ...value, contingency_percent: v })} /></Field>
+        <Field label="Assumptions" htmlFor="bud-note"><Textarea id="bud-note" rows={1} value={value.note} onChange={(e) => onChange({ ...value, note: e.target.value })} placeholder="Rates as of, what is excluded..." /></Field>
         <Button disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()}>Save</Button>
       </div>
     </Card>

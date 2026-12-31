@@ -26,6 +26,8 @@ export interface ApprovalItem {
   /** For a contractor's RA bill: the hard copy of it, as it came on paper. */
   scan?: string
   overrun?: boolean
+  /** Signed strictly in turn (a project's budget): the Master may send it back early, not sign over the others. */
+  in_turn?: boolean
   budget?: string[]
 }
 
@@ -68,6 +70,8 @@ export function hrefFor(i: ApprovalItem): { to: string; external: boolean } {
     case 'steel_issue':
     case 'free_issue':
       return { to: `/store/hub/outward/issue/${i.id}`, external: false }
+    case 'project_budget':
+      return { to: `/projects/budgeting?job=${i.doc_id ?? ''}`, external: false }
     case 'expense_claim':
       return { to: '/money/expenses?tab=claims', external: false }
     case 'journal':
