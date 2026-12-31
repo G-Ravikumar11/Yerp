@@ -7,7 +7,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 const calls: { method: string; url: string; body: any }[] = [] // eslint-disable-line @typescript-eslint/no-explicit-any
 const draft = (payslip_id: number, employee_id: number, name: string, extra = {}) => ({
   payslip_id, number: `PS-000${payslip_id}`, sent: false, has_lines: true, extras: [], employee_id, name, monthly_salary: 22000, hours_worked: 0, overtime_hours: 0, bonus: 0, tax_amount: 0,
-  basic_salary: 800, allowances: 1200, gross_pay: 2000, total_deductions: 96, net_pay: 1904, working_days: 22, paid_days: 2, lop_days: 20, advance_balance: 0, advance_recovery: 0, reimbursement: 0,
+  basic_salary: 800, allowances: 1200, gross_pay: 2000, total_deductions: 96, net_pay: 1904, employee_pf: 96, employee_esi: 0, professional_tax: 0, working_days: 22, paid_days: 2, lop_days: 20, advance_balance: 0, advance_recovery: 0, reimbursement: 0,
   earnings: [{ name: 'Basic', amount: 800, basis: 'percent', percent: 40 }], deductions: [], ...extra,
 })
 const drafts = [
@@ -60,6 +60,9 @@ it('opens from the month and lists every draft with what is wrong', async () => 
   await user.click(await screen.findByRole('button', { name: 'Review drafts' }))
   expect(await screen.findByRole('button', { name: 'Pay of Ahmad' })).toBeTruthy()
   expect(screen.getByText(/PS-0002/)).toBeTruthy()
+  const heads = screen.getAllByRole('columnheader').map((h) => h.textContent)
+  const ahmad = screen.getByRole('button', { name: 'Pay of Ahmad' }).closest('tr')!
+  expect(['Gross', 'PF', 'ESI', 'Prof. tax', 'Net'].map((h) => ahmad.cells[heads.indexOf(h)]!.textContent)).toEqual(['₹2,000.00', '₹96.00', '-', '-', '₹1,904.00'])
   expect(screen.getByText('Shibalabh: no salary on their record, so the payslip is zero.')).toBeTruthy()
   expect(button('Save changes')).toHaveProperty('disabled', true)
 })

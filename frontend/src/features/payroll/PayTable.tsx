@@ -29,7 +29,7 @@ export function PayTable({ month, rows, warnings, pay, busy, onRecalculate, onSt
     return (typed === undefined || (typed === null && !stale.includes(rowId(r))) ? r[key] : typed) ?? ''
   }
   const cell = (r: PreviewRow, key: Figure, max?: number, step?: number) => (
-    <Input aria-label={`${key} for ${r.name}`} type="number" min="0" max={max} step={step} className="ml-auto h-8 w-20 text-right" value={shown(r, key)} onChange={(e) => type(rowId(r), key, e.target.value)} />
+    <Input aria-label={`${key} for ${r.name}`} type="number" min="0" max={max} step={step} className="ml-auto h-8 w-[4.5rem] px-2 text-right" value={shown(r, key)} onChange={(e) => type(rowId(r), key, e.target.value)} />
   )
   // What is wrong, said once for everybody it is wrong with.
   const problems = new Map<string, string[]>()
@@ -37,6 +37,8 @@ export function PayTable({ month, rows, warnings, pay, busy, onRecalculate, onSt
   // The advance column is shown only when somebody here holds one.
   const anyClaims = rows.some((r) => r.reimbursement > 0)
   const anyAdvance = rows.some((r) => r.advance_balance > 0 || r.advance_recovery > 0)
+  // The net stays in sight when the table is wider than the window.
+  const pinned = onLeave ? '' : ' sticky right-0 bg-card'
   const wanted = find.trim().toLowerCase()
   const visible = wanted ? rows.filter((r) => `${r.name} ${r.number ?? ''}`.toLowerCase().includes(wanted)) : rows
   return (
@@ -48,9 +50,9 @@ export function PayTable({ month, rows, warnings, pay, busy, onRecalculate, onSt
         </div>
       )}
       <div className={'overflow-auto ' + (opened === null ? 'max-h-[calc(92dvh-23rem)]' : 'max-h-[calc(92dvh-17rem)]')}>
-        <table className="w-full whitespace-nowrap text-sm tabular-nums [&_td]:px-3 [&_td]:py-1.5 [&_th]:px-3 [&_th]:py-2 [&_th]:font-medium">
+        <table className="w-full whitespace-nowrap text-sm tabular-nums [&_td]:px-2 [&_td]:py-1.5 [&_th]:px-2 [&_th]:py-2 [&_th]:font-medium">
           <thead className="sticky top-0 z-10 bg-card text-left text-[12px] text-muted-foreground"><tr className="border-b border-border">
-            <th>Person</th><th className="text-right">Paid days</th><th className="text-right">Bonus</th><th className="text-right">OT hrs</th><th className="text-right">Tax</th>{anyClaims && <th className="text-right" title="Approved expense claims paid with this salary: added to the net, not taxed">Claims</th>}{anyAdvance && <><th className="text-right" title="The salary advance they hold">Advance held</th><th className="text-right" title="Taken back from this month's pay; an adjustment receipt is written when the payslip is released">Recover</th></>}<th className="text-right">Gross</th><th className="text-right">Net</th>{onLeave && <th />}
+            <th>Person</th><th className="text-right">Paid days</th><th className="text-right">Bonus</th><th className="text-right">OT hrs</th><th className="text-right">Tax</th>{anyClaims && <th className="text-right" title="Approved expense claims paid with this salary: added to the net, not taxed">Claims</th>}{anyAdvance && <><th className="text-right" title="The salary advance they hold">Advance held</th><th className="text-right" title="Taken back from this month's pay; an adjustment receipt is written when the payslip is released">Recover</th></>}<th className="text-right">Gross</th><th className="text-right" title="Provident fund taken from their pay">PF</th><th className="text-right" title="ESI taken from their pay">ESI</th><th className="text-right" title="Professional tax">Prof. tax</th><th className={'text-right' + pinned}>Net</th>{onLeave && <th />}
           </tr></thead>
           <tbody>
             {!visible.length && <tr><td colSpan={20} className="py-6 text-center text-muted-foreground">Nobody by that name here.</td></tr>}
@@ -72,7 +74,9 @@ export function PayTable({ month, rows, warnings, pay, busy, onRecalculate, onSt
                     <td>{cell(r, 'bonus')}</td><td>{cell(r, 'overtime_hours')}</td><td>{cell(r, 'tax_amount')}</td>
                     {anyClaims && <td className="text-right">{r.reimbursement > 0 ? formatINR(r.reimbursement) : '-'}</td>}
                     {anyAdvance && <><td className="text-right">{r.advance_balance > 0 ? formatINR(r.advance_balance) : '-'}</td><td className="text-right">{r.advance_balance > 0 || r.advance_recovery > 0 ? cell(r, 'advance_recovery', r.advance_balance) : '-'}</td></>}
-                    <td className={'text-right ' + (stale.includes(id) ? 'text-muted-foreground' : '')}>{formatINR(r.gross_pay)}</td><td className={'text-right font-semibold ' + (stale.includes(id) ? 'text-muted-foreground' : '')}>{formatINR(r.net_pay)}</td>
+                    <td className={'text-right ' + (stale.includes(id) ? 'text-muted-foreground' : '')}>{formatINR(r.gross_pay)}</td>
+                    {[r.employee_pf, r.employee_esi, r.professional_tax].map((amount, i) => <td key={i} className="text-right text-muted-foreground">{amount ? formatINR(amount) : '-'}</td>)}
+                    <td className={'text-right font-semibold' + pinned + ' ' + (stale.includes(id) ? 'text-muted-foreground' : '')}>{formatINR(r.net_pay)}</td>
                     {onLeave && <td className="text-right"><Button size="sm" variant="ghost" onClick={() => onLeave(id)}>{out ? 'Add back' : 'Leave out'}</Button></td>}
                   </tr>
                   {opened === id && !out && (
@@ -87,7 +91,7 @@ export function PayTable({ month, rows, warnings, pay, busy, onRecalculate, onSt
         </table>
       </div>
       {opened === null && [...problems].map(([reason, who]) => <p key={reason} className="mt-2 text-[13px] text-warning">{who.join(', ')}: {reason}.</p>)}
-      {opened === null && <p className="mt-2 text-[13px] text-muted-foreground">Gross is the monthly salary for the days paid, with bonus, overtime and add-ons. Paid days come from attendance: correct them for anybody who forgot to clock in, then press Recalculate.{anyAdvance ? ' An advance taken back comes off the net pay; the receipt that reduces the advance is written when the payslip is marked paid.' : ''}{help}</p>}
+      {opened === null && <p className="mt-2 text-[13px] text-muted-foreground">Gross is the monthly salary for the days paid, with bonus, overtime and add-ons. PF, ESI, professional tax and any other deductions come off it to leave the net. Paid days come from attendance: correct them for anybody who forgot to clock in, then press Recalculate.{anyAdvance ? ' An advance taken back comes off the net pay; the receipt that reduces the advance is written when the payslip is marked paid.' : ''}{help}</p>}
       <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">{children}</div>
     </div>
   )

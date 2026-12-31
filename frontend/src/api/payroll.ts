@@ -253,6 +253,8 @@ export interface PreviewRow {
   /** Everything the net is made of, by name. */
   earnings?: PayItem[]
   deductions?: PayItem[]
+  /** What the law takes from the person, each already in the total deductions. */
+  employee_pf?: number; employee_esi?: number; professional_tax?: number
   employee_id: number; name: string; hours_worked: number; overtime_hours: number; bonus: number; tax_amount: number
   basic_salary: number; allowances: number; gross_pay: number; total_deductions: number; net_pay: number
   working_days: number | null; paid_days: number | null; lop_days: number | null

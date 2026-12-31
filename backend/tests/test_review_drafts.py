@@ -45,6 +45,14 @@ def test_every_draft_is_a_row_like_the_runs_preview(tenant, two):
     assert {k: r[k] for k in ("earnings", "deductions", "net_pay", "monthly_salary")} == {k: same[k] for k in ("earnings", "deductions", "net_pay", "monthly_salary")}
 
 
+def test_what_the_law_takes_has_figures_of_its_own(tenant, two):
+    fresh = tenant.post("/api/payroll/preview", json={**PERIOD, "skip_existing": False}).json()["rows"]
+    for r in review(tenant)["rows"] + fresh:
+        named = {d["name"]: d["amount"] for d in r["deductions"]}
+        assert r["employee_pf"] > 0
+        assert (r["employee_pf"], r["employee_esi"], r["professional_tax"]) == tuple(named.get(n, 0) for n in ("PF", "ESI", "Professional tax"))
+
+
 def test_changes_are_worked_out_first_and_kept_only_when_saved(tenant, two):
     a, b = (row(tenant, e)["payslip_id"] for e in two)
     edits = {a: {"paid_days": 11}, b: {"bonus": 1000, "extras": [{"name": "Uniform", "kind": "deduction", "amount": 300}]}}

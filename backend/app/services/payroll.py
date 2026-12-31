@@ -396,7 +396,8 @@ def pay_warning(emp, figures):
 
 
 def breakdown(emp, figures, lines, standing=None):
-    """Everything that makes up a payslip's net, by name: {"earnings": [...], "deductions": [...]}. The
+    """Everything that makes up a payslip's net, by name: {"earnings": [...], "deductions": [...]}, and what the law
+    takes from the person (PF, ESI, professional tax) as figures of their own, for the columns of the pay table. The
     earnings less the deductions, and any expense claims paid with the salary, are the net. `standing` is the standing
     deduction a payslip was made with, when it is not today's."""
     earnings, deductions = [], []
@@ -421,7 +422,8 @@ def breakdown(emp, figures, lines, standing=None):
     add(deductions, "Income tax (TDS)", figures["tax_amount"], "law" if figures["tax_amount"] else "")
     add(deductions, "Standing deduction", (emp.deductions or 0) if standing is None else standing)
     add(deductions, "Salary advance taken back", figures["advance_recovery"])
-    return {"earnings": earnings, "deductions": deductions}
+    return {"earnings": earnings, "deductions": deductions, "employee_pf": money(figures["retirement"]),
+            "employee_esi": money(figures["insurance"]), "professional_tax": money(figures["professional_tax"])}
 
 
 # AUTOMATIC MONTHLY PAYROLL
