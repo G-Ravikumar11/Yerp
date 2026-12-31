@@ -52,7 +52,7 @@ export function ChecksTab({ job }: { job: number }) {
         <div className="flex justify-end gap-1.5">
           <Button size="sm" onClick={() => setOpen(c.id)}>Open</Button>
           <Button size="sm" variant="outline" asChild><a href={`/api/safety/checks/${c.id}/document.pdf`} target="_blank" rel="noopener"><FileText /> PDF</a></Button>
-          {can('site.signoff') && <Button size="icon" variant="ghost" aria-label={`Remove ${c.number}`} onClick={() => setRemoving(c)}><Trash2 /></Button>}
+          {can('site.signoff|safety.signoff') && <Button size="icon" variant="ghost" aria-label={`Remove ${c.number}`} onClick={() => setRemoving(c)}><Trash2 /></Button>}
         </div>
       ),
     },

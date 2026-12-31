@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.core.auth import require_erp_read, wo_actor
+from app.core.permissions import SAFETY_SIGNOFF
 from app.core.serials import next_number
 from app.core.sheets import sheet_response
 from app.db import get_db, get_read_db
@@ -130,7 +131,7 @@ def check_signoff(cid: int, body: CheckSignoffIn, request: Request, db: Session 
 @router.delete("/api/safety/checks/{cid}")
 def check_remove(cid: int, request: Request, db: Session = Depends(get_db)):
     """Take an inspection off the record, with its photographs."""
-    client, _, _ = wo_actor(request, db, "site.signoff")
+    client, _, _ = wo_actor(request, db, SAFETY_SIGNOFF)
     c = db.query(models.DBEquipmentCheck).filter(models.DBEquipmentCheck.id == cid,
                                                  models.DBEquipmentCheck.client_id == client.id).first()
     if not c:

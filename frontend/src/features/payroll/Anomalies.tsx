@@ -17,8 +17,8 @@ export function Anomalies() {
         <ul className="mt-3 grid gap-2">
           {d.anomalies.map((a, i) => (
             <li key={i} className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2 text-sm last:border-0">
-              <span><strong>{a.employee_name}</strong> <span className="text-muted-foreground">{formatINR(a.previous_net)} to {formatINR(a.current_net)}</span></span>
-              <span className={a.direction === 'increased' ? 'font-semibold text-success' : 'font-semibold text-danger'}>{a.change_pct}%</span>
+              <span><strong>{a.employee_name}</strong> <span className="text-muted-foreground">{formatINR(a.previous_net)} to {formatINR(a.latest_net)}</span></span>
+              <span className={a.direction === 'increased' ? 'font-semibold text-success' : 'font-semibold text-danger'}>{a.direction === 'increased' ? '+' : '-'}{a.change_pct}%</span>
             </li>
           ))}
         </ul>

@@ -72,12 +72,12 @@ export function WorkersTab() {
       id: 'actions',
       header: '',
       align: 'right',
-      width: can('site.signoff') ? '9.5rem' : '6.5rem',
+      width: can('site.signoff|safety.signoff') ? '9.5rem' : '6.5rem',
       cell: (w) => (
         <div className="flex items-center justify-end gap-1">
           <Button size="icon" variant="ghost" aria-label={`View ${w.name}`} onClick={() => setViewing(w)}><Eye /></Button>
           <Button size="icon" variant="ghost" asChild><a href={workerPdf(w.id)} target="_blank" rel="noopener" download aria-label={`Download ${w.name}'s screening as PDF`} title="Download PDF"><Download /></a></Button>
-          {can('site.signoff') && <Button size="icon" variant="ghost" aria-label={`Remove ${w.name}`} onClick={() => setRemoving(w)}><Trash2 /></Button>}
+          {can('site.signoff|safety.signoff') && <Button size="icon" variant="ghost" aria-label={`Remove ${w.name}`} onClick={() => setRemoving(w)}><Trash2 /></Button>}
         </div>
       ),
     },

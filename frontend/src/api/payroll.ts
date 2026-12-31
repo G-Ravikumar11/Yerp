@@ -207,7 +207,7 @@ export interface PayslipInput {
 }
 
 export interface RunResult { created: { number: string }[]; skipped: unknown[]; total_net: number; warnings?: { name: string; number: string; reason: string }[] }
-export interface Anomaly { employee_name: string; previous_net: number; current_net: number; change_pct: number; direction: string }
+export interface Anomaly { employee_name: string; previous_net: number; latest_net: number; change_pct: number; direction: string }
 
 export const payslipsQuery = () => ({ queryKey: k('list'), queryFn: () => get<PayslipRow[]>('/api/payslips') })
 export const usePayslips = () => useQuery(payslipsQuery())

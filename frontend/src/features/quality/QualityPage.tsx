@@ -133,7 +133,7 @@ export default function QualityPage() {
     { id: 'sev', header: 'Severity', hideBelow: 'sm', cell: (n) => <Badge tone={n.severity === 'Minor' ? 'neutral' : 'danger'}>{n.severity}</Badge> },
     { id: 'owner', header: 'Responsible', hideBelow: 'lg', cell: (n) => n.responsible },
     { id: 'by', header: 'Due', hideBelow: 'lg', cell: (n) => <span className={n.overdue ? 'font-semibold text-danger' : ''}>{formatDate(n.target_date)}</span> },
-    { id: 'follow', header: 'Owner', hideBelow: 'md', cell: (n) => <FollowUp kind="ncr" id={n.id} number={n.number} ownerId={n.owner_id} due={n.target_date} open={!['CLOSED', 'REJECTED'].includes(n.status)} canEdit={can('site.signoff')} invalidate={qcKeys.all} /> },
+    { id: 'follow', header: 'Owner', hideBelow: 'md', cell: (n) => <FollowUp kind="ncr" id={n.id} number={n.number} ownerId={n.owner_id} due={n.target_date} open={!['CLOSED', 'REJECTED'].includes(n.status)} canEdit={can('site.signoff|quality.signoff')} invalidate={qcKeys.all} /> },
     { id: 'st', header: 'Status', cell: (n) => <Badge tone={ncrTone(n.status, n.overdue)} dot>{n.overdue ? 'Late - ' : ''}{n.status_label}</Badge> },
     {
       id: 'act', header: 'Actions', align: 'right',
@@ -157,7 +157,7 @@ export default function QualityPage() {
         description="Checklists walked before work is covered, cubes read against the criteria, and non-conformances followed to a verified close."
         actions={
           <>
-            {can('site.signoff') && <Button variant="outline" onClick={() => setSetup(true)}><Settings2 /> Checklists and criteria</Button>}
+            {can('site.signoff|quality.signoff') && <Button variant="outline" onClick={() => setSetup(true)}><Settings2 /> Checklists and criteria</Button>}
             <Button variant="outline" asChild><a href={exportUrl(tab, f)} title="Download the register as a spreadsheet"><FileSpreadsheet /> Export</a></Button>
             {can('site.record') && <Button variant="outline" onClick={register}><ClipboardCheck /> Register</Button>}
             {can('site.record') && <Button onClick={add}><Plus /> New</Button>}

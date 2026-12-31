@@ -128,12 +128,12 @@ function Body({ ncr: n, history, batch, onClose, onPhotos }: { ncr: Ncr; history
         {(ask.error || verify.error || close.error || rejectLot.error) && <p role="alert" className="mr-auto text-[13px] text-danger">{(ask.error ?? verify.error ?? close.error ?? rejectLot.error)!.message}</p>}
         <Button variant="outline" onClick={() => onPhotos(n)}><Image /> Evidence</Button>
         <Button variant="outline" asChild><a href={`/api/qc/ncrs/${n.id}/document.pdf`} target="_blank" rel="noopener"><FileText /> PDF</a></Button>
-        {live && can('site.signoff') && ['OPEN', 'ASSIGNED', 'UNDER_CORRECTION'].includes(n.status) && <Button variant="outline" onClick={() => setStep('assign')}>{n.status === 'OPEN' ? 'Assign' : 'Reassign'}</Button>}
+        {live && can('site.signoff|quality.signoff') && ['OPEN', 'ASSIGNED', 'UNDER_CORRECTION'].includes(n.status) && <Button variant="outline" onClick={() => setStep('assign')}>{n.status === 'OPEN' ? 'Assign' : 'Reassign'}</Button>}
         {live && can('site.record') && ['ASSIGNED', 'UNDER_CORRECTION'].includes(n.status) && <Button variant="outline" onClick={() => setStep('work')}>Record corrective work</Button>}
         {live && can('site.record') && n.status === 'UNDER_CORRECTION' && <Button onClick={() => setStep('ask')}>Request verification</Button>}
-        {live && can('site.signoff') && n.status === 'REINSPECTION' && n.verification_result !== 'verified' && <><Button variant="outline" className="text-danger" onClick={() => setStep('reject')}>Reject</Button><Button onClick={() => setStep('verify')}>Verify</Button></>}
-        {live && can('site.signoff') && n.status === 'REINSPECTION' && n.verification_result === 'verified' && <Button onClick={() => setStep('close')}>Close the NCR</Button>}
-        {live && can('site.signoff') && !!batch && <Button variant="outline" className="text-danger" onClick={() => setStep('rejectLot')}>Reject material</Button>}
+        {live && can('site.signoff|quality.signoff') && n.status === 'REINSPECTION' && n.verification_result !== 'verified' && <><Button variant="outline" className="text-danger" onClick={() => setStep('reject')}>Reject</Button><Button onClick={() => setStep('verify')}>Verify</Button></>}
+        {live && can('site.signoff|quality.signoff') && n.status === 'REINSPECTION' && n.verification_result === 'verified' && <Button onClick={() => setStep('close')}>Close the NCR</Button>}
+        {live && can('site.signoff|quality.signoff') && !!batch && <Button variant="outline" className="text-danger" onClick={() => setStep('rejectLot')}>Reject material</Button>}
         <Button variant="ghost" onClick={onClose}>Done</Button>
       </div>
       <Section title="History"><History lines={history} /></Section>

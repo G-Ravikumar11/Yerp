@@ -26,7 +26,7 @@ function Checklists({ job }: { job: number }) {
   const [drop, setDrop] = useState<Template | null>(null)
   const remove = useAction((t: Template) => deleteTemplate(t.id!), { invalidate: [qcKeys.all], success: 'Checklist removed', onSuccess: () => setDrop(null) })
   if (q.isPending) return <Skeleton className="h-32 w-full" />
-  const manage = can('site.signoff')
+  const manage = can('site.signoff|quality.signoff')
   if (edit) return <TemplateForm key={edit === 'new' ? 'new' : (edit.id ?? edit.name)} template={edit === 'new' ? null : edit} job={job} onDone={() => setEdit(null)} />
   return (
     <div>
@@ -104,7 +104,7 @@ function CriteriaList({ job: initial }: { job: number }) {
   const [edit, setEdit] = useState<Criteria | 'new' | null>(null)
   const [drop, setDrop] = useState<Criteria | null>(null)
   const remove = useAction((c: Criteria) => deleteCriteria(c.id), { invalidate: [qcKeys.all], success: 'Criteria removed', onSuccess: () => setDrop(null) })
-  const manage = can('site.signoff')
+  const manage = can('site.signoff|quality.signoff')
   return (
     <div>
       <p className="mb-3 text-[13px] text-muted-foreground">What a grade of concrete must reach, at each age, on one project - as the approved specification says. A result with nothing here to read against is sent for engineering review, never passed.</p>

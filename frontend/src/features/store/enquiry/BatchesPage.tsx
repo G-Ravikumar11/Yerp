@@ -51,7 +51,7 @@ export default function BatchesPage() {
       </div>
       {list.isError ? <p role="alert" className="text-sm text-danger">{list.error.message}</p> : <Card className="overflow-hidden"><DataTable label="Batches" className="rounded-none border-0 shadow-none" rows={list.data?.batches ?? []} columns={cols} rowKey={(b) => b.id} loading={list.isPending} empty="No batches recorded." /></Card>}
       {pages > 1 && <nav aria-label="Pages" className="mt-2 flex items-center justify-end gap-2 text-xs text-muted-foreground"><Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>Page {page} of {pages}<Button size="sm" variant="outline" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button></nav>}
-      {open && <BatchDetail id={open} canPlace={can('store.inward.create|site.signoff|store.admin')} canRelease={can('site.signoff|store.admin')} onClose={() => setOpen(null)} />}
+      {open && <BatchDetail id={open} canPlace={can('store.inward.create|site.signoff|quality.signoff|store.admin')} canRelease={can('site.signoff|quality.signoff|store.admin')} onClose={() => setOpen(null)} />}
     </div>
   )
 }

@@ -150,7 +150,7 @@ function Detail({ set: c, history, onClose, onNcr, onFiles }: { set: CubeSet; hi
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
         <Button variant="outline" onClick={() => onFiles(c)}><FileText /> Test reports</Button>
         {can('site.record') && c.results.length > 0 && <Button variant="outline" onClick={() => setFlagging(true)}>Flag for review</Button>}
-        {can('site.signoff') && c.results.length > 0 && <Button variant="outline" onClick={() => setDeciding(true)}>Engineering decision</Button>}
+        {can('site.signoff|quality.signoff') && c.results.length > 0 && <Button variant="outline" onClick={() => setDeciding(true)}>Engineering decision</Button>}
         {can('site.record') && pending.length > 0 && <Button onClick={() => setAdding(true)}>Enter a result</Button>}
         <Button variant="ghost" onClick={onClose}>Close</Button>
       </div>

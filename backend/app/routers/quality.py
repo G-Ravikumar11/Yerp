@@ -26,6 +26,7 @@ from app.db import get_db, get_read_db
 
 from app.constants.quality import CUBE_DECISIONS, NCR_ROOT_CAUSE_FROM, NCR_SEVERITIES
 from app.core.auth import require_erp_read, wo_actor
+from app.core.permissions import QUALITY_SIGNOFF
 from app.core.notifications import notify
 from app.core.sheets import sheet_response
 from app.documents.forms import _field_doc, _job_line, _pre, form_pdf_response
@@ -119,7 +120,7 @@ def _checklist_or_404(db, client_id, cid):
 
 @router.post("/api/qc/checklists")
 def create_checklist(body: ChecklistIn, request: Request, db: Session = Depends(get_db)):
-    client, _, actor = wo_actor(request, db, "site.signoff")
+    client, _, actor = wo_actor(request, db, QUALITY_SIGNOFF)
     name, items = _checklist_fields(body)
     if body.job_id:
         _qc_job(db, client.id, body.job_id)
@@ -140,7 +141,7 @@ def create_checklist(body: ChecklistIn, request: Request, db: Session = Depends(
 
 @router.put("/api/qc/checklists/{cid}")
 def update_checklist(cid: int, body: ChecklistIn, request: Request, db: Session = Depends(get_db)):
-    client, _, actor = wo_actor(request, db, "site.signoff")
+    client, _, actor = wo_actor(request, db, QUALITY_SIGNOFF)
     c = _checklist_or_404(db, client.id, cid)
     name, items = _checklist_fields(body)
     clash = db.query(models.DBQcChecklist).filter(
@@ -159,7 +160,7 @@ def update_checklist(cid: int, body: ChecklistIn, request: Request, db: Session 
 @router.delete("/api/qc/checklists/{cid}")
 def delete_checklist(cid: int, request: Request, db: Session = Depends(get_db)):
     """An inspection already started keeps its own copy of the items, so removing a list changes nothing past."""
-    client, _, actor = wo_actor(request, db, "site.signoff")
+    client, _, actor = wo_actor(request, db, QUALITY_SIGNOFF)
     c = _checklist_or_404(db, client.id, cid)
     qc_log(db, client.id, "qc.checklist.deleted", "qc_checklist", c, c.name, actor, request)
     db.delete(c)
@@ -202,7 +203,7 @@ def _criteria_log(db, client_id, action, c, actor, request):
 
 @router.post("/api/qc/criteria")
 def create_criteria(body: CriteriaIn, request: Request, db: Session = Depends(get_db)):
-    client, _, actor = wo_actor(request, db, "site.signoff")
+    client, _, actor = wo_actor(request, db, QUALITY_SIGNOFF)
     _qc_job(db, client.id, body.job_id)
     grade, single = _criteria_fields(body)
     dup = db.query(models.DBQcCriteria).filter(
@@ -231,7 +232,7 @@ def _criteria_or_404(db, client_id, cid):
 @router.put("/api/qc/criteria/{cid}")
 def update_criteria(cid: int, body: CriteriaIn, request: Request, db: Session = Depends(get_db)):
     """Results already recorded keep the criteria they were read against; this changes only what comes next."""
-    client, _, actor = wo_actor(request, db, "site.signoff")
+    client, _, actor = wo_actor(request, db, QUALITY_SIGNOFF)
     c = _criteria_or_404(db, client.id, cid)
     grade, single = _criteria_fields(body)
     c.grade, c.age_days, c.min_mean, c.min_single = grade, body.age_days, body.min_mean, single
@@ -243,7 +244,7 @@ def update_criteria(cid: int, body: CriteriaIn, request: Request, db: Session = 
 
 @router.delete("/api/qc/criteria/{cid}")
 def delete_criteria(cid: int, request: Request, db: Session = Depends(get_db)):
-    client, _, actor = wo_actor(request, db, "site.signoff")
+    client, _, actor = wo_actor(request, db, QUALITY_SIGNOFF)
     c = _criteria_or_404(db, client.id, cid)
     _criteria_log(db, client.id, "qc.criteria.removed", c, actor, request)
     db.delete(c)
@@ -384,8 +385,8 @@ def register_inspection(body: RegisterInspectionIn, request: Request, db: Sessio
         raise HTTPException(400, "Say whether it passed or failed before giving it that status.")
     if (status == "Passed" and outcome != "Pass") or (status == "Failed" and outcome != "Fail"):
         raise HTTPException(409, "The status %s does not match the result %s." % (status, outcome))
-    if status in ("Passed", "Failed") and not _may(request, db, "site.signoff"):
-        raise HTTPException(403, "Only somebody who signs off site work records a final result - choose Awaiting Approval and it goes to them.")
+    if status in ("Passed", "Failed") and not _may(request, db, QUALITY_SIGNOFF):
+        raise HTTPException(403, "Only somebody who signs off site work or quality records a final result - choose Awaiting Approval and it goes to them.")
     # The same inspection sent twice - a double click, a retry - is one record.
     M = models.DBInspection
     twin = db.query(M).filter(M.client_id == client.id, M.job_id == job.id, M.work_activity == activity,
@@ -474,7 +475,7 @@ def submit_inspection(iid: int, request: Request, db: Session = Depends(get_db))
 
 @router.post("/api/qc/inspections/{iid}/return")
 def return_inspection(iid: int, body: NoteIn, request: Request, db: Session = Depends(get_db)):
-    client, _, actor = wo_actor(request, db, "site.signoff")
+    client, _, actor = wo_actor(request, db, QUALITY_SIGNOFF)
     i = _inspection_or_404(db, client.id, iid)
     if i.result != "OPEN" or i.approval_status != "submitted":
         raise HTTPException(409, "%s is not waiting for approval." % i.number)
@@ -490,7 +491,7 @@ def return_inspection(iid: int, body: NoteIn, request: Request, db: Session = De
 def close_inspection(iid: int, request: Request, db: Session = Depends(get_db)):
     """The decision: passed when nothing on it is "not ok", failed otherwise - every item has to have
     been looked at first. A passed reinspection also moves the NCRs raised on the one it re-checks."""
-    client, _, actor_name = wo_actor(request, db, "site.signoff")
+    client, _, actor_name = wo_actor(request, db, QUALITY_SIGNOFF)
     i = _inspection_or_404(db, client.id, iid)
     if i.result != "OPEN":
         raise HTTPException(409, "%s is already %s." % (i.number, i.result.lower()))
@@ -721,7 +722,7 @@ def flag_cube_for_review(sid: int, body: NoteIn, request: Request, db: Session =
 @router.post("/api/qc/cubes/{sid}/decision")
 def decide_cube(sid: int, body: CubeDecisionIn, request: Request, db: Session = Depends(get_db)):
     """The engineer's assessment of the concrete as a whole. Only here does a set become accepted."""
-    client, _, actor = wo_actor(request, db, "site.signoff")
+    client, _, actor = wo_actor(request, db, QUALITY_SIGNOFF)
     s = cube_or_404(db, client.id, sid)
     if body.decision not in CUBE_DECISIONS:
         raise HTTPException(400, "Accepted, accepted with conditions, or rejected.")
@@ -885,7 +886,7 @@ def _live(n, *allowed):
 @router.post("/api/qc/ncrs/{nid}/assign")
 def assign_ncr(nid: int, body: NcrAssignIn, request: Request, db: Session = Depends(get_db)):
     """Puts a named person or contractor on putting it right, by a date."""
-    client, _, actor = wo_actor(request, db, "site.signoff")
+    client, _, actor = wo_actor(request, db, QUALITY_SIGNOFF)
     n = ncr_or_404(db, client.id, nid)
     _live(n, "OPEN", "ASSIGNED", "UNDER_CORRECTION")
     who = (body.responsible or "").strip()
@@ -952,7 +953,7 @@ def request_ncr_verification(nid: int, request: Request, db: Session = Depends(g
 
 @router.post("/api/qc/ncrs/{nid}/verify")
 def verify_ncr(nid: int, body: NcrVerifyIn, request: Request, db: Session = Depends(get_db)):
-    client, _, actor = wo_actor(request, db, "site.signoff")
+    client, _, actor = wo_actor(request, db, QUALITY_SIGNOFF)
     n = ncr_or_404(db, client.id, nid)
     _live(n, "REINSPECTION")
     if body.result not in ("verified", "rejected"):
@@ -971,7 +972,7 @@ def verify_ncr(nid: int, body: NcrVerifyIn, request: Request, db: Session = Depe
 @router.post("/api/qc/ncrs/{nid}/close")
 def close_ncr(nid: int, body: NcrCloseIn, request: Request, db: Session = Depends(get_db)):
     """Only after the correction has been verified, and only by somebody who signs off."""
-    client, _, actor_name = wo_actor(request, db, "site.signoff")
+    client, _, actor_name = wo_actor(request, db, QUALITY_SIGNOFF)
     ncr_or_404(db, client.id, nid)
     n = db.query(models.DBNcr).filter(models.DBNcr.id == nid).populate_existing().with_for_update().first()
     if n.status == "CLOSED":
@@ -996,7 +997,7 @@ class NcrRejectIn(BaseModel):
 def reject_ncr(nid: int, body: NcrRejectIn, request: Request, db: Session = Depends(get_db)):
     """The material is not acceptable. What is left of the lot leaves usable stock for Rejected Goods, in this one
     transaction. The NCR row is locked and read fresh, so rejecting twice moves the stock once."""
-    client, actor_id, actor_name = wo_actor(request, db, "site.signoff")
+    client, actor_id, actor_name = wo_actor(request, db, QUALITY_SIGNOFF)
     ncr_or_404(db, client.id, nid)
     n = db.query(models.DBNcr).filter(models.DBNcr.id == nid).populate_existing().with_for_update().first()
     if n.status in ("CLOSED", "REJECTED"):
@@ -1055,7 +1056,7 @@ def cube_dashboard(request: Request, job_id: int = 0, q: str = "", grade: str = 
 
 @router.get("/api/qc/cube-notices")
 def list_cube_notices(request: Request, job_id: int = 0, status: str = "", page: int = 1, per_page: int = 25, db: Session = Depends(get_read_db)):
-    client, _, _ = wo_actor(request, db, ("site.record", "site.signoff"))
+    client, _, _ = wo_actor(request, db, ("site.record",) + QUALITY_SIGNOFF)
     N = models.DBCubeDueNotice
     query = db.query(N).filter(N.client_id == client.id)
     if job_id:
@@ -1070,7 +1071,7 @@ def list_cube_notices(request: Request, job_id: int = 0, status: str = "", page:
 def retry_cube_notice(nid: int, request: Request, db: Session = Depends(get_db)):
     """Emails the notice to the project's addresses that have not had it - the hourly run only rings the bell, so this is
     the button that sends it. Sends only to whoever did not get it."""
-    client, _, _ = wo_actor(request, db, "site.signoff")
+    client, _, _ = wo_actor(request, db, QUALITY_SIGNOFF)
     N = models.DBCubeDueNotice
     n = db.query(N).filter(N.id == nid, N.client_id == client.id).first()
     if not n:
@@ -1099,7 +1100,7 @@ class CubeNoticeSettingsIn(BaseModel):
 
 @router.put("/api/qc/cube-notices/settings")
 def save_cube_notice_settings(body: CubeNoticeSettingsIn, request: Request, db: Session = Depends(get_db)):
-    client, _, actor = wo_actor(request, db, "site.signoff")
+    client, _, actor = wo_actor(request, db, QUALITY_SIGNOFF)
     if not 0 <= body.hour <= 23:
         raise HTTPException(400, "The hour is between 0 and 23.")
     S = models.DBSettings

@@ -67,7 +67,9 @@ def test_the_rights_are_on_the_access_screen_and_can_be_taken_away(tenant, porta
 def test_everybody_else_keeps_what_they_had():
     from app.core.permissions import ROLE_PERMISSIONS
     for code, held in ROLE_PERMISSIONS.items():
-        if "site.record" in held:
+        if code in ("safety_engineer", "quality_engineer", "pm_engineer"):      # newer than the split: contractors' measurements are not theirs
+            assert "mb.record" not in held, code
+        elif "site.record" in held:
             assert "mb.record" in held, code
         if code not in ("deputy_manager_qs", "jr_qs") and held & {"bills.view_all", "reports.view", "billing.manage"}:
             assert "sites.all" in held, code

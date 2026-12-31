@@ -40,7 +40,7 @@ function Form({ job: initial, onClose, onRegistered }: { job: number; onClose: (
   const base = (all.find((t) => t.name === name)?.items ?? []).map((x) => ({ item: x.item, criteria: x.criteria, result: '', remark: '' }))
   const items: CheckItem[] = edited ?? base
   const setItem = (n: number, patch: Partial<CheckItem>) => setEdited(items.map((x, i) => (i === n ? { ...x, ...patch } : x)))
-  const canFinal = can('site.signoff')
+  const canFinal = can('site.signoff|quality.signoff')
 
   // What may be chosen as the status follows the result: a final one only by whoever signs off.
   const statuses = outcome === '' ? ['Pending'] : [...(canFinal ? [outcome === 'Pass' ? 'Passed' : 'Failed'] : []), 'Awaiting Approval']

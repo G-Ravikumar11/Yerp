@@ -156,9 +156,9 @@ function Walk({ inspection: i, history, onClose, onPhotos, onNcr, onOpen }: { in
         <Button variant="outline" onClick={() => onPhotos(i)}><Image /> Photos</Button>
         <Button variant="outline" asChild><a href={`/api/qc/inspections/${i.id}/document.pdf`} target="_blank" rel="noopener"><FileText /> PDF</a></Button>
         {editable && <Button variant="outline" loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}
-        {editable && <Button variant={can('site.signoff') ? 'outline' : 'primary'} disabled={undone > 0} title={undone ? `${undone} check${undone === 1 ? '' : 's'} not looked at yet` : undefined} onClick={() => setConfirm('submit')}>Submit for approval</Button>}
-        {i.result === 'OPEN' && i.approval_status === 'submitted' && can('site.signoff') && <Button variant="outline" onClick={() => setConfirm('return')}>Return</Button>}
-        {i.result === 'OPEN' && can('site.signoff') && <Button disabled={undone > 0} title={undone ? `${undone} check${undone === 1 ? '' : 's'} not looked at yet` : undefined} onClick={() => setConfirm('approve')}>Approve</Button>}
+        {editable && <Button variant={can('site.signoff|quality.signoff') ? 'outline' : 'primary'} disabled={undone > 0} title={undone ? `${undone} check${undone === 1 ? '' : 's'} not looked at yet` : undefined} onClick={() => setConfirm('submit')}>Submit for approval</Button>}
+        {i.result === 'OPEN' && i.approval_status === 'submitted' && can('site.signoff|quality.signoff') && <Button variant="outline" onClick={() => setConfirm('return')}>Return</Button>}
+        {i.result === 'OPEN' && can('site.signoff|quality.signoff') && <Button disabled={undone > 0} title={undone ? `${undone} check${undone === 1 ? '' : 's'} not looked at yet` : undefined} onClick={() => setConfirm('approve')}>Approve</Button>}
         {i.result !== 'OPEN' && <Button onClick={onClose}>Done</Button>}
       </div>
       <Section title="History"><History lines={history} /></Section>

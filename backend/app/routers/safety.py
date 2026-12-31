@@ -18,6 +18,7 @@ from app.constants.common import (INCIDENT_KINDS, INJURY_KINDS, PERMIT_PRECAUTIO
 from app.constants.quality import SERIOUS_KINDS
 from app.core import checks
 from app.core.auth import require_erp_read, wo_actor
+from app.core.permissions import SAFETY_SIGNOFF
 from app.core.notifications import notify
 from app.core.files import file_bytes
 from app.core.serials import next_number
@@ -178,7 +179,7 @@ def report_incident(body: IncidentIn, request: Request, db: Session = Depends(ge
 @router.post("/api/safety/incidents/{iid}/close")
 def close_incident(iid: int, body: IncidentCloseIn, request: Request, db: Session = Depends(get_db)):
     """Closed only with why it happened and what stops it happening again."""
-    client, _, _ = wo_actor(request, db, "site.signoff")
+    client, _, _ = wo_actor(request, db, SAFETY_SIGNOFF)
     i = db.query(models.DBSafetyIncident).filter(models.DBSafetyIncident.id == iid,
                                                  models.DBSafetyIncident.client_id == client.id).first()
     if not i:
@@ -220,7 +221,7 @@ def record_talk(body: TalkIn, request: Request, db: Session = Depends(get_db)):
 def issue_permit(body: PermitIn, request: Request, db: Session = Depends(get_db)):
     """Issued only with every precaution for that kind of work ticked, and
     for one shift at most."""
-    client, _, actor_name = wo_actor(request, db, "site.signoff")
+    client, _, actor_name = wo_actor(request, db, SAFETY_SIGNOFF)
     job = job_or_404(db, client.id, body.job_id)
     if body.kind not in PERMIT_PRECAUTIONS:
         raise HTTPException(400, "Which permit: " + ", ".join(PERMIT_PRECAUTIONS))
@@ -250,7 +251,7 @@ def issue_permit(body: PermitIn, request: Request, db: Session = Depends(get_db)
 
 @router.post("/api/safety/permits/{pid}/close")
 def close_permit(pid: int, body: PermitCloseIn, request: Request, db: Session = Depends(get_db)):
-    client, _, actor_name = wo_actor(request, db, "site.signoff")
+    client, _, actor_name = wo_actor(request, db, SAFETY_SIGNOFF)
     p = db.query(models.DBWorkPermit).filter(models.DBWorkPermit.id == pid,
                                              models.DBWorkPermit.client_id == client.id).first()
     if not p:
@@ -631,7 +632,7 @@ def worker_signature(wid: int, request: Request, db: Session = Depends(get_read_
 @router.delete("/api/workers/{wid}")
 def worker_remove(wid: int, request: Request, db: Session = Depends(get_db)):
     """Take a worker off the list, with their photo and certificate."""
-    client, _, _ = wo_actor(request, db, "site.signoff")
+    client, _, _ = wo_actor(request, db, SAFETY_SIGNOFF)
     w = db.query(models.DBWorkerScreening).filter(models.DBWorkerScreening.id == wid,
                                                   models.DBWorkerScreening.client_id == client.id).first()
     if not w:

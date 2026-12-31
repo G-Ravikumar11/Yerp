@@ -68,6 +68,14 @@ EMPLOYEE_ROLES = [
      "reports_to": "project_manager", "access": "construction"},
     {"code": "site_engineer", "label": "Site Engineer", "level": "L9", "department": "Site",
      "reports_to": "site_director", "access": "construction"},
+    {"code": "safety_engineer", "label": "Safety Engineer", "level": "L9", "department": "Site",
+     "reports_to": "safety_head", "access": "safety_engineer"},
+    {"code": "quality_engineer", "label": "Quality Engineer", "level": "L9", "department": "Site",
+     "reports_to": "project_manager", "access": "quality_engineer"},
+    {"code": "planning_engineer", "label": "Planning Engineer", "level": "L9", "department": "Projects",
+     "reports_to": "project_manager", "access": "planning_engineer"},
+    {"code": "pm_engineer", "label": "P&M Engineer", "level": "L9", "department": "Site",
+     "reports_to": "project_manager", "access": "pm_engineer"},
     {"code": "store_executive", "label": "Store Executive", "level": "L9", "department": "Store",
      "reports_to": "project_manager", "access": "stores"},
     {"code": "engineer", "label": "Engineer", "level": "L14", "department": "Site",
@@ -251,6 +259,12 @@ PORTAL_PERMISSIONS = [
      "label": "Record site work"},
     {"key": "site.signoff", "group": "Site",
      "label": "Sign off site work"},
+    # One part of the sign-off each, for the engineer who answers for that part and no other: "Sign off site work" covers
+    # both already, and steel, plant logs and the diary besides (SAFETY_SIGNOFF and QUALITY_SIGNOFF below).
+    {"key": "safety.signoff", "group": "Site",
+     "label": "Sign off safety only (close incidents, issue and close permits, remove workers and equipment checks)"},
+    {"key": "quality.signoff", "group": "Site",
+     "label": "Sign off quality only (inspections, cube results, NCRs, checklists, material on hold)"},
     # The site diary's day as the two PDFs that go out: the Daily Labour Report and the Daily Progress Report.
     {"key": "diary.reports", "group": "Site",
      "label": "Download the daily reports (DLR and DPR PDFs)"},
@@ -363,6 +377,9 @@ STORE_KEYS = [f"store.{sl}.{act}" for sl in STORE_SLICES for act in STORE_ACTION
 PORTAL_PERMISSIONS += [{"key": k, "group": "Store module", "label": "Store %s: %s" % (k.split(".")[1], k.split(".")[2])}
                        for k in STORE_KEYS] + STORE_EXTRAS
 PERMISSION_KEYS = {p["key"] for p in PORTAL_PERMISSIONS}
+# Who may take a safety or a quality decision: whoever signs off all site work, or whoever signs off that part of it.
+SAFETY_SIGNOFF = ("site.signoff", "safety.signoff")
+QUALITY_SIGNOFF = ("site.signoff", "quality.signoff")
 SUBCONTRACTOR_KEYS = [p["key"] for p in PORTAL_PERMISSIONS
                       if p["group"] == "Subcontractors" and p["key"] != "workorders.view_site"]
 
@@ -600,6 +617,36 @@ PERMISSION_ROLES = [
                         "stores.receive", "site.record", "site.signoff",
                         "projects.view", "subcontractors.view", "store.view"] + _STORE_REQUEST,
     },
+    # THE ENGINEERS WHO ANSWER FOR ONE PART OF A SITE. Each signs off that part and nothing else on it, approves no money,
+    # and sees only the sites HR puts them on.
+    {
+        "code": "safety_engineer", "label": "Safety Engineer", "rank": 2,
+        "description": "L9 - Safety on site: closes incidents, issues and closes work permits, screens workers and keeps "
+                       "the equipment checks. Records site work and asks for material. Signs off nothing but safety.",
+        "permissions": ["self.service", "bills.submit", "attendance.view_team", "safety.signoff",
+                        "projects.view", "store.view"] + _SITE + _STORE_REQUEST,
+    },
+    {
+        "code": "quality_engineer", "label": "Quality Engineer", "rank": 2,
+        "description": "L9 - Quality on site: passes or fails inspections and cube results, runs the NCRs, keeps the "
+                       "checklists and holds or releases material. Signs off nothing but quality.",
+        "permissions": ["self.service", "bills.submit", "attendance.view_team", "quality.signoff",
+                        "projects.view", "store.view", "store.inward.view"] + _SITE + _STORE_REQUEST,
+    },
+    {
+        "code": "planning_engineer", "label": "Planning Engineer", "rank": 2,
+        "description": "L9 - Keeps the programme, the drawings and the document register, and prepares subcontractor work "
+                       "orders for approval. Bills nobody and approves nothing.",
+        "permissions": ["self.service", "bills.submit", "workorders.manage", "projects.view", "subcontractors.view",
+                        "store.view", "store.enquiry.view"] + _SITE,
+    },
+    {
+        "code": "pm_engineer", "label": "P&M Engineer", "rank": 2,
+        "description": "L9 - Plant and machinery: the plant register, hire, allocation, logbooks, fuel and repairs, and asks "
+                       "for parts. Approves nothing.",
+        "permissions": ["self.service", "bills.submit", "attendance.view_team", "stores.manage",
+                        "projects.view", "store.view"] + _SITE + _STORE_REQUEST,
+    },
     {
         "code": "accounts_store", "label": "Accounts & Store", "rank": 2,
         "description": "L9 - Keeps a site's store and its books: receives, issues and counts stock, and sees the "
@@ -748,10 +795,12 @@ for _r in PERMISSION_ROLES:
 # site work enters measurements as before (mb.record), and whoever saw every site through the billing, reports or
 # all-bills rights still does (sites.all) - now a right of its own that the Master can take away or give.
 SITE_QS_ROLES = frozenset({"deputy_manager_qs", "jr_qs"})
+# They record site work, but a measurement a contractor is paid on is not theirs to enter.
+_NOT_MEASURING = {"safety_engineer", "quality_engineer", "pm_engineer"}
 _SAW_EVERY_SITE = {"bills.view_all", "reports.view", "billing.manage"}
 for _r in PERMISSION_ROLES:
     _held = set(_r["permissions"])
-    if "site.record" in _held:
+    if "site.record" in _held and _r["code"] not in _NOT_MEASURING:
         _held.add("mb.record")
     if _r["code"] in SITE_QS_ROLES:
         _held.add("workorders.view_site")
@@ -769,7 +818,7 @@ for _r in PERMISSION_ROLES:
 # The order the picker shows them in: from the top of the business down, then the older ones nobody new is given.
 _PICKER_ORDER = ["owner", "md", "hod", "head_projects", "ho_qs", "construction_manager", "project_manager",
                  "ho_coordinator", "deputy_manager_qs", "planning_billing", "jr_qs", "site_director", "construction",
-                 "site_engineer", "civil_supervisor", "engineer", "staff", "store_incharge", "stores", "store_keeper",
+                 "site_engineer", "safety_engineer", "quality_engineer", "planning_engineer", "pm_engineer", "civil_supervisor", "engineer", "staff", "store_incharge", "stores", "store_keeper",
                  "accounts_store", "purchase", "accounts", "hr", "attendance"]
 PERMISSION_ROLES.sort(key=lambda r: (r.get("retired", False),
                                      _PICKER_ORDER.index(r["code"]) if r["code"] in _PICKER_ORDER else len(_PICKER_ORDER)))
@@ -808,7 +857,7 @@ for _role in PERMISSION_ROLES:
 
 _APP_DEFAULTS = (
     ("app.site_edit", {"site.record"}),
-    ("app.approve", {"bills.approve", "subcontracts.approve", "site.signoff"}),
+    ("app.approve", {"bills.approve", "subcontracts.approve", "site.signoff", "safety.signoff", "quality.signoff"}),
     ("app.download_pdf", None),
 )
 for _role in PERMISSION_ROLES:
@@ -832,7 +881,7 @@ for _role in PERMISSION_ROLES:
 PORTALS = [
     {"code": "projects", "label": "Projects Portal",
      "blurb": "Sites, drawings, quality, safety and the site diary.",
-     "read": ["projects.view"], "write": ["site.record", "site.signoff"]},
+     "read": ["projects.view"], "write": ["site.record", "site.signoff", "safety.signoff", "quality.signoff"]},
     {"code": "clients", "label": "Clients Portal",
      "blurb": "Tenders, estimates, BOQs, measurement and billing the client.",
      "read": ["clients.view"], "write": ["billing.manage", "customers.manage"]},
@@ -865,7 +914,7 @@ ACCESS_AREAS = ["Everyone", "Projects", "Clients", "Subcontractors", "Store & Su
 _LAYOUT = {
     "Everyone": {"Own work": ["self.service", "bills.submit"]},
     "Projects": {"Portal": ["projects.view"],
-                 "Site work": ["site.record", "site.signoff", "diary.reports", "sites.all"],
+                 "Site work": ["site.record", "site.signoff", "safety.signoff", "quality.signoff", "diary.reports", "sites.all"],
                  "Budgets": ["budget.view", "budget.edit", "budget.upload", "budgets.approve"],
                  "Project control": ["jobs.lock", "records.delete"],
                  "Reports": ["reports.view"]},

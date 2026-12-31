@@ -21,7 +21,7 @@ from app.core.config import LOGIN_PER_MINUTE, logger
 from app.core.dates import _parse_date
 from app.core.files import ALLOWED_DOCUMENT_EXTENSIONS, MAX_DOCUMENT_BYTES
 from app.core.notifications import default_from_email, notify_employee, send_email_background, tell_approvers
-from app.core.permissions import (DEFAULT_PERMISSION_ROLE, PERMISSION_ROLES, clocks_in, employee_can, is_head_office,
+from app.core.permissions import (DEFAULT_PERMISSION_ROLE, PERMISSION_ROLES, SAFETY_SIGNOFF, clocks_in, employee_can, is_head_office,
                                   permissions_for, is_no_access)
 from app.core.security import RESET_TOKEN_TTL_MINUTES, issue_reset_token, rate_limiter, upgrade_password_hash
 from app.core.serials import allocate_bill_number, allocate_po_number
@@ -1526,6 +1526,7 @@ def employee_today(request: Request, db: Session = Depends(get_read_db)):
     me = "employee:%d" % emp.id
     sites, waiting = [], []
     signoff = employee_can(emp, "site.signoff")
+    safety = any(employee_can(emp, p) for p in SAFETY_SIGNOFF)
     ids = [j.id for j in jobs] or [0]
     cid = emp.client_id
     diaries = {d.job_id: d for d in db.query(models.DBSiteDiary).filter(
@@ -1576,6 +1577,7 @@ def employee_today(request: Request, db: Session = Depends(get_read_db)):
             if drafts:
                 waiting.append({"kind": "diary", "job_id": j.id, "view": "diary-view",
                                 "text": "%d diary day%s on %s to sign off" % (drafts, "" if drafts == 1 else "s", j.name)})
+        if safety:
             if overdue:
                 waiting.append({"kind": "permits", "job_id": j.id, "view": "safety-view",
                                 "text": "%d permit%s on %s ran out and %s still open" % (

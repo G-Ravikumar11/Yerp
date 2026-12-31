@@ -49,7 +49,7 @@ export default function SafetyPage() {
   const close = useAction((v: { i: Incident; cause: string; fix: string }) => closeIncident(v.i.id, { root_cause: v.cause, corrective_action: v.fix }), { ...refresh, success: (r) => `${r.incident.number} closed`, onSuccess: () => setClosing(null) })
   const closeP = useAction((v: { p: Permit; note: string }) => closePermit(v.p.id, v.note), { ...refresh, success: (r) => `${r.permit.number} closed`, onSuccess: () => setClosingPermit(null) })
   const talk = useAction((v: Record<string, string>) => { const n = /^\s*\d+\s*$/.test(v.who) ? parseInt(v.who) : 0; return recordTalk({ job_id: job, topic: v.topic, attendees: n, attendee_names: n ? '' : v.who }) }, { ...refresh, success: 'Talk recorded', onSuccess: () => setTalking(false) })
-  const signoff = can('site.signoff')
+  const signoff = can('site.signoff|safety.signoff')
   const add = () => (tab === 'talks' ? setTalking(true) : tab === 'permits' ? setPermitting(true) : setReporting(true))
 
   const incidents: TableColumn<Incident>[] = [

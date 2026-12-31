@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.core.audit import log_audit
 from app.core.auth import require_items_access, wo_actor
+from app.core.permissions import QUALITY_SIGNOFF, SAFETY_SIGNOFF
 from app.db import get_db, get_read_db
 from app.services import follow_up
 from app.services.hr import employee_name
@@ -28,7 +29,7 @@ class FollowUpIn(BaseModel):
 
 @router.get("/api/follow-up/people")
 def follow_up_people(request: Request, db: Session = Depends(get_read_db)):
-    client = require_items_access(request, db, ("site.signoff", "site.record"))
+    client = require_items_access(request, db, ("site.record",) + SAFETY_SIGNOFF + QUALITY_SIGNOFF)
     live = db.query(models.DBEmployee).filter(models.DBEmployee.client_id == client.id,
                                              models.DBEmployee.status.in_(follow_up.LIVE)).all()
     return {"people": sorted(({"id": e.id, "name": employee_name(e), "designation": getattr(e, "designation", "") or ""} for e in live),
@@ -39,7 +40,7 @@ def follow_up_people(request: Request, db: Session = Depends(get_read_db)):
 def set_follow_up(kind: str, item_id: int, body: FollowUpIn, request: Request, db: Session = Depends(get_db)):
     if kind not in follow_up.KINDS:
         raise HTTPException(404, "Owners are set on NCRs, incidents and permits.")
-    client, _, actor = wo_actor(request, db, "site.signoff")
+    client, _, actor = wo_actor(request, db, QUALITY_SIGNOFF if kind == "ncr" else SAFETY_SIGNOFF)
     k = follow_up.KINDS[kind]
     M = k["model"]
     row = db.query(M).filter(M.id == item_id, M.client_id == client.id).first()

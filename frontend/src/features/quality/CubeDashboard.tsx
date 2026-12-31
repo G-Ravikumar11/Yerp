@@ -48,7 +48,7 @@ export function CubeDashboard({ job, onNcr }: { job: number; onNcr: (id: number)
         <div className="w-36"><Select aria-label="NCR status" value={f.ncr_status} placeholder="Any NCR" onChange={set('ncr_status')} options={['OPEN', 'CLOSED'].map((x) => ({ value: x, label: x === 'OPEN' ? 'Open' : 'Closed' }))} /></div>
         <label className="flex items-center gap-1.5 text-xs text-muted-foreground">Due from<Input type="date" aria-label="Due from" className="w-36" value={f.due_from} onChange={set('due_from')} /></label>
         <label className="flex items-center gap-1.5 text-xs text-muted-foreground">to<Input type="date" aria-label="Due to" className="w-36" value={f.due_to} onChange={set('due_to')} /></label>
-        {can('site.record|site.signoff') && <Button className="ml-auto" variant="outline" onClick={() => setNotices(true)}>Notices</Button>}
+        {can('site.record|site.signoff|quality.signoff') && <Button className="ml-auto" variant="outline" onClick={() => setNotices(true)}>Notices</Button>}
       </div>
       {q.isError ? <p role="alert" className="text-sm text-danger">{q.error.message}</p> : q.isPending || !d ? <Skeleton className="h-32 w-full" /> : (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -75,7 +75,7 @@ function NoticesModal({ job, onClose }: { job: number; onClose: () => void }) {
   const save = useAction(() => put<{ message: string }>('/api/qc/cube-notices/settings', { hour: Number(hour), job_id: job || 0, timezone: tz, emails }), { invalidate: [qcKeys.all], success: (r) => r.message })
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} size="lg" title="Cube test notices" description="One notice a day for each project with tests due today or tomorrow." footer={<Button variant="ghost" onClick={onClose}>Close</Button>}>
-      {can('site.signoff') && (
+      {can('site.signoff|quality.signoff') && (
         <div className="mb-4 grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-3">
           <Field label="Send at (hour, 0-23)" htmlFor="cn-h"><Input id="cn-h" type="number" min="0" max="23" value={hour} onChange={(e) => setV((x) => ({ ...x, hour: e.target.value }))} /></Field>
           {job > 0 && <Field label="Project time zone" htmlFor="cn-tz" hint={`Blank: ${s.data?.default_timezone ?? ''}`}><Input id="cn-tz" value={tz} onChange={(e) => setV((x) => ({ ...x, timezone: e.target.value }))} /></Field>}
@@ -94,7 +94,7 @@ function NoticesModal({ job, onClose }: { job: number; onClose: () => void }) {
               <td className={td}><Badge tone={TONE[n.status] ?? 'info'} dot>{n.status}</Badge>{n.error && <div className="text-xs text-danger">{n.error}</div>}</td>
               <td className={td}>{n.sent_at || '-'}<div className="text-xs text-muted-foreground">{n.sent_to}</div></td>
               <td className={td}>
-                {can('site.signoff') && (
+                {can('site.signoff|quality.signoff') && (
                   <Button size="sm" variant="outline" loading={retry.isPending} disabled={retry.isPending} title="Email this notice to the project's addresses that have not had it" onClick={() => retry.mutate(n.id)}>
                     {n.status === 'Failed' ? 'Retry' : 'Send email'}
                   </Button>

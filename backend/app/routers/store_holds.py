@@ -1,5 +1,5 @@
-"""Store batches and their quality holds. Placing a hold is open to those who receive stock and those who sign off site work;
-releasing one is for those who sign off. Both lock the batch row, so they cannot cross an issue being posted."""
+"""Store batches and their quality holds. Placing a hold is open to those who receive stock and those who sign off site work
+or quality; releasing one is for those who sign off. Both lock the batch row, so they cannot cross an issue being posted."""
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.core.audit import log_audit
+from app.core.permissions import QUALITY_SIGNOFF
 from app.core.store_auth import store_actor
 from app.db import get_db, get_read_db
 from app.models.store_core import DBStoreBatch
@@ -18,9 +19,9 @@ from app.services.stock_ledger import HIDDEN_LOT
 from app.services.store_batches import default_expiry, shelf_days
 
 router = APIRouter(prefix="/api/store/batches", tags=["store-batches"])
-READ = ("store.enquiry.view", "site.signoff", "site.record")
-PLACE = ("store.inward.create", "site.signoff")
-RELEASE = ("site.signoff",)
+READ = ("store.enquiry.view", "site.record") + QUALITY_SIGNOFF
+PLACE = ("store.inward.create",) + QUALITY_SIGNOFF
+RELEASE = QUALITY_SIGNOFF
 
 
 class HoldIn(BaseModel):
