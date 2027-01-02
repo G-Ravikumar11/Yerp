@@ -31,7 +31,7 @@ RATE_ALERT_KEY = "rate_alert_pct"
 def budget_heads(db, client_id, job):
     """{BOQ key: {"key", "label", "budget", "spent", "lines": [keys]}} for every budgeted line and heading of the job."""
     from app.services.earned_value import earned_value
-    ev = earned_value(db, client_id, job)
+    ev = earned_value(db, client_id, job, project_cost=False)
     out = {}
     for l in ev["lines"]:
         if l["budget"] > 0:

@@ -134,6 +134,21 @@ def order_outline(lines):
     return boq_outline(lines, by_code=True)
 
 
+def _place_name(text):
+    """A heading's name with what stands in brackets left out: "OHT(Above 8th to OHT)" -> "oht"."""
+    return _said(re.sub(r"\(.*?\)", " ", text or ""))
+
+
+def _repeated_places(lines, unpriced):
+    """The names that stand as a heading more than once on the sheet: parts of the building (a shear wall, the lift machine
+    room, the overhead tank), written again under each kind of work. A kind of work is named once; a grade is neither."""
+    count = {}
+    for l in lines:
+        if l.kind == "section" and l.key not in unpriced and _place_name(l.description) and not _is_grade(l.description):
+            count[_place_name(l.description)] = count.get(_place_name(l.description), 0) + 1
+    return {name for name, n in count.items() if n > 1}
+
+
 def boq_outline(lines, by_code=False):
     """The headings of a BOQ and where every line sits under them. A row that only looks like a heading (unpriced_lines) is
     not one: it is in none of what is returned but `place`, and nothing is under it.
@@ -141,6 +156,9 @@ def boq_outline(lines, by_code=False):
     Returns (heads, path, place): heads {section key: {key, description, item_no, group_code, level (0 a main heading),
     path (the headings above it), notes (the text written under it)}}, path {line key: [heading keys, outermost
     first]} for every heading and priced line, and place {line key: its position on the sheet}.
+
+    Without item codes, a part of the building named again and again over the sheet stays under the kind of work it follows
+    (_repeated_places).
 
     `by_code` is for a contractor's order (order_outline): a heading that is only a grade stands beside grades and
     nothing else; a heading whose item codes are another kind of work than its main heading's, and that is written the
@@ -150,6 +168,8 @@ def boq_outline(lines, by_code=False):
     after_heading = False            # nothing priced since the last heading: the next heading is under it
     unpriced = unpriced_lines(lines)
     runs, spot = _runs(lines, unpriced) if by_code else ({}, {})
+    places = set() if by_code else _repeated_places(lines, unpriced)
+    split = set()                    # the headings divided into parts of the building
     kinds = {}                       # {section key: the kinds of work under it so far}
     for at, l in enumerate(lines):
         place[l.key] = at
@@ -166,6 +186,11 @@ def boq_outline(lines, by_code=False):
                 depth = stack[-1]["depth"] + 1
             elif stack and by_code:
                 depth = _depth_by_code(l, capitals, stack, next((f for f in runs.get(l.key, []) if f), ""), kinds)
+            elif len(stack) > 1 and _place_name(l.description) in places and stack[-2]["key"] in split:
+                # After the floors of a kind of work, another part of the building: beside those floors, though it is
+                # written in capitals like the kind of work itself (SHR-01, LMR, OHT after 5th Floor).
+                depth = stack[-1]["depth"]
+                capitals = None                  # so the next kind of work is not put beside it for its capitals
             elif stack:
                 same = next((h for h in reversed(stack) if h["capitals"] == capitals), None)
                 depth = same["depth"] if same else (0 if capitals else stack[-1]["depth"])
@@ -177,6 +202,8 @@ def boq_outline(lines, by_code=False):
                     "group_code": l.group_code or "", "level": len(stack), "path": [h["key"] for h in stack],
                     "notes": [], "depth": depth, "capitals": capitals, "roman": bool(no and ROMAN.match(no))}
             heads[l.key] = head
+            if stack and _place_name(l.description) in places:
+                split.add(stack[-1]["key"])
             path[l.key] = head["path"]
             stack.append(head)
             after_heading = True

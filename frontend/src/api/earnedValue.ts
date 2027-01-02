@@ -44,7 +44,8 @@ export interface EarnedValue {
   as_of: string
   lines: EvLine[]
   headings: EvHeading[]
-  not_against_a_line: { material: number; subcontract: number }
+  /** What the project has cost on no BOQ line: store issues, supplier bills, site labour, plant, expenses - by kind, the kinds with a figure only. */
+  not_against_a_line: { total: number; kinds: { key: string; label: string; amount: number }[] }
   total: Figures & { ac_on_lines: number; eac: number | null; vac: number | null; lines_with_progress: number; lines: number; overruns: number }
 }
 

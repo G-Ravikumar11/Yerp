@@ -51,7 +51,7 @@ export function BudgetControlView({ job, onEdit }: { job: number; onEdit?: (key:
       </StatGrid>
       {d && !d.live && <Card className="mt-4 p-3 text-[13px] text-muted-foreground">This project is not live, so its work orders are not held to the budget.</Card>}
       {s && s.status !== 'Complete' && s.lines > 0 && d?.live && (
-        <p role="status" className="mt-4 rounded-md border border-warning/40 bg-warning-soft p-3 text-[13px]">No work order on this project is sent or approved until every line below is budgeted (labour or plant & other set).</p>
+        <p role="status" className="mt-4 rounded-md border border-warning/40 bg-warning-soft p-3 text-[13px]">A line below can go out on a work order only once it is budgeted (labour or plant & other set). The lines already budgeted do not wait for the rest.</p>
       )}
       <div className="my-4"><Tabs label="Lines" value={show} onChange={setShow} items={[{ value: 'todo', label: `To budget (${(s?.partial ?? 0) + (s?.unbudgeted ?? 0)})` }, { value: 'all', label: `All lines (${s?.lines ?? 0})` }]} /></div>
       <DataTable label="HO QS budget by BOQ line" rows={rows} columns={cols} rowKey={(l) => l.key} loading={q.isPending}

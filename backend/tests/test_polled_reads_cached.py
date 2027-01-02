@@ -26,7 +26,8 @@ def test_the_approvals_badge_is_remembered_until_something_changes(tenant):
     # a save of any kind throws the remembered answer away
     tenant.post("/api/departments", json={"name": "Roads", "description": "", "color": "#ff0000", "icon": "building"})
     after, _ = queries(tenant, "/api/approvals/inbox")
-    assert after >= first, "after a write it is worked out afresh"
+    # Against the remembered answer, not the first: the first may carry what the server asks once after starting up.
+    assert after > again, "after a write it is worked out afresh: %d queries, remembered %d" % (after, again)
 
 
 def test_head_office_overview_is_remembered_until_something_changes(tenant):

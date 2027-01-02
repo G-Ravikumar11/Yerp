@@ -221,7 +221,8 @@ def job_earned_value_export(job_id: int, request: Request, db: Session = Depends
                      " > ".join(heads[k]["description"][:30] for k in l["path"] if k in heads), l["budget"], l["planned_percent"], l["done_percent"],
                      l["pv"], l["ev"], l["ac"], l["variance"], blank(l["cpi"]), blank(l["spi"]), "OVER" if l["overrun"] else ""))
     na = ev["not_against_a_line"]
-    closing = [(), ("Cost not against a BOQ line", "", "", "", "", "", "", na["material"] + na["subcontract"]),
+    closing = [(), ("Cost not against a BOQ line", "", "", "", "", "", "", na["total"]),
+               *[("  " + k["label"], "", "", "", "", "", "", k["amount"]) for k in na["kinds"]],
                ("Total", "", t["budget"], t["planned_percent"], t["done_percent"], t["pv"], t["ev"], t["ac"], t["variance"], blank(t["cpi"]), blank(t["spi"]))]
     return sheet_response(("Heading / line", "Under", "Budget", "Planned %", "Done %", "Planned value", "Earned value", "Actual cost",
                            "EV - AC", "CPI", "SPI", ""), rows, "earned_value_%s.xlsx" % (job.number or "project"), preamble=preamble, closing=closing)

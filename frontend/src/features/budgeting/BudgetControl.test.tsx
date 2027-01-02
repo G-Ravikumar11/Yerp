@@ -58,7 +58,7 @@ describe('HO QS budget control - one project', () => {
     const user = userEvent.setup()
     const onEdit = vi.fn()
     wrap(<BudgetControlView job={1} onEdit={onEdit} />)
-    expect(screen.getByText(/No work order on this project is sent or approved/)).toBeInTheDocument()
+    expect(screen.getByText(/can go out on a work order only once it is budgeted/)).toBeInTheDocument()
     expect(screen.getByText('Brick masonry')).toBeInTheDocument()
     expect(screen.getByText('Shuttering')).toBeInTheDocument()
     expect(screen.queryByText('Excavation')).toBeNull()                       // budgeted: under All lines

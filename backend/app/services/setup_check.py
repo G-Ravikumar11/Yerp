@@ -46,8 +46,8 @@ def setup_check(db, client):
                        if not setters else "%d %s set budgets." % (len(setters), "person can" if len(setters) == 1 else "people can"),
                        0 if setters else 1, "/people/employees", "Give the right"))
 
-    # 4. HO QS budget: every applicable BOQ line of every live project budgeted - no work order on a project goes out
-    #    until its whole BOQ is (services/budget_control.py, the same figures the work-order check reads).
+    # 4. HO QS budget: every applicable BOQ line of every live project budgeted - a line that is not cannot be given out on a
+    #    work order (services/budget_control.py, the same figures the work-order check reads).
     from app.services.budget_control import BUDGETED, budget_lines, live_projects, summary
     projects = live_projects(db, client.id)
     totals = summary([])
@@ -73,8 +73,8 @@ def setup_check(db, client):
     totals["completion_percent"] = round(totals["budgeted"] / totals["lines"] * 100, 1) if totals["lines"] else 100.0
     totals["value_percent"] = round(totals["budgeted_value"] / totals["approved_value"] * 100, 1) if totals["approved_value"] else 100.0
     budgets = _item("budgets", "Every BOQ line is budgeted",
-                    ("%d of %d BOQ line%s on %d live project%s %s still to budget (%d partly, %d not at all) - no work order on those projects "
-                     "is sent until they are. %s%% budgeted." % (lines_left, totals["lines"], "" if totals["lines"] == 1 else "s", len(need),
+                    ("%d of %d BOQ line%s on %d live project%s %s still to budget (%d partly, %d not at all) - a line "
+                     "cannot go out on a work order until it is budgeted. %s%% budgeted." % (lines_left, totals["lines"], "" if totals["lines"] == 1 else "s", len(need),
                                                                 "" if len(need) == 1 else "s", "is" if lines_left == 1 else "are",
                                                                 totals["partial"], totals["unbudgeted"], totals["completion_percent"]))
                     if lines_left else "Every live project's BOQ is budgeted.", lines_left, "/projects/budgeting", "Budget them")

@@ -8,6 +8,10 @@ For every BOQ line of a project:
 Headings add up the lines under them. For the project, CPI = EV / AC (above 1, the work costs less than budgeted) and
 SPI = EV / PV (above 1, ahead of the plan).
 
+Most cost is not booked against a BOQ line: the stores issue to the site, a supplier's bill and the site's labour name the
+project only. The project's actual cost is therefore everything spent on it - the cost Cost by Project shows, with
+contractors' work counted as it is measured rather than when it is billed - and the part on no line is shown apart, by kind.
+
 A heading whose actual cost has run past its budget times the share done - more spent than the work done so far was worth - is an
 overrun, and is put on "What needs you" (and so in the morning digest).
 """
@@ -93,7 +97,29 @@ def actual_costs(db, client_id, job):
     return by_key, loose
 
 
-def earned_value(db, client_id, job, on=None):
+# What a project's cost is made of when it is on no BOQ line, in the order it is shown.
+OTHER_COSTS = (("material", "Material from the stores"), ("subcontract", "Contractors"), ("supplier_bills", "Supplier bills"),
+               ("labour", "Site labour and staff time"), ("plant", "Plant and equipment"), ("site_expenses", "Site expenses"))
+
+
+def whole_cost(db, client_id, job, on_lines, loose):
+    """{kind: cost} of the project that is on no BOQ line, read from the project's profit account so the two never disagree.
+    `on_lines` is what the lines already carry, `loose` what the stores and the order books hold on no line."""
+    from app.services.projects import labour_cost_for_job, project_pnl
+    c = project_pnl(db, client_id, job)["cost"]
+    staff_time = labour_cost_for_job(db, client_id, job.id)[0]
+    measured = on_lines["subcontract"] + loose["subcontract"]
+    return {
+        # The material a contractor was charged for is inside his work, so it comes off here as it does there.
+        "material": money(c["material_from_store"] - c["material_recovered_from_contractors"] - on_lines["material"]),
+        # His work counts as it is measured. What he billed past that (a bill with no measurement) is a cost too.
+        "subcontract": money(loose["subcontract"] + max(0.0, c["subcontractors"] - measured)),
+        "supplier_bills": c["supplier_bills"], "labour": money(c["labour"] + staff_time),
+        "plant": money(c["plant"] + c["equipment"]), "site_expenses": c["site_expenses"]}
+
+
+def earned_value(db, client_id, job, on=None, project_cost=True):
+    """`project_cost` False leaves out the cost that is on no line, for a caller that reads the lines and headings only."""
     from app.services.boq_outline import boq_current_lines, boq_outline
     from app.services.budgeting import budget_view
     on = on or date.today()
@@ -149,11 +175,15 @@ def earned_value(db, client_id, job, on=None):
     bac = money(sum(l["budget"] for l in lines))
     pv, ev = money(sum(l["pv"] for l in lines)), money(sum(l["ev"] for l in lines))
     ac_lines = money(sum(l["ac"] for l in lines))
-    ac = money(ac_lines + loose["material"] + loose["subcontract"])
-    cpi, spi = _ratio(ev, ac_lines), _ratio(ev, pv)
+    other = {k: money(loose.get(k, 0.0)) for k, _ in OTHER_COSTS}
+    if project_cost:
+        other = whole_cost(db, client_id, job, {k: sum(l[k] for l in lines) for k in ("material", "subcontract")}, loose)
+    ac = money(ac_lines + sum(other.values()))
+    cpi, spi = _ratio(ev, ac), _ratio(ev, pv)
     return {"job": budget["job"], "boq": budget["boq"], "as_of": on.isoformat(), "lines": lines, "headings": headings,
-            "not_against_a_line": {"material": money(loose["material"]), "subcontract": money(loose["subcontract"])},
-            "total": {"budget": bac, "pv": pv, "ev": ev, "ac": ac, "ac_on_lines": ac_lines, "variance": money(ev - ac_lines),
+            "not_against_a_line": {**other, "total": money(sum(other.values())),
+                                   "kinds": [{"key": k, "label": label, "amount": other[k]} for k, label in OTHER_COSTS if other[k]]},
+            "total": {"budget": bac, "pv": pv, "ev": ev, "ac": ac, "ac_on_lines": ac_lines, "variance": money(ev - ac),
                       "cpi": cpi, "spi": spi,
                       # What the whole job will cost at the rate it is going, and what that leaves against the budget.
                       "eac": money(bac / cpi) if cpi else None, "vac": money(bac - bac / cpi) if cpi else None,
@@ -169,7 +199,7 @@ def overruns_for(db, client_id, jobs):
     for job in jobs:
         if job.id not in budgeted:
             continue
-        ev = earned_value(db, client_id, job)
+        ev = earned_value(db, client_id, job, project_cost=False)
         for h in ev["headings"]:
             if h["overrun"] and h["level"] == 0:
                 out.append((job, h))
