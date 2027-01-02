@@ -60,7 +60,7 @@ PAGES = {
     "measurement-view": "/clients/measurement", "workorders-view": "/projects/boq", "leads-view": "/clients/pipeline",
     "estimates-view": "/clients/estimates", "customers-view": "/clients/customers", "money-view": "/money/owed",
     "ledger-view": "/money/ledgers", "payments-view": "/money/approvals", "sitecash-view": "/money/expenses?tab=cash",
-    "bills-view": "/money/supplier-bills", "owe-view": "/money/owed?tab=owe", "adjustments-view": "/money/adjustments",
+    "bills-view": "/money/supplier-bills", "owe-view": "/money/owed?tab=owe", "outside-view": "/money/owed?tab=outside", "adjustments-view": "/money/adjustments",
     "bank-payments-view": "/money/bank-payments", "claims-view": "/money/expenses?tab=claims",
     "store-accounts-view": "/store/hub/reports/accounts", "gst-view": "/money/gst", "fixedassets-view": "/money/assets",
     "registers-view": "/money/registers", "stock-view": "/store/hub/enquiry", "reorder-view": "/store/hub/reports/reorder",

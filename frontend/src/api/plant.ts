@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { api, del, get, post, put } from '@/lib/api'
+import { del, get, post, put } from '@/lib/api'
 
 /** Everything Equipment & Plant reads lives under the equipment keys, so any change refreshes every screen of it. */
 export const plantKeys = { all: ['equipment'] as const }
@@ -146,14 +146,11 @@ export const extendRental = (id: number, to_date: string, reason: string) => pos
 export interface ReturnDetails { returned_on: string; final_meter?: number | null; condition?: string; extra_charges?: number; note?: string }
 export const returnRental = (id: number, b: ReturnDetails) => post<Msg>(`/api/plant/rentals/${id}/return`, b)
 export const addRentalInvoice = (id: number, b: Record<string, unknown>) => post<Msg>(`/api/plant/rentals/${id}/invoices`, b)
-export const payRentalInvoice = (id: number, amount: number, paid_on: string, payment_ref: string) => post<Msg>(`/api/plant/rental-invoices/${id}/payment`, { amount, paid_on, payment_ref })
 export const saveExpense = (id: number | null, b: Record<string, unknown>) => (id ? put<Msg>(`/api/plant/expenses/${id}`, b) : post<Msg>('/api/plant/expenses', b))
 export const decideExpense = (id: number, decision: 'approve' | 'reject', remarks: string) => post<Msg>(`/api/plant/expenses/${id}/decision`, { decision, remarks })
 export const removeExpense = (id: number) => del<Msg>(`/api/plant/expenses/${id}`)
 export const submitExpense = (id: number) => post<Msg>(`/api/plant/expenses/${id}/submit`)
 /** One payment. The key is made once per payment form, so a second click or a retry after no answer records it once. */
-export const payExpense = (id: number, b: { amount: number; paid_on: string; reference: string }, key: string) =>
-  api<Msg>(`/api/plant/expenses/${id}/payments`, { method: 'POST', body: b, headers: { 'Idempotency-Key': key } })
 export const reportUrl = (kind: string, r: Range, pdf = false) => `/api/plant/reports/${kind}.${pdf ? 'pdf' : 'xlsx'}${qs(r)}`
 
 /** The status as it is shown: what the register stores, in the words a site uses. */

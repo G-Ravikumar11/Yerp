@@ -7,6 +7,7 @@ import main
 from app import models
 from conftest import make_employee
 from test_plant_checks import day, hired_machine, job, machine
+from into_accounts import bill_up, pay_bill, rows
 from test_project_files import PDF, upload
 
 
@@ -40,9 +41,17 @@ def approve(tenant, eid):
 
 
 def pay(tenant, eid, amount, **over):
-    b = {"amount": amount, "paid_on": day(-1), "reference": "UTR-%s" % uuid.uuid4().hex[:6]}
+    """Paid as an expense is: on the supplier bill accounts drew from it, the first time it is paid."""
+    b = {"paid_on": day(-1), "reference": "UTR-%s" % uuid.uuid4().hex[:6]}
     b.update(over)
-    return tenant.post("/api/plant/expenses/%d/payments" % eid, json=b)
+    if any(r["id"] == eid for r in rows(tenant, "expense")):
+        bill_up(tenant, "expense:%d" % eid, vendor_name=over.pop("vendor", "") or "Sri Balaji Spares")
+    from app.models.books_links import DBBooksLink
+    with main.SessionLocal() as db:
+        link = db.query(DBBooksLink).filter(DBBooksLink.source == "expense", DBBooksLink.source_id == eid).first()
+    if link is None:
+        return tenant.post("/api/plant/expenses/%d/payments" % eid, json={"amount": amount, **b})
+    return pay_bill(tenant, link.bill_id, amount, **b)
 
 
 def staff_with(tenant, portal, permissions):
@@ -191,7 +200,6 @@ def test_payments_come_after_approval_in_parts_and_never_past_what_is_owed(tenan
     assert pay(tenant, eid, 0).status_code == 400
     assert pay(tenant, eid, 7000).status_code == 400                               # more than is owed
     assert pay(tenant, eid, 1000, paid_on=day(3)).status_code == 400               # in the future
-    assert pay(tenant, eid, 1000, paid_on=day(-30)).status_code == 400             # before the expense
     assert pay(tenant, eid, 2500).status_code == 200
     r = row(tenant, eid)
     assert r["payment_status"] == "Part paid" and r["paid"] == 2500 and r["remaining"] == 3500 and r["approval_status"] == "Approved"
@@ -199,20 +207,7 @@ def test_payments_come_after_approval_in_parts_and_never_past_what_is_owed(tenan
     assert pay(tenant, eid, 3500).status_code == 200
     r = row(tenant, eid)
     assert r["payment_status"] == "Paid" and r["paid"] == 6000 and r["remaining"] == 0 and r["payments"] == 2
-    assert pay(tenant, eid, 1).status_code == 400
-
-
-def test_a_payment_sent_twice_with_its_key_is_kept_once(tenant):
-    m = machine(tenant)
-    eid = record(tenant, m)
-    submit(tenant, eid)
-    approve(tenant, eid)
-    once = {"amount": 1000, "paid_on": day(-1), "reference": "UTR-ONCE"}
-    key = {"Idempotency-Key": "pay-%s" % uuid.uuid4().hex}
-    first = tenant.post("/api/plant/expenses/%d/payments" % eid, json=once, headers=key)
-    again = tenant.post("/api/plant/expenses/%d/payments" % eid, json=once, headers=key)
-    assert first.status_code == again.status_code == 200 and again.headers.get("Idempotent-Replay") == "true"
-    assert row(tenant, eid)["paid"] == 1000
+    assert pay(tenant, eid, 1).status_code == 409
 
 
 def test_the_history_keeps_every_step_and_every_payment(tenant):
@@ -222,7 +217,7 @@ def test_the_history_keeps_every_step_and_every_payment(tenant):
     approve(tenant, eid)
     assert pay(tenant, eid, 2000, reference="UTR-H1").status_code == 200
     h = tenant.get("/api/plant/expenses/%d/history" % eid).json()
-    assert [x["action"] for x in h["history"]] == ["recorded", "submitted", "approved", "paid"]
+    assert [x["action"] for x in h["history"]] == ["recorded", "submitted", "approved"]
     assert h["payments"][0]["amount"] == 2000 and h["payments"][0]["reference"] == "UTR-H1" and h["payments"][0]["by"]
     assert h["paid"] == 2000 and h["remaining"] == 4000
 
@@ -237,7 +232,7 @@ def test_an_expense_marked_paid_before_payments_were_recorded_stays_paid(tenant)
     a, b = row(tenant, old_paid), row(tenant, old_part)
     assert a["payment_status"] == "Paid" and a["paid"] == 6000 and a["remaining"] == 0 and a["legacy_payment"]
     assert b["payment_status"] == "Part paid" and b["legacy_payment"] and b["remaining"] == 6000
-    assert pay(tenant, old_paid, 1).status_code == 400                     # nothing left on a paid one
+    assert tenant.post("/api/plant/expenses/%d/payments" % old_paid, json={"amount": 1}).status_code == 409     # paid from Accounts only
 
 
 # ---- the register: filters, search, summary ------------------------------------------------------
@@ -363,11 +358,12 @@ def test_a_rental_bills_payments_show_in_expenses_as_the_rental_register_keeps_t
     assert tenant.post("/api/plant/rentals/%d/invoices" % rid, json={"invoice_no": "RP-%s" % rid, "invoice_date": "2026-09-30", "amount": 45000}).status_code == 200
     inv = lambda: next(r for r in tenant.get("/api/plant/expenses").json()["expenses"] if r["source"] == "rental" and r["asset_id"] == m["id"])
     assert inv()["payment_status"] == "Unpaid" and inv()["remaining"] == 45000
-    paid = tenant.post("/api/plant/rental-invoices/%d/payment" % inv()["id"], json={"amount": 20000, "paid_on": "2026-10-05", "payment_ref": "UTR-R1"})
+    b = bill_up(tenant, "hire:%d" % inv()["id"])
+    paid = pay_bill(tenant, b["id"], 20000, paid_on="2026-10-05", reference="UTR-R1")
     assert paid.status_code == 200
     r = inv()
     assert r["payment_status"] == "Part paid" and r["paid"] == 20000 and r["remaining"] == 25000 and r["payment_ref"] == "UTR-R1" and "2026-10-05" in r["payment_note"]
-    assert tenant.post("/api/plant/rental-invoices/%d/payment" % r["id"], json={"amount": 25000, "paid_on": "2026-10-20", "payment_ref": "UTR-R2"}).status_code == 200
+    assert pay_bill(tenant, b["id"], 25000, paid_on="2026-10-20", reference="UTR-R2").status_code == 200
     r = inv()
     assert r["payment_status"] == "Paid" and r["remaining"] == 0 and r["payment_ref"] == "UTR-R2"
     rows = [x for x in tenant.get("/api/plant/expenses").json()["expenses"] if x["source"] == "rental" and x["asset_id"] == m["id"]]

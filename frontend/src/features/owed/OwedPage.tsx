@@ -13,10 +13,12 @@ import { formatDate } from '@/lib/format'
 import { compactINR, formatINR } from '@/lib/utils'
 import { AgeingStrip } from './AgeingStrip'
 import { ReleaseModal } from './ReleaseModal'
+import { OutsideTab } from './OutsideTab'
+import { useOutside } from '@/api/outside'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
 import { useCardViews } from '@/components/data/cardViews'
 
-type Tab = 'owed' | 'owe' | 'retention'
+type Tab = 'owed' | 'owe' | 'retention' | 'outside'
 
 function Age({ r }: { r: { bucket: string; days_overdue: number } }) {
   if (r.bucket === 'Not due') return <Badge tone="neutral">not due</Badge>
@@ -50,11 +52,12 @@ export default function OwedPage() {
   // one side to the other: the Finance Dashboard's overdue figure is both.
   const [params, setParams] = useSearchParams()
   const asked = params.get('tab')
-  const tab: Tab = asked === 'owed' || asked === 'retention' ? asked : 'owe'
+  const tab: Tab = asked === 'owed' || asked === 'retention' || asked === 'outside' ? asked : 'owe'
   const setTab = (t: Tab) => setParams((was) => { const p = new URLSearchParams(was); p.set('tab', t); if (p.get('show') !== 'overdue') p.delete('show'); return p }, { replace: true })
   const recv = useOwedReceivables()
   const pay = useOwedPayables()
   const ret = useRetentionPage()
+  const outside = useOutside()
   const [settle, setSettle] = useState<{ type: string; id: number; title: string; verb: 'Receive' | 'Pay' } | null>(null)
   const [releasing, setReleasing] = useState<Position | null>(null)
   const [cancelling, setCancelling] = useState<Release | null>(null)
@@ -153,7 +156,7 @@ export default function OwedPage() {
   const [site, setSite] = useState(() => params.get('site') ?? '')
   // Some lists name a project with its number in front ("JOB-0002 VIZAG SITE"), some by its name alone: one entry each.
   const siteOf = (p: string) => (p || '').replace(/^[A-Z0-9][A-Z0-9/-]*\d\s+/, '').trim()
-  const sites = useMemo(() => [...new Set([...(recv.data?.rows ?? []), ...(pay.data?.rows ?? []), ...(ret.data?.positions ?? [])].map((r) => siteOf(r.project)).filter(Boolean))].sort(), [recv.data, pay.data, ret.data])
+  const sites = useMemo(() => [...new Set([...(recv.data?.rows ?? []), ...(pay.data?.rows ?? []), ...(ret.data?.positions ?? []), ...(outside.data?.rows ?? [])].map((r) => siteOf(r.project)).filter(Boolean))].sort(), [recv.data, pay.data, ret.data, outside.data])
   const onSite = <T extends { project: string }>(rows: T[] | undefined) => (rows ?? []).filter((r) => !site || siteOf(r.project) === site)
   const recvRows = onSite(recv.data?.rows)
   const payRows = onSite(pay.data?.rows)
@@ -191,12 +194,12 @@ export default function OwedPage() {
   const siteTotal = tab === 'owed' ? recvRows.reduce((n, r) => n + r.outstanding, 0) : tab === 'owe' ? payRows.reduce((n, r) => n + r.outstanding, 0) : 0
   return (
     <>
-      <PageHeader eyebrow="Accounts" title={tab === 'owe' ? 'Money to Pay' : tab === 'owed' ? 'Money to Receive' : 'Retention Money'}
-        description={tab === 'owe' ? 'Every approved supplier and contractor bill still to be paid. Accounts pay them - through Payment Approvals when that is switched on.' : 'Who owes what today, and the retention nobody chases. Money that is not late yet is kept apart from money that is.'} />
+      <PageHeader eyebrow="Accounts" title={tab === 'owe' ? 'Money to Pay' : tab === 'owed' ? 'Money to Receive' : tab === 'outside' ? 'Not in Accounts Yet' : 'Retention Money'}
+        description={tab === 'owe' ? 'Every approved supplier and contractor bill still to be paid. Accounts pay them - through Payment Approvals when that is switched on.' : tab === 'outside' ? 'Costs and deposits recorded with the machines, hires, tenders and work orders that the bank book and ledgers do not have. Bring each one in here.' : 'Who owes what today, and the retention nobody chases. Money that is not late yet is kept apart from money that is.'} />
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <Tabs label="View" value={tab} onChange={setTab} items={[{ value: 'owe', label: 'Money to pay' }, { value: 'owed', label: 'Money to receive' }, { value: 'retention', label: 'Retention money' }]} />
+        <Tabs label="View" value={tab} onChange={setTab} items={[{ value: 'owe', label: 'Money to pay' }, { value: 'owed', label: 'Money to receive' }, { value: 'retention', label: 'Retention money' }, { value: 'outside', label: `Not in Accounts yet${outside.data?.summary.count ? ` (${outside.data.summary.count})` : ''}` }]} />
         <div className="w-64"><Select aria-label="Project" value={site} onChange={(e) => setSite(e.target.value)} placeholder="All projects" options={sites.map((p) => ({ value: p, label: p }))} /></div>
-        {site && tab !== 'retention' && <span className="text-sm text-muted-foreground">{site}: <strong className="tabular text-foreground">{formatINR(siteTotal)}</strong> {tab === 'owe' ? 'to pay' : 'to receive'}</span>}
+        {site && (tab === 'owe' || tab === 'owed') && <span className="text-sm text-muted-foreground">{site}: <strong className="tabular text-foreground">{formatINR(siteTotal)}</strong> {tab === 'owe' ? 'to pay' : 'to receive'}</span>}
       </div>
 
       {tab === 'owed' && (
@@ -234,6 +237,7 @@ export default function OwedPage() {
           <InTheirFavour parties={pay.data?.parties ?? []} credits={pay.data?.credits ?? []} who="Party" favour="ours" />
         </>
       )}
+      {tab === 'outside' && <OutsideTab onSite={(r) => !site || siteOf(r.project) === site} />}
       {tab === 'retention' && (
         <>
           <StatGrid>

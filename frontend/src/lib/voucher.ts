@@ -1,7 +1,7 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BookOpen, Receipt, Wallet, type LucideIcon } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, BookOpen, Landmark, Receipt, Wallet, type LucideIcon } from 'lucide-react'
 
 /** The kinds of voucher accounts passes, as Tally names them, and the right each needs - the same rights the forms already ask. */
-export type VoucherKind = 'payment' | 'receipt' | 'contra' | 'expense' | 'income' | 'journal'
+export type VoucherKind = 'payment' | 'receipt' | 'contra' | 'expense' | 'income' | 'tax' | 'journal'
 
 export interface VoucherType {
   kind: VoucherKind
@@ -21,6 +21,7 @@ export const VOUCHER_TYPES: VoucherType[] = [
   { kind: 'contra', label: 'Contra', hint: 'Cash drawn from the bank, paid in, or moved between accounts.', key: 'c', icon: ArrowLeftRight, perm: 'bills.pay' },
   { kind: 'expense', label: 'Expense', hint: 'Diesel, transport, site sundries - money out with no bill behind it.', key: 'e', icon: Wallet, perm: 'bills.pay' },
   { kind: 'income', label: 'Other receipt', hint: 'Scrap sold, interest, a deposit back - money in with no bill of ours.', key: 'o', icon: Receipt, perm: 'bills.pay' },
+  { kind: 'tax', label: 'Tax payment', hint: 'TDS, GST, PF or ESI paid to the government. Clears what is owed; not an expense.', key: 't', icon: Landmark, perm: 'bills.pay' },
   { kind: 'journal', label: 'Journal', hint: 'An adjustment between ledgers that moves no money. The Master approves it.', key: 'j', icon: BookOpen, perm: 'accounts.manage' },
 ]
 

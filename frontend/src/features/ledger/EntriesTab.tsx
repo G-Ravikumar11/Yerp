@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { DataTable, type TableColumn } from '@/components/data/DataTable'
 import { FilterBar, useListFilters } from '@/components/data/filters'
-import { ArrowLeftRight, Download, FileText, MinusCircle, PlusCircle } from 'lucide-react'
+import { ArrowLeftRight, Download, FileText, Landmark, MinusCircle, PlusCircle } from 'lucide-react'
 import { Button, ConfirmDialog, Stat, StatGrid } from '@/components/ui'
 import { projectLabel, useProjects } from '@/api/projects'
 import { entryAgainst, ledgerKeys, PARTY_LABEL, useEntries, voidEntry, voucherUrl, type Entry } from '@/api/ledger'
@@ -11,6 +11,7 @@ import { formatDate } from '@/lib/format'
 import { cn, compactINR, formatINR } from '@/lib/utils'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
 import { ExpenseModal, TransferModal } from './VoucherModals'
+import { TaxPaymentModal } from './TaxPaymentModal'
 import { useCardViews } from '@/components/data/cardViews'
 /** Every receipt, payment, expense and transfer, newest first, each with its voucher. A wrong one is voided - kept, struck
     through, and the bill goes back to owing. */
@@ -19,6 +20,7 @@ export function EntriesTab({ job = 0 }: { job?: number }) {
   const q = useEntries()
   const [voiding, setVoiding] = useState<Entry | null>(null)
   const [voucher, setVoucher] = useState<'expense' | 'income' | null>(null)
+  const [paidTax, setPaidTax] = useState(false)
   const [transferring, setTransferring] = useState(false)
   const act = useAction((a: { e: Entry; reason: string }) => voidEntry(a.e.id, a.reason), { invalidate: [ledgerKeys.all, ['owed']], onSuccess: () => setVoiding(null) })
   // One project's: only the entries charged to it.
@@ -66,6 +68,7 @@ export function EntriesTab({ job = 0 }: { job?: number }) {
           <>
             <Button size="sm" onClick={() => setVoucher('expense')}><MinusCircle /> Expense voucher</Button>
             <Button size="sm" variant="outline" onClick={() => setVoucher('income')}><PlusCircle /> Other receipt</Button>
+            <Button size="sm" variant="outline" onClick={() => setPaidTax(true)}><Landmark /> Tax payment</Button>
             <Button size="sm" variant="outline" onClick={() => setTransferring(true)}><ArrowLeftRight /> Bank / cash transfer</Button>
           </>
         )}
@@ -81,6 +84,7 @@ export function EntriesTab({ job = 0 }: { job?: number }) {
       <FilterBar filters={filters} placeholder="Search by number, party, bill or reference..." />
       {cards.note}
       <DataTable label="Receipts and payments" rows={cards.of(filters.filtered)} columns={columns} rowKey={(e) => e.id} loading={q.isPending} empty={filters.active ? 'Nothing matches those filters.' : 'Nothing received or paid yet. Record it from a bill, or on account from the Parties tab.'} />
+      {paidTax && <TaxPaymentModal onClose={() => setPaidTax(false)} />}
       <ExpenseModal kind={voucher} onClose={() => setVoucher(null)} />
       <TransferModal open={transferring} onClose={() => setTransferring(false)} />
       <ConfirmDialog open={!!voiding} onOpenChange={(o) => !o && setVoiding(null)} title={`Void ${voiding?.number ?? ''}?`} description={voiding?.doc_type === 'contra' ? 'It is kept, struck through, and taken out of both accounts.' : voiding?.doc_type === 'payroll_month' ? 'It is kept, struck through, and the payroll month goes back to Approved, to be marked paid again.' : 'It is kept, struck through, and the bill goes back to owing.'} confirmLabel="Void it" tone="danger" reason={{ label: 'Why is this being voided?', required: true }} loading={act.isPending} onConfirm={(reason) => { if (voiding) act.mutate({ e: voiding, reason }) }} />

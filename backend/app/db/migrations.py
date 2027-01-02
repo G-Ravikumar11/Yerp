@@ -285,6 +285,8 @@ BILL_GST_COLUMNS = (
 ACCOUNTS_COLUMNS = (
     # (table, column, type) - the accounts vouchers: an expense or sundry receipt's head, and the other leg of a transfer.
     ("money_entries", "head", "VARCHAR DEFAULT ''"), ("money_entries", "pair_id", "INTEGER"),
+    # A plant expense's or a formwork hire's payment made in Accounts, on the supplier bill it was brought in on.
+    ("plant_expense_payments", "bill_id", "INTEGER"), ("formwork_payments", "bill_id", "INTEGER"),
     # A payment request raised by one of the Master's colleagues, who may not then approve it themselves.
     ("payment_requests", "requested_by_member", "INTEGER"),
     # A site's cash box: its site, who holds it, and its float.

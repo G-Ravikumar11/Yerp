@@ -346,6 +346,15 @@ class AdvanceDoc:
         self.order = order
 
 
+class EmdDoc:
+    """A tender's earnest money, as something paid out ("emd") and received back ("emd_return")."""
+
+    def __init__(self, lead, doc_type):
+        self.id, self.lead, self.status = lead.id, lead, lead.status
+        self.client_id = lead.client_id
+        self.number = "%s EMD%s" % (lead.number or "Tender", " returned" if doc_type == "emd_return" else "")
+
+
 def _doc_for(db, client_id, doc_type, doc_id):
     """The bill an entry settles, what it is worth, and who it is with."""
     if doc_type == "sub_advance":
@@ -416,6 +425,17 @@ def _doc_for(db, client_id, doc_type, doc_id):
         party_type, party, party_id = release_party(db, r)
         return (r, money(r.net_amount), "IN" if r.side == "client" else "OUT",
                 party_type, party, party_id, r.job_id)
+    if doc_type in ("emd", "emd_return"):
+        from app.services.crm import lead_or_404
+        from app.services.into_books import NO_CASH_EMD, emd_state
+        l = lead_or_404(db, client_id, doc_id)
+        if (l.emd_mode or "") in NO_CASH_EMD:
+            raise HTTPException(409, "The EMD on %s is %s: no money moves on it." % (l.number, "a bank guarantee" if l.emd_mode == "BG" else "exempt"))
+        out = emd_state(db, client_id, l)[0]
+        if doc_type == "emd_return" and out <= 0:
+            raise HTTPException(409, "No EMD was paid on %s in the books, so none can come back." % l.number)
+        return (EmdDoc(l, doc_type), money(l.emd_amount) if doc_type == "emd" else out, "OUT" if doc_type == "emd" else "IN", "other",
+                l.customer_name or l.title or l.number, None, None)
     raise HTTPException(400, "Unknown document type: %s" % doc_type)
 
 
@@ -426,6 +446,9 @@ def already_settled(db, client_id, doc_type, doc, worth):
     mark said: paying such a bill again from the ledger paid it twice - a 1.18 lakh supplier bill marked paid on the
     Bills screen could be paid another 1.18 lakh under Ledgers & Bank."""
     got = settled_on(db, client_id, doc_type, doc.id)
+    if doc_type in ("emd", "emd_return"):
+        from app.services.into_books import emd_state
+        return emd_state(db, client_id, doc.lead)[0 if doc_type == "emd" else 1]      # with what accounts say was entered by hand
     if doc_type in ("ra_bill", "sub_bill") and (doc.status or "") == "PAID" and not got:
         return worth
     if doc_type == "supplier_bill":
@@ -475,6 +498,20 @@ def _settle_doc(db, client_id, doc_type, doc, worth, on):
         doc.status = "Paid" if full else ("Partially Paid" if got > 0 else
                                           ("Approved" if (doc.approval_status or "") == "approved"
                                            else "Awaiting Payment"))
+        from app.services.into_books import show_payments
+        show_payments(db, doc, worth)
+    elif doc_type in ("emd", "emd_return"):
+        # The tender shows what the bank book says: the day the deposit went, and the day it came back.
+        last = db.query(models.DBMoneyEntry).filter(
+            models.DBMoneyEntry.client_id == client_id, models.DBMoneyEntry.doc_type == doc_type, models.DBMoneyEntry.doc_id == doc.id,
+            models.DBMoneyEntry.voided.is_(False)).order_by(models.DBMoneyEntry.paid_on.desc(), models.DBMoneyEntry.id.desc()).first()
+        day = (last.paid_on or "") if last is not None and full else ""
+        if doc_type == "emd":
+            doc.lead.emd_paid_on = day
+            if last is not None and last.reference:
+                doc.lead.emd_reference = last.reference
+        else:
+            doc.lead.emd_returned_on = day
     return got
 
 
@@ -608,6 +645,11 @@ def _doc_for_any(db, client_id, doc_type, doc_id):
         if not m:
             raise HTTPException(404, "Payroll month not found")
         return m, money(sum(p.net_pay or 0 for p in payslips_of(db, client_id, m.month)))
+    if doc_type in ("emd", "emd_return"):
+        from app.services.crm import lead_or_404
+        from app.services.into_books import emd_state
+        l = lead_or_404(db, client_id, doc_id)
+        return EmdDoc(l, doc_type), (money(l.emd_amount) if doc_type == "emd" else emd_state(db, client_id, l)[0])
     if doc_type != "supplier_bill":
         # Anything else used to be looked up as a supplier bill and fell over on the missing row.
         raise HTTPException(400, "Unknown document type: %s" % doc_type)

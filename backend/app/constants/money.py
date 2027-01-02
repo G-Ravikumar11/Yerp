@@ -64,12 +64,19 @@ EXPENSE_HEADS = (
     "Telephone & internet", "Professional & legal fees", "Bank charges", LOAN_INTEREST_HEAD, "Insurance", "Taxes & govt fees",
     "Security", "Office expenses", "Other expenses",
 )
+# Taxes and dues paid over to the government, and the books' ledger each one clears (services/tally.py). Never an expense: the
+# contractor's bill, the payslip and the GST on the bills have counted the cost already, so paid as one it was counted twice.
+STATUTORY_HEADS = {
+    "TDS on contractors": "tds_payable", "TDS on salaries": "salary_tds", "GST": "gst_paid", "Provident Fund (PF)": "pf_payable",
+    "ESI": "esi_payable", "Professional tax": "pt_payable", "Labour cess": "labour_cess",
+}
 # Money that comes in with no bill of ours behind it.
 INCOME_HEADS = ("Scrap sale", "Interest received", "Deposit refunded", "Insurance claim", "Rent received", "Other income")
 # Vouchers that are nobody's account: an expense or a sundry receipt, and money moved between our own bank and cash
 # (a contra). They are in the bank book and the day's vouchers, never in a party's ledger.
 # A loan is not a party: its instalments and the money received on it are in the bank book and on the loan's own ledger.
 # Nor are the month's salaries, paid in one sum: each person's share is on their payslip.
-NO_PARTY_DOCS = ("expense", "income", "contra", "loan_instalment", "loan_disbursal", "payroll_month")
+# Nor is a tax paid over: it was deducted or charged already, and clears what is owed to the department.
+NO_PARTY_DOCS = ("expense", "income", "contra", "loan_instalment", "loan_disbursal", "payroll_month", "statutory")
 
 ASSET_STATUSES = ("Available", "Deployed", "Under repair", "Disposed")

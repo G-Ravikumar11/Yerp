@@ -6,6 +6,7 @@ import { owedKeys, useOwedPayables, useOwedReceivables } from '@/api/owed'
 import { useJournals } from '@/api/journals'
 import { bookKeys } from '@/api/books'
 import { ExpenseModal, TransferModal } from '@/features/ledger/VoucherModals'
+import { TaxPaymentModal } from '@/features/ledger/TaxPaymentModal'
 import { OnAccountModal } from '@/features/ledger/OnAccountModal'
 import { PayModal } from '@/features/money/PayModal'
 import { JournalModal } from '@/features/money/JournalModal'
@@ -79,6 +80,7 @@ export default function NewVoucher() {
 
   if (kind === 'contra') return <TransferModal open onClose={hide} invalidate={REFRESH} />
   if (kind === 'expense' || kind === 'income') return <ExpenseModal kind={kind} onClose={hide} />
+  if (kind === 'tax') return <TaxPaymentModal onClose={hide} />
   if (kind === 'journal') return <JournalFlow onClose={hide} />
 
   // Payment or receipt.

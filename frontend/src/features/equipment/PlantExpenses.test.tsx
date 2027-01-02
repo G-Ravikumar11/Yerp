@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui'
@@ -15,7 +16,6 @@ const rows = [
   { ...base, id: 9, number: 'FU-0009', source: 'fuel', category: 'Fuel and diesel', amount: 5000, invoice_no: 'FV-1', approval_status: 'Recorded', approval_label: 'Recorded', payment_status: 'Not tracked', paid: null, remaining: null, payment_note: 'Payment is not recorded in the Fuel register' },
 ]
 const calls: Record<string, unknown>[] = []
-const payExpense = vi.fn(async () => ({ message: 'Payment recorded' }))
 const submitExpense = vi.fn(async () => ({ message: 'Submitted' }))
 vi.mock('@/api/plant', async (orig) => ({
   ...(await orig<typeof import('@/api/plant')>()),
@@ -24,7 +24,6 @@ vi.mock('@/api/plant', async (orig) => ({
     const shown = rows.filter((x) => !r.category || x.category === r.category)
     return { data: { expenses: shown, categories: ['Spare parts', 'Other'], all_categories: ['Spare parts', 'Other', 'Fuel and diesel'], by_category: { 'Spare parts': 10000, Other: 900, 'Fuel and diesel': 5000 }, total: 0, total_all: 15900 }, isPending: false, isError: false }
   },
-  payExpense: (...a: unknown[]) => payExpense(...(a as [])),
   submitExpense: (...a: unknown[]) => submitExpense(...(a as [])),
   useMachines: () => ({ data: { machines: [] } }),
 }))
@@ -34,11 +33,11 @@ vi.mock('./plantParts', async (orig) => ({ ...(await orig<typeof import('./plant
 
 import { Expenses } from './PlantRentals'
 
-const draw = () => render(<QueryClientProvider client={new QueryClient()}><TooltipProvider><Expenses /></TooltipProvider></QueryClientProvider>)
+const draw = () => render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><TooltipProvider><Expenses /></TooltipProvider></MemoryRouter></QueryClientProvider>)
 const line = (number: string) => screen.getByText(number).closest('tr') as HTMLElement
 
 describe('Equipment expenses', () => {
-  beforeEach(() => { calls.length = 0; rights = ['stores.manage', 'site.signoff']; payExpense.mockClear(); submitExpense.mockClear() })
+  beforeEach(() => { calls.length = 0; rights = ['stores.manage', 'site.signoff']; submitExpense.mockClear() })
 
   it('a category card filters the list, the same card or Total shows everything again', async () => {
     const user = userEvent.setup()
@@ -66,7 +65,8 @@ describe('Equipment expenses', () => {
     expect(within(line('EXP-0002')).getByRole('button', { name: 'Approve' })).toBeInTheDocument()
     expect(within(line('EXP-0002')).getByText('Submitted')).toBeInTheDocument()
     const approved = line('EXP-0003')
-    expect(within(approved).getByRole('button', { name: 'Pay' })).toBeInTheDocument()
+    expect(within(approved).queryByRole('button', { name: 'Pay' })).toBeNull()
+    expect(within(approved).getByText('Paid by Accounts')).toBeInTheDocument()
     expect(within(approved).queryByRole('button', { name: 'Edit' })).toBeNull()
     expect(within(approved).getByText('Part paid')).toBeInTheDocument()
     expect(within(line('FU-0009')).getByText('Payment is not recorded in the Fuel register')).toBeInTheDocument()
@@ -96,20 +96,10 @@ describe('Equipment expenses', () => {
     expect(submitExpense).toHaveBeenCalledWith(1)
   })
 
-  it('a payment goes with one key, the same on a second click', async () => {
-    const user = userEvent.setup()
+  it('sends whoever sees the accounts to where it is paid', () => {
+    rights = ['stores.manage', 'bills.view_all']
     draw()
-    await user.click(within(line('EXP-0003')).getByRole('button', { name: 'Pay' }))
-    const amount = screen.getByLabelText('Amount')
-    expect(amount).toHaveValue('3000')
-    await user.clear(amount)
-    await user.type(amount, '1500')
-    await user.click(screen.getByRole('button', { name: 'Record payment' }))
-    expect(payExpense).toHaveBeenCalledTimes(1)
-    const [id, b, key] = payExpense.mock.calls[0] as unknown as [number, { amount: number }, string]
-    expect(id).toBe(3)
-    expect(b.amount).toBe(1500)
-    expect(key).toBeTruthy()
+    expect(within(line('EXP-0003')).getByRole('link', { name: 'Pay in Accounts' })).toHaveAttribute('href', '/money/owed?tab=outside')
   })
 
   it('the expense form no longer asks for payment', async () => {

@@ -37,7 +37,7 @@ import re
 from xml.sax.saxutils import escape, quoteattr
 
 from app import models
-from app.constants.money import LOAN_INTEREST_HEAD as INTEREST_HEAD
+from app.constants.money import LOAN_INTEREST_HEAD as INTEREST_HEAD, STATUTORY_HEADS
 from app.core.currency import money
 from app.core.gst import GST_STATES, our_state, state_from_gstin, supply_state_for_job
 from app.core.tenant_settings import tenant_setting
@@ -66,6 +66,7 @@ LEDGERS = {
     "subcontract": ("Subcontract Charges", "Direct Expenses", True),
     "tds_payable": ("TDS Payable - Contractors", "Duties & Taxes", False),
     "labour_cess": ("Labour Cess Payable", "Duties & Taxes", False),
+    "gst_paid": ("GST Paid", "Duties & Taxes", False),
     "retention_payable": ("Retention Money Payable", "Current Liabilities", False),
     "contractor_advance": ("Mobilisation Advance to Contractors", "Loans & Advances (Asset)", False),
     "contractor_recoveries": ("Recoveries from Contractors", "Direct Incomes", True),
@@ -89,7 +90,7 @@ LABELS = {
     "client_advance": "Mobilisation advance from clients", "client_deductions": "Other deductions by clients",
     "purchases": "Supplier bills", "input_gst": "GST on supplier bills (supplier's state not known)",
     "input_cgst": "Input CGST", "input_sgst": "Input SGST", "input_igst": "Input IGST", "subcontract": "Contractors' work",
-    "tds_payable": "TDS deducted from contractors", "labour_cess": "Labour cess deducted", "retention_payable": "Retention held from contractors",
+    "tds_payable": "TDS deducted from contractors", "labour_cess": "Labour cess deducted", "gst_paid": "GST paid to the government", "retention_payable": "Retention held from contractors",
     "contractor_advance": "Mobilisation advance to contractors", "contractor_recoveries": "Other recoveries from contractors",
     "unassigned_bank": "Payments with no bank account recorded", "cash": "Cash paid with no cash box recorded",
     "fixed_assets": "Fixed assets (book value)", "depreciation": "Depreciation on fixed assets",
@@ -364,6 +365,11 @@ class Books:
                 continue
             if e.doc_type == "payroll_month":
                 self.add("Payment", e.number, e.paid_on, "%s paid%s" % (e.party_name, ref), [(self.std("salaries_payable"), amt), (here, -amt)], remote)
+                continue
+            if e.doc_type == "statutory":
+                # It clears what was deducted or charged: no expense, and no party of its own.
+                self.add("Payment", e.number, e.paid_on, "%s paid%s%s" % (e.head, ref, (". " + e.note) if e.note else ""),
+                         [(self.std(STATUTORY_HEADS.get(e.head, "suspense")), amt), (here, -amt)], remote)
                 continue
             if e.doc_type in ("expense", "income"):
                 ledger = self.head(e.head, income=e.doc_type == "income")
@@ -811,13 +817,11 @@ class Books:
         note("Payslips", [p.gross_pay or 0 for month, slips in self._payslips_by_month().items() if month not in released
                           for p in slips if inside(month + "-28")],
              "Their month has not been approved in Payroll.", "/people/payroll")
-        plant = [x.amount or 0 for x in self.db.query(models.DBPlantFuel).filter(models.DBPlantFuel.client_id == c).all() if inside(x.filled_at)]
-        plant += [x.amount or 0 for x in self.db.query(models.DBPlantExpense).filter(models.DBPlantExpense.client_id == c).all()
-                  if inside(x.spent_on)]
-        plant += [x.amount or 0 for x in self.db.query(models.DBPlantRentalInvoice).filter(models.DBPlantRentalInvoice.client_id == c).all() if inside(x.invoice_date)]
+        from app.services.into_books import waiting
+        plant = [r["waiting"] for r in waiting(self.db, c)["rows"] if r["action"] == "bill" and not r["running"] and inside(r["date"])]
         note("Plant fuel, hire and running costs", plant,
-             "Project costs kept in the plant registers. Not sent: the supplier's bill for them is what goes across, so they are not counted twice.",
-             "/projects/equipment")
+             "Recorded with the machines and not in Accounts yet. Draw the supplier's bill from them, or mark them as already entered.",
+             "/money/owed?tab=outside")
         return out
 
     def rows(self):

@@ -178,6 +178,7 @@ class DBPlantExpensePayment(Base):
     expense_id = Column(Integer, ForeignKey("plant_expenses.id"), nullable=False, index=True)
     amount = Column(Float, default=0.0)
     paid_on = Column(String, default="")
+    bill_id = Column(Integer, nullable=True, index=True)     # the supplier bill in Accounts it was paid on; none: written here before payments moved there
     reference = Column(String, default="")
     recorded_by = Column(String, default="")
     created_at = Column(String, default=_now)
@@ -296,6 +297,7 @@ class DBFormworkPayment(Base):
     hire_id = Column(Integer, ForeignKey("formwork_hires.id"), nullable=False, index=True)
     paid_on = Column(String, default="")
     amount = Column(Float, default=0.0)
+    bill_id = Column(Integer, nullable=True, index=True)     # the supplier bill in Accounts it was paid on; none: written here before payments moved there
     reference = Column(String, default="")
     recorded_by = Column(String, default="")
     created_at = Column(String, default=_now)

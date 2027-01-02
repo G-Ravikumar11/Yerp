@@ -97,6 +97,15 @@ def accounts_items(db, client, today=None):
             "%s made and not yet marked paid. If the bank has paid, mark it so the payments reach the bank book; if not, close it."
             % ", ".join(b.number for b in files[:4]), "bank-payments-view", 0.0, len(files))
 
+    # --- raised outside Accounts and not in the books ------------------------------------------------------------------
+    from app.services.into_books import waiting
+    outside = [r for r in waiting(db, cid)["rows"] if r["late"] and r["date"] and r["date"] <= today.isoformat()]
+    if outside:
+        add("not_in_books", "action", "Costs not in Accounts yet",
+            "%d item%s (%s) recorded on the machines, hires and tenders %s not in the bank book or the ledgers; the oldest is from %s. Bring them in, or mark what was entered by hand."
+            % (len(outside), _s(len(outside)), inr(sum(r["waiting"] for r in outside)), "is" if len(outside) == 1 else "are", outside[0]["date"]),
+            "outside-view", sum(r["waiting"] for r in outside), len(outside))
+
     # --- waiting on a decision -------------------------------------------------------------------------------------------
     pending = db.query(DBJournal).filter(DBJournal.client_id == cid, DBJournal.status == "PENDING").all()
     if pending:

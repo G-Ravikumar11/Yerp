@@ -4,6 +4,7 @@ import io
 from datetime import date, timedelta
 
 from conftest import make_employee
+from into_accounts import bill_up, pay_bill
 from test_site_access import signed_in
 
 
@@ -262,16 +263,18 @@ def test_a_hire_is_agreed_extended_billed_paid_and_returned(tenant):
     e = person(tenant)
     log(tenant, m, e, log_date=day(-5))
     inv = tenant.post("/api/plant/rentals/%d/invoices" % rid, json={"invoice_no": "SSC-INV-9", "invoice_date": day(-1), "period_from": day(-20), "period_to": day(-1),
-                                                                    "billed_hours": 10, "amount": 18000, "paid": 5000, "paid_on": day(-1)})
+                                                                    "billed_hours": 10, "amount": 18000})
     assert inv.status_code == 200, inv.text
     assert tenant.post("/api/plant/rentals/%d/invoices" % rid, json={"invoice_no": "ssc-inv-9", "amount": 1}).status_code == 409
     row = tenant.get("/api/plant/rentals").json()["rentals"][0]
-    assert (row["billed"], row["paid"], row["outstanding"]) == (18000.0, 5000.0, 13000.0)
+    assert (row["billed"], row["paid"], row["outstanding"]) == (18000.0, 0.0, 18000.0)
     assert (row["used_hours"], row["billed_hours"], row["hours_gap"]) == (8.0, 10.0, 2.0)
     assert row["provider"]["mobile"] == "9849012345" and row["status"] == "Active"
     iid = row["invoices"][0]["id"]
-    assert tenant.post("/api/plant/rental-invoices/%d/payment" % iid, json={"amount": 20000}).status_code == 400
-    assert tenant.post("/api/plant/rental-invoices/%d/payment" % iid, json={"amount": 13000, "payment_ref": "NEFT 1"}).status_code == 200
+    assert tenant.post("/api/plant/rental-invoices/%d/payment" % iid, json={"amount": 1000}).status_code == 409      # paid from Accounts
+    b = bill_up(tenant, "hire:%d" % iid)
+    assert pay_bill(tenant, b["id"], 20000).status_code == 400
+    assert pay_bill(tenant, b["id"], 18000, reference="NEFT 1").status_code == 200
     assert tenant.post("/api/plant/rentals/%d/extend" % rid, json={"to_date": day(1)}).status_code == 400
     assert tenant.post("/api/plant/rentals/%d/extend" % rid, json={"to_date": day(10), "reason": "Slab delayed"}).status_code == 200
     row = tenant.get("/api/plant/rentals").json()["rentals"][0]

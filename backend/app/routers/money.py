@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.db import get_db, get_read_db
 
-from app.constants.money import COST_CATEGORIES, EXPENSE_HEADS, INCOME_HEADS, MONEY_MODES, PARTY_TYPES
+from app.constants.money import COST_CATEGORIES, EXPENSE_HEADS, INCOME_HEADS, MONEY_MODES, PARTY_TYPES, STATUTORY_HEADS
 from app.constants.projects import JOB_FINISHED
 from app.core.audit import log_audit
 from app.core.auth import (
@@ -888,6 +888,13 @@ def record_money(body: MoneyIn, request: Request, db: Session = Depends(get_db))
             gst_rate = expense_gst(tax, body.gst_rate)
             from app.services.money import payee_bank_details
             payee = payee_bank_details(mode, body.payee_bank, body.payee_account, body.payee_ifsc)
+    elif doc_type == "statutory":
+        # TDS, GST, PF, ESI and the like paid over: it clears what is owed to the department, and is nobody's expense.
+        head = preq.statutory_head(body.head)
+        direction, party_type, party_id, doc_number, job_id = "OUT", "other", None, "", None
+        party_name = (body.party_name or "").strip() or head
+        if mode != "Adjustment" and not (body.reference or "").strip():
+            raise HTTPException(400, "Give the challan number (or the bank's reference): it is the proof the tax was paid.")
     elif doc_type != "on_account":
         if not body.doc_id:
             raise HTTPException(400, "Which bill is this against?")
@@ -958,7 +965,7 @@ def record_money(body: MoneyIn, request: Request, db: Session = Depends(get_db))
     approved = None
     if body.request_id:
         approved = preq.use_for_payment(db, client.id, body.request_id, doc_type, doc.id if doc else None, amount, party_name, job_id,
-                                    head=head if doc_type == "expense" else None)
+                                    head=head if doc_type in ("expense", "statutory") else None)
     elif direction == "OUT" and preq.needs_request(db, client.id, session_employee(request, db), amount, so_far=so_far):
         raise HTTPException(409, "Payments are approved before they are made: send it for approval "
                                  "(a payment request), and pay it once it is approved.")
@@ -1563,7 +1570,7 @@ def money_heads(request: Request, db: Session = Depends(get_read_db)):
     """The heads an expense voucher or a sundry receipt is booked under."""
     require_items_access(request, db, "bills.view_all")
     from app.core.gst import GST_STATES
-    return {"expense": list(EXPENSE_HEADS), "income": list(INCOME_HEADS),
+    return {"expense": list(EXPENSE_HEADS), "income": list(INCOME_HEADS), "statutory": list(STATUTORY_HEADS),
             "states": sorted(({"value": code, "label": name} for code, name in GST_STATES.items()), key=lambda s: s["label"])}
 
 
