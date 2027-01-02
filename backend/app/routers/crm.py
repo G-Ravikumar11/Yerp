@@ -1148,7 +1148,15 @@ def create_lead(body: LeadIn, request: Request, db: Session = Depends(get_db)):
 def update_lead(lead_id: int, body: LeadIn, request: Request, db: Session = Depends(get_db)):
     client, _, _ = wo_actor(request, db, "billing.manage")
     l = lead_or_404(db, client.id, lead_id)
+    from app.services.crm import settled_on
+    was = (l.emd_amount, l.emd_mode, l.emd_paid_on, l.emd_reference)
+    in_books = settled_on(db, client.id, "emd", l.id) > 0
     _apply_lead(l, body)
+    if in_books:
+        # The bank book has the deposit: when it was paid, and how much it is, are Accounts' to change.
+        if money(l.emd_amount) != money(was[0]) or (l.emd_mode or "") != (was[1] or ""):
+            raise HTTPException(409, "The EMD on %s was paid from Accounts. Void that payment first to change its amount or mode." % l.number)
+        l.emd_paid_on, l.emd_reference = was[2], was[3]
     db.commit()
     return {"ok": True, "lead": lead_dict(db, l)}
 
@@ -1242,7 +1250,7 @@ def emd_returned(lead_id: int, body: EmdReturnIn, request: Request, db: Session 
     l.emd_returned_on = (body.returned_on or datetime.now().strftime("%Y-%m-%d"))[:10]
     _log_lead(db, client.id, l, "Status", "EMD of %s returned. %s" % (inr(l.emd_amount), body.note or ""), actor_name)
     db.commit()
-    return {"ok": True, "message": "EMD on %s marked returned." % l.number}
+    return {"ok": True, "message": "EMD on %s marked returned. Accounts record the money when it reaches the bank." % l.number}
 
 
 @router.get("/api/leads-emd")

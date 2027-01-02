@@ -4,7 +4,7 @@ import { DataTable, type TableColumn } from '@/components/data/DataTable'
 import { FilesModal } from '@/components/data/FilesModal'
 import { Badge, Button, Card, ConfirmDialog, Field, Input, Modal, NumField, Select, Textarea } from '@/components/ui'
 import {
-  addRentalInvoice, createRental, decideExpense, expensesExport, extendRental, payExpense, payRentalInvoice, plantKeys, removeExpense, returnRental, saveExpense, saveProvider,
+  addRentalInvoice, createRental, decideExpense, expensesExport, extendRental, plantKeys, removeExpense, returnRental, saveExpense, saveProvider,
   submitExpense, useExpenseHistory, useExpenses, useProvider, useProviders, useRentals, type Expense, type Provider, type Rental, type RentalInvoice, type ReturnDetails,
 } from '@/api/plant'
 import { useAction } from '@/lib/mutate'
@@ -12,6 +12,7 @@ import { useSession } from '@/lib/session'
 import { formatDate, today } from '@/lib/format'
 import { formatINR } from '@/lib/utils'
 import { FormFoot, LoadError, MachineSelect, RangeBar, usePaged } from './plantParts'
+import { PaidInAccounts } from '@/features/owed/PaidInAccounts'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
 import { RentalVerification } from './PlantChecks'
 import { billLabel, billTone, PAYMENT_TONE } from './rentalLabels'
@@ -108,7 +109,6 @@ function RentalDetail({ rental: r, manage, onClose }: { rental: Rental | null; m
   const [extending, setExtending] = useState(false)
   const [returning, setReturning] = useState(false)
   const [billing, setBilling] = useState(false)
-  const [paying, setPaying] = useState<RentalInvoice | null>(null)
   const [files, setFiles] = useState(false)
   const [billFiles, setBillFiles] = useState<RentalInvoice | null>(null)
   const back = useAction((b: ReturnDetails) => returnRental(r!.id, b), { invalidate: [plantKeys.all], success: (x) => x.message, onSuccess: () => setReturning(false) })
@@ -132,7 +132,7 @@ function RentalDetail({ rental: r, manage, onClose }: { rental: Rental | null; m
           <section><h3 className="mb-2 text-sm font-semibold">Invoices</h3>
             {r.invoices.length === 0 ? <p className="text-[13px] text-muted-foreground">No invoice yet.</p> : (
               <div className="overflow-x-auto rounded-lg border border-border"><table aria-label="Rental invoices" className="w-full text-[13px]"><thead className="bg-surface text-left text-xs text-muted-foreground"><tr><th className="px-3 py-2">Invoice</th><th className="px-3">Period</th><th className="px-3 text-right">Hours</th><th className="px-3 text-right">Amount</th><th className="px-3">Check</th><th className="px-3 text-right">Paid</th><th className="px-3 text-right">Outstanding</th><th /></tr></thead>
-                <tbody>{r.invoices.map((i) => <tr key={i.id} className="border-t border-border"><td className="px-3 py-2">{i.invoice_no}<div className="text-xs text-muted-foreground">{formatDate(i.invoice_date)}</div></td><td className="px-3">{i.period_from && `${formatDate(i.period_from)} - ${formatDate(i.period_to)}`}</td><td className="px-3 text-right tabular">{i.billed_hours}</td><td className="px-3 text-right tabular">{formatINR(i.amount)}{i.expected != null && <div className="text-xs text-muted-foreground">expected {formatINR(i.expected)}</div>}</td><td className="px-3"><Badge tone={billTone(billLabel(i.check, i.verification_status))} dot>{billLabel(i.check, i.verification_status)}</Badge>{i.verified_by && <div className="text-xs text-muted-foreground">{i.verified_by}, {formatDate(i.verified_on)}</div>}<div className="text-xs text-muted-foreground">{i.payment_status}</div></td><td className="px-3 text-right tabular">{formatINR(i.paid)}{i.paid_on && <div className="text-xs text-muted-foreground">{formatDate(i.paid_on)} {i.payment_ref}</div>}</td><td className="px-3 text-right tabular font-semibold">{formatINR(i.outstanding)}</td><td className="px-3 text-right"><span className="inline-flex gap-1"><Button size="sm" variant="ghost" aria-label={`Invoice copy and documents for ${i.invoice_no}`} onClick={() => setBillFiles(i)}><Paperclip /></Button>{manage && i.outstanding > 0 && <Button size="sm" variant="outline" onClick={() => setPaying(i)}>Pay</Button>}</span></td></tr>)}</tbody></table></div>
+                <tbody>{r.invoices.map((i) => <tr key={i.id} className="border-t border-border"><td className="px-3 py-2">{i.invoice_no}<div className="text-xs text-muted-foreground">{formatDate(i.invoice_date)}</div></td><td className="px-3">{i.period_from && `${formatDate(i.period_from)} - ${formatDate(i.period_to)}`}</td><td className="px-3 text-right tabular">{i.billed_hours}</td><td className="px-3 text-right tabular">{formatINR(i.amount)}{i.expected != null && <div className="text-xs text-muted-foreground">expected {formatINR(i.expected)}</div>}</td><td className="px-3"><Badge tone={billTone(billLabel(i.check, i.verification_status))} dot>{billLabel(i.check, i.verification_status)}</Badge>{i.verified_by && <div className="text-xs text-muted-foreground">{i.verified_by}, {formatDate(i.verified_on)}</div>}<div className="text-xs text-muted-foreground">{i.payment_status}</div></td><td className="px-3 text-right tabular">{formatINR(i.paid)}{i.paid_on && <div className="text-xs text-muted-foreground">{formatDate(i.paid_on)} {i.payment_ref}</div>}</td><td className="px-3 text-right tabular font-semibold">{formatINR(i.outstanding)}</td><td className="px-3 text-right"><span className="inline-flex gap-1"><Button size="sm" variant="ghost" aria-label={`Invoice copy and documents for ${i.invoice_no}`} onClick={() => setBillFiles(i)}><Paperclip /></Button>{i.outstanding > 0 && <PaidInAccounts />}</span></td></tr>)}</tbody></table></div>
             )}
           </section>
           <section><h3 className="mb-2 text-sm font-semibold">Agreement history</h3>
@@ -146,7 +146,6 @@ function RentalDetail({ rental: r, manage, onClose }: { rental: Rental | null; m
           </div>
           <ExtendModal open={extending} rental={r} onClose={() => setExtending(false)} />
           <InvoiceModal open={billing} rental={r} onClose={() => setBilling(false)} />
-          <PayModal invoice={paying} onClose={() => setPaying(null)} />
           <ReturnModal open={returning} rental={r} busy={back.isPending} error={back.error?.message} onClose={() => setReturning(false)} onReturn={(b) => back.mutate(b)} />
           {files && <FilesModal type="plant_rental" id={r.id} title={`${r.number} agreement and documents`} onClose={() => setFiles(false)} />}
           {billFiles && <FilesModal type="plant_rental_invoice" id={billFiles.id} title={`Invoice ${billFiles.invoice_no} copy and documents`} onClose={() => setBillFiles(null)} />}
@@ -199,10 +198,10 @@ function ExtendModal({ open, rental: r, onClose }: { open: boolean; rental: Rent
 }
 
 function InvoiceModal({ open, rental: r, onClose }: { open: boolean; rental: Rental; onClose: () => void }) {
-  const [f, setF] = useState({ invoice_no: '', invoice_date: today(), period_from: '', period_to: '', paid_on: '', payment_ref: '' })
-  const [n, setN] = useState({ billed_hours: 0, amount: 0, paid: 0 })
+  const [f, setF] = useState({ invoice_no: '', invoice_date: today(), period_from: '', period_to: '' })
+  const [n, setN] = useState({ billed_hours: 0, amount: 0 })
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }))
-  const ok = f.invoice_no.trim() && n.amount > 0 && n.paid >= 0 && n.paid <= n.amount
+  const ok = f.invoice_no.trim() && n.amount > 0
   const save = useAction(() => addRentalInvoice(r.id, { ...f, ...n }), { invalidate: [plantKeys.all], success: (x) => x.message, onSuccess: onClose })
   return (
     <Modal open={open} onOpenChange={(o) => !o && onClose()} title={`Invoice for ${r.number}`} description={`Used ${r.used_hours} h so far, ${r.billed_hours} h billed.`} size="lg">
@@ -213,20 +212,10 @@ function InvoiceModal({ open, rental: r, onClose }: { open: boolean; rental: Ren
         <Field label="Period from" htmlFor="ri-f"><Input id="ri-f" type="date" value={f.period_from} onChange={set('period_from')} /></Field>
         <Field label="Period to" htmlFor="ri-t"><Input id="ri-t" type="date" min={f.period_from} value={f.period_to} onChange={set('period_to')} /></Field>
         <Field label="Amount billed" htmlFor="ri-a"><NumField id="ri-a" value={n.amount} onValue={(v) => setN((x) => ({ ...x, amount: v }))} /></Field>
-        <Field label="Paid now" htmlFor="ri-p" error={n.paid > n.amount ? 'More than the bill.' : ''}><NumField id="ri-p" value={n.paid} onValue={(v) => setN((x) => ({ ...x, paid: v }))} /></Field>
-        <Field label="Paid on" htmlFor="ri-po"><Input id="ri-po" type="date" value={f.paid_on} onChange={set('paid_on')} /></Field>
-        <Field label="Payment reference" htmlFor="ri-r"><Input id="ri-r" value={f.payment_ref} onChange={set('payment_ref')} /></Field>
+        <p className="text-[13px] text-muted-foreground sm:col-span-3">Accounts pay it: the bill shows up there, and the payment comes back here.</p>
       </div><FormFoot error={save.error?.message} busy={save.isPending} label="Record the invoice" onClose={onClose} onSave={() => ok && save.mutate()} /></>}
     </Modal>
   )
-}
-
-function PayModal({ invoice: i, onClose }: { invoice: RentalInvoice | null; onClose: () => void }) {
-  const [amount, setAmount] = useState(0)
-  const [on, setOn] = useState(today())
-  const [ref, setRef] = useState('')
-  const save = useAction(() => payRentalInvoice(i!.id, amount, on, ref), { invalidate: [plantKeys.all], success: (x) => x.message, onSuccess: onClose })
-  return <Modal open={!!i} onOpenChange={(o) => !o && onClose()} title={i ? `Pay ${i.invoice_no}` : ''} description={i ? `${formatINR(i.outstanding)} outstanding.` : ''}>{i && <><div className="grid gap-4 sm:grid-cols-3"><Field label="Amount" htmlFor="py-a" error={amount > i.outstanding ? 'More than is owed.' : ''}><NumField id="py-a" value={amount} onValue={setAmount} /></Field><Field label="Paid on" htmlFor="py-d"><Input id="py-d" type="date" value={on} onChange={(e) => setOn(e.target.value)} /></Field><Field label="Reference" htmlFor="py-r"><Input id="py-r" value={ref} onChange={(e) => setRef(e.target.value)} /></Field></div><FormFoot error={save.error?.message} busy={save.isPending} label="Record payment" onClose={onClose} onSave={() => amount > 0 && amount <= i.outstanding && save.mutate()} /></>}</Modal>
 }
 
 function ProvidersModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -297,7 +286,6 @@ export function Expenses() {
   const { can } = useSession()
   const manage = can('stores.manage|workorders.manage')
   const approver = can('site.signoff')
-  const payer = can('stores.manage|workorders.manage|accounts.manage|bills.pay')
   const [r, setR] = useState({ from: '', to: '', asset: 0, category: '' })
   const [search, setSearch] = useState('')
   const q = useDeferredValue(search.trim())
@@ -307,7 +295,6 @@ export function Expenses() {
   const [edit, setEdit] = useState<Expense | 'new' | null>(null)
   const [removing, setRemoving] = useState<Expense | null>(null)
   const [rejecting, setRejecting] = useState<Expense | null>(null)
-  const [paying, setPaying] = useState<Expense | null>(null)
   const [history, setHistory] = useState<Expense | null>(null)
   const [files, setFiles] = useState<Expense | null>(null)
   const decide = useAction((v: { e: Expense; d: 'approve' | 'reject'; remarks: string }) => decideExpense(v.e.id, v.d, v.remarks), { invalidate: [plantKeys.all], success: (x) => x.message, onSuccess: () => setRejecting(null) })
@@ -335,7 +322,7 @@ export function Expenses() {
         <div className="flex flex-wrap justify-end gap-1">
           {manage && e.approval_status === 'Recorded' && <Button size="sm" loading={send.isPending && send.variables?.id === e.id} disabled={busy(e)} onClick={() => send.mutate(e)}>Submit</Button>}
           {approver && e.approval_status === 'Pending' && <><Button size="sm" disabled={busy(e)} loading={decide.isPending && decide.variables?.e.id === e.id} onClick={() => decide.mutate({ e, d: 'approve', remarks: '' })}>Approve</Button><Button size="sm" variant="ghost" className="text-danger" onClick={() => setRejecting(e)}>Reject</Button></>}
-          {payer && e.approval_status === 'Approved' && (e.remaining ?? 0) > 0 && <Button size="sm" variant="outline" onClick={() => setPaying(e)}>Pay</Button>}
+          {e.source === 'expense' && e.approval_status === 'Approved' && (e.remaining ?? 0) > 0 && <PaidInAccounts />}
           {manage && e.approval_status !== 'Approved' && <Button size="sm" variant="outline" onClick={() => setEdit(e)}>Edit</Button>}
           <Button size="sm" variant="ghost" aria-label={`Attachments for ${e.number}`} onClick={() => setFiles(e)}><Paperclip /></Button>
           {manage && e.approval_status !== 'Approved' && <Button size="sm" variant="ghost" className="text-danger" aria-label={`Delete ${e.number}`} onClick={() => setRemoving(e)}><Trash2 /></Button>}
@@ -373,7 +360,6 @@ export function Expenses() {
       <ExpenseModal edit={edit} categories={d?.categories ?? []} onClose={() => setEdit(null)} />
       <ConfirmDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} title={removing ? `Delete ${removing.number}?` : ''} description="Do you want to delete this? It cannot be undone." confirmLabel="Yes" cancelLabel="Cancel" tone="danger" loading={del.isPending} onConfirm={() => { if (removing) del.mutate(removing) }} />
       <ConfirmDialog open={!!rejecting} onOpenChange={(o) => !o && setRejecting(null)} title={rejecting?.approval_status === 'Approved' ? `Reverse the approval of ${rejecting.number}?` : 'Reject this expense?'} reason={{ label: 'Why', required: true }} confirmLabel="Reject" cancelLabel="Cancel" tone="danger" loading={decide.isPending} onConfirm={(remarks) => { if (rejecting) decide.mutate({ e: rejecting, d: 'reject', remarks }) }} />
-      {paying && <PayExpenseModal expense={paying} onClose={() => setPaying(null)} />}
       {history && <ExpenseHistoryModal expense={history} onClose={() => setHistory(null)} />}
       {files && <FilesModal type="plant_expense" id={files.id} title={`${files.number} invoice and documents`} onClose={() => setFiles(null)} />}
     </div>
@@ -381,27 +367,6 @@ export function Expenses() {
 }
 
 const APPROVAL_TONE: Record<string, 'success' | 'danger' | 'warning' | 'neutral' | 'info'> = { Approved: 'success', Verified: 'success', Rejected: 'danger', Disputed: 'danger', Submitted: 'warning', Recorded: 'neutral' }
-
-/** One payment against an approved expense. Its key is made when the form opens, so it is recorded once however often it is sent. */
-export function PayExpenseModal({ expense: e, onClose }: { expense: Expense; onClose: () => void }) {
-  const left = e.remaining ?? 0
-  const [amount, setAmount] = useState(left)
-  const [on, setOn] = useState(today())
-  const [ref, setRef] = useState('')
-  const [key] = useState(() => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`))
-  const save = useAction(() => payExpense(e.id, { amount, paid_on: on, reference: ref }, key), { invalidate: [plantKeys.all], success: (x) => x.message, onSuccess: onClose })
-  const error = amount <= 0 ? 'The amount paid.' : amount > left + 0.009 ? `Only ${formatINR(left)} is left.` : on > today() ? 'Not in the future.' : on < e.spent_on ? 'Not before the expense.' : ''
-  return (
-    <Modal open onOpenChange={(o) => !o && onClose()} title={`Pay ${e.number}`} description={`${formatINR(e.amount)} approved, ${formatINR(e.paid ?? 0)} paid, ${formatINR(left)} left.`}>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Amount" htmlFor="xp-a" error={amount > left + 0.009 ? error : ''}><NumField id="xp-a" value={amount} onValue={setAmount} /></Field>
-        <Field label="Paid on" htmlFor="xp-d"><Input id="xp-d" type="date" min={e.spent_on} max={today()} value={on} onChange={(ev) => setOn(ev.target.value)} /></Field>
-        <Field label="Reference" htmlFor="xp-r" hint="UTR, cheque or voucher"><Input id="xp-r" value={ref} onChange={(ev) => setRef(ev.target.value)} /></Field>
-      </div>
-      <FormFoot error={save.error?.message || (error && amount > 0 && amount <= left ? error : '')} busy={save.isPending} label="Record payment" onClose={onClose} onSave={() => !error && !save.isPending && save.mutate()} />
-    </Modal>
-  )
-}
 
 const STEP: Record<string, string> = { recorded: 'Recorded', updated: 'Changed', submitted: 'Submitted', approved: 'Approved', rejected: 'Rejected', paid: 'Paid', removed: 'Removed' }
 

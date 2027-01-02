@@ -246,8 +246,8 @@ def payable_items(db, client):
     if rules["on"]:
         for r in db.query(models.DBPaymentRequest).filter(models.DBPaymentRequest.client_id == client.id,
                                                          models.DBPaymentRequest.status == "APPROVED").all():
-            if r.doc_type in ("expense",):
-                continue                         # an expense voucher is paid to whoever was there, not a bank account on file
+            if r.doc_type in ("expense", "statutory", "emd"):
+                continue                         # paid to whoever was there, or on the department's own site: no bank account on file
             items.append({"doc_type": r.doc_type or "on_account", "doc_id": r.doc_id, "doc_number": r.doc_number or "",
                           "request_id": r.id, "request_number": r.number, "party_type": r.party_type or "",
                           "party_name": r.party_name or "", "party_id": r.party_id, "job_id": r.job_id, "amount": money(r.amount)})

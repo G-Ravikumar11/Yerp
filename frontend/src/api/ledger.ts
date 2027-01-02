@@ -69,10 +69,10 @@ export const entryAgainst = (e: Pick<Entry, 'doc_type' | 'doc_number' | 'head'>)
   e.doc_type === 'contra' ? 'Transfer' : e.head || e.doc_number || 'on account'
 
 /** The heads an expense voucher or a sundry receipt is booked under. */
-export const useMoneyHeads = () => useQuery({ queryKey: k('heads', 'v2'), staleTime: 60 * 60_000, queryFn: () => get<{ expense: string[]; income: string[]; states?: { value: string; label: string }[] }>('/api/money/heads') })
+export const useMoneyHeads = () => useQuery({ queryKey: k('heads', 'v3'), staleTime: 60 * 60_000, queryFn: () => get<{ expense: string[]; income: string[]; statutory?: string[]; states?: { value: string; label: string }[] }>('/api/money/heads') })
 
 /** Money out with no bill behind it (diesel, transport, site sundries), or in (scrap sold, interest). */
-export const recordVoucher = (b: { doc_type: 'expense' | 'income'; head: string; tax?: string; supply?: string; supply_state?: string; gst_rate?: number; payee_bank?: string; payee_account?: string; payee_ifsc?: string; party_name: string; amount: number; paid_on: string; mode: string; reference: string; note: string; account_id: number | null; job_id: number | null }) =>
+export const recordVoucher = (b: { doc_type: 'expense' | 'income' | 'statutory'; head: string; tax?: string; supply?: string; supply_state?: string; gst_rate?: number; payee_bank?: string; payee_account?: string; payee_ifsc?: string; party_name: string; amount: number; paid_on: string; mode: string; reference: string; note: string; account_id: number | null; job_id: number | null }) =>
   post<{ message: string; entry: Entry }>('/api/money/entries', { ...b, doc_id: null })
 
 /** Cash drawn from the bank for a site, paid back in, or moved between banks: one contra voucher, both books. */

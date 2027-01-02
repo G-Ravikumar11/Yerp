@@ -127,6 +127,7 @@ export function attentionHref(view: string): { to: string; external: boolean } {
     'sitecash-view': '/money/expenses?tab=cash',
     'bills-view': '/money/supplier-bills',
     'owe-view': '/money/owed?tab=owe',
+    'outside-view': '/money/owed?tab=outside',
     'adjustments-view': '/money/adjustments',
     'bank-payments-view': '/money/bank-payments',
     'claims-view': '/money/expenses?tab=claims',

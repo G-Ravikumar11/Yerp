@@ -814,6 +814,8 @@ def delete_bill(bill_id: int, request: Request, db: Session = Depends(get_db)):
         raise HTTPException(409, "%s has %s paid against it. Void those payments under "
                                  "Ledgers & Bank first, or keep the bill."
                                  % (bill.number or "This bill", inr(paid)))
+    from app.services.into_books import forget_bill
+    forget_bill(db, client.id, bill.id)
     db.query(models.DBBillLineItem).filter(models.DBBillLineItem.bill_id == bill.id).delete()
     log_audit(db, client.id, "bill_deleted", "bill", bill.id, bill.number, "", request)
     db.delete(bill)

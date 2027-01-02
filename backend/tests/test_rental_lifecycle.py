@@ -1,5 +1,6 @@
 """Hire agreements end to end: the lifecycle (Upcoming, Active, Overdue, Returned, Closed), what a return records, and how
 bills, finance approval and payment stay three separate things."""
+from into_accounts import bill_up, pay_bill
 from test_plant_checks import day, hired_machine, job
 
 
@@ -114,13 +115,14 @@ def test_payment_is_tracked_apart_from_approval(tenant):
     approve(tenant, inv["id"])
     inv = next(i for i in rental(tenant, rid)["invoices"] if i["id"] == inv["id"])
     assert inv["verification_status"] == "Approved" and inv["payment_status"] == "Unpaid"          # approved is not paid
-    assert tenant.post("/api/plant/rental-invoices/%d/payment" % inv["id"], json={"amount": 40000, "paid_on": "2026-10-05"}).status_code == 200
+    b = bill_up(tenant, "hire:%d" % inv["id"])
+    assert pay_bill(tenant, b["id"], 40000, paid_on="2026-10-05").status_code == 200
     r = rental(tenant, rid)
     assert r["payment_status"] == "Partially paid" and r["outstanding"] == 50000
-    assert tenant.post("/api/plant/rental-invoices/%d/payment" % inv["id"], json={"amount": 50000, "paid_on": "2026-10-20"}).status_code == 200
+    assert pay_bill(tenant, b["id"], 50000, paid_on="2026-10-20").status_code == 200
     r = rental(tenant, rid)
     assert r["payment_status"] == "Paid" and r["outstanding"] == 0
-    assert tenant.post("/api/plant/rental-invoices/%d/payment" % inv["id"], json={"amount": 1}).status_code == 400  # nothing more is owed
+    assert pay_bill(tenant, b["id"], 1).status_code == 409  # nothing more is owed
 
 
 def test_the_same_invoice_number_cannot_be_recorded_twice(tenant):
@@ -150,7 +152,7 @@ def test_a_provider_shows_its_agreements_open_and_finished_and_what_is_billed_pa
     assert tenant.post("/api/plant/rentals/%d/return" % done, json={"returned_on": "2026-09-30"}).status_code == 200
     inv = bill(tenant, done, "PV-1", 90000)
     approve(tenant, inv["id"])
-    assert tenant.post("/api/plant/rental-invoices/%d/payment" % inv["id"], json={"amount": 60000, "paid_on": "2026-10-10", "payment_ref": "UTR-1"}).status_code == 200
+    assert pay_bill(tenant, bill_up(tenant, "hire:%d" % inv["id"])["id"], 60000, paid_on="2026-10-10", reference="UTR-1").status_code == 200
     d = tenant.get("/api/plant/rental-providers/%d" % pid).json()
     assert d["provider"]["id"] == pid and d["open"] == []
     assert [x["number"] for x in d["completed"]] == [rental(tenant, done)["number"]] and d["completed"][0]["status"] == "Closed"

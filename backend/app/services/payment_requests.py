@@ -15,7 +15,7 @@ from app import models
 from app.core.currency import inr, money
 from app.core.permissions import employee_can
 from app.core.tenant_settings import tenant_setting
-from app.constants.money import EXPENSE_HEADS, PARTY_TYPES
+from app.constants.money import EXPENSE_HEADS, PARTY_TYPES, STATUTORY_HEADS
 
 ON_KEY, FREE_KEY, MD_KEY = "payment_approval", "payment_free_below", "payment_md_above"
 # An approval is for a payment soon, not a cheque book: one not paid within this many days expires.
@@ -175,6 +175,14 @@ def state_by_doc(db, client_id):
     return found
 
 
+def statutory_head(raw):
+    """Which tax or due is being paid over."""
+    head = next((h for h in STATUTORY_HEADS if h.lower() == (raw or "").strip().lower()), "")
+    if not head:
+        raise HTTPException(400, "Which tax is it: %s." % ", ".join(STATUTORY_HEADS))
+    return head
+
+
 def raise_request(db, client, emp, actor_name, body, member=None):
     """A request to pay a bill (or part of it), an advance on account, or an expense."""
     from app.services.crm import settled_on
@@ -198,6 +206,9 @@ def raise_request(db, client, emp, actor_name, body, member=None):
         gst_rate = expense_gst(tax, body.gst_rate)
         from app.services.money import payee_bank_details
         payee = payee_bank_details(body.mode or 'Bank transfer', body.payee_bank, body.payee_account, body.payee_ifsc)
+    elif doc_type == "statutory":
+        head = statutory_head(body.head)
+        party_type, party_name, job_id = "other", (body.party_name or "").strip() or head, None
     elif doc_type == "on_account":
         party_type = body.party_type if body.party_type in PARTY_TYPES else "other"
         party_name, job_id = (body.party_name or "").strip(), body.job_id or None
@@ -207,7 +218,9 @@ def raise_request(db, client, emp, actor_name, body, member=None):
         doc, worth, direction, party_type, party_name, party_id, job_id = _doc_for(db, client.id, doc_type, body.doc_id)
         if direction != "OUT":
             raise HTTPException(400, "Money coming in needs no approval; record it as received.")
-        left = money(worth - settled_on(db, client.id, doc_type, doc.id) - asked_on_doc(db, client.id, doc_type, doc.id))
+        from app.services.money import already_settled
+        settled = already_settled(db, client.id, doc_type, doc, worth) if doc_type == "emd" else settled_on(db, client.id, doc_type, doc.id)
+        left = money(worth - settled - asked_on_doc(db, client.id, doc_type, doc.id))
         if amount > left + 0.009:
             raise HTTPException(400, "%s has only %s left that is not paid or already asked for; %s is more than that."
                                      % (doc.number, inr(max(left, 0)), inr(amount)))

@@ -21,6 +21,7 @@ from app.core.currency import money
 from app.core.dates import _parse_date
 from app.core.sheets import sheet_response
 from app.db import get_db, get_read_db
+from app.services.into_books import pay_from_accounts
 from app.services.plant import clean_day, number_for, today
 from app.services.plant_checks import jobs_of, job_label
 
@@ -248,16 +249,8 @@ def record_return(hid: int, body: ReturnIn, request: Request, db: Session = Depe
 @router.post("/api/plant/formwork/{hid}/payments")
 def record_payment(hid: int, body: HirePaymentIn, request: Request, db: Session = Depends(get_db)):
     client, _, actor = wo_actor(request, db, MANAGE + ("accounts.manage", "bills.pay"))
-    h = _hire(db, client.id, hid, lock=True)
-    if not body.amount > 0:
-        raise HTTPException(400, "The amount paid.")
-    on = clean_day(body.paid_on, "payment date") or today()
-    p = models.DBFormworkPayment(client_id=client.id, hire_id=h.id, paid_on=on, amount=money(body.amount), reference=(body.reference or "").strip()[:80], recorded_by=actor)
-    db.add(p)
-    db.flush()
-    log_audit(db, client.id, "plant.formwork.paid", entity_type="formwork_hire", entity_id=h.id, entity_name=h.number, details="%s on %s" % (p.amount, on), request=request, user_name=actor)
-    db.commit()
-    return {"ok": True, "message": "Payment recorded."}
+    h = _hire(db, client.id, hid)
+    pay_from_accounts(db, client.id, "formwork", h.id)
 
 
 def report_of(db, client_id):

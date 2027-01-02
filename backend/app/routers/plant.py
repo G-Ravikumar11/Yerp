@@ -31,6 +31,7 @@ from app.schemas.plant import (
 )
 from app.services.assets import (asset_dict, asset_or_404, asset_service_state, describe_changes, hire_cost_for,
                                  record_service_done, schedule_snapshot)
+from app.services import into_books
 from app.services.plant import (
     BILLING, DERIVED_CATEGORIES, EXPENSE_CATEGORIES, FUEL_TYPES, IDLE_SHARE_ALERT, MAINT_KINDS, PRIORITIES, ROLES, SHIFTS,
     check_invoice_unique, clean_day, costs, employee_card, employee_or_400, in_range, machine_hours, month_bounds, now,
@@ -645,6 +646,7 @@ def delete_fuel(fid: int, request: Request, db: Session = Depends(get_db)):
     f = db.query(models.DBPlantFuel).filter(models.DBPlantFuel.id == fid, models.DBPlantFuel.client_id == client.id).first()
     if not f:
         raise HTTPException(404, "Fuel entry not found")
+    into_books.refuse_if_billed(db, client.id, "fuel", f.id, "removed")
     audit(db, client, "plant.fuel.removed", "plant_fuel", f.id, f.number, "%g L, %s" % (f.litres, f.amount), actor, request)
     db.query(models.DBPlantFuelReview).filter(models.DBPlantFuelReview.fuel_id == f.id).delete()
     db.delete(f)
@@ -1153,19 +1155,17 @@ def add_rental_invoice(rid: int, body: RentalInvoiceIn, request: Request, db: Se
         raise HTTPException(400, "The billing period ends before it starts.")
     if not body.amount > 0:
         raise HTTPException(400, "The amount billed.")
-    paid = float(body.paid or 0)
-    if paid < 0 or paid > body.amount + 0.001:
-        raise HTTPException(400, "The amount paid is between 0 and the amount billed.")
+    if float(body.paid or 0) > 0:
+        raise HTTPException(400, "Record the bill only. It is paid from Accounts, so the payment reaches the bank book.")
     if (body.billed_hours or 0) < 0:
         raise HTTPException(400, "Billed hours cannot be negative.")
     inv = models.DBPlantRentalInvoice(client_id=client.id, rental_id=r.id, invoice_no=no[:60], invoice_date=on, period_from=pf, period_to=pt,
-                                      billed_hours=body.billed_hours or 0, amount=money(body.amount), paid=money(paid),
-                                      paid_on=clean_day(body.paid_on, "payment date") if paid else "", payment_ref=(body.payment_ref or "").strip()[:80], recorded_by=actor)
+                                      billed_hours=body.billed_hours or 0, amount=money(body.amount), paid=0.0, recorded_by=actor)
     db.add(inv)
     db.flush()
-    audit(db, client, "plant.rental.invoiced", "plant_rental", r.id, r.number, "Invoice %s for %s, paid %s" % (no, inv.amount, inv.paid), actor, request)
+    audit(db, client, "plant.rental.invoiced", "plant_rental", r.id, r.number, "Invoice %s for %s" % (no, inv.amount), actor, request)
     db.commit()
-    return {"ok": True, "message": "Invoice %s recorded: %s outstanding." % (no, money(inv.amount - inv.paid))}
+    return {"ok": True, "message": "Invoice %s recorded: %s. Accounts pay it." % (no, money(inv.amount))}
 
 
 @router.post("/api/plant/rental-invoices/{iid}/payment")
@@ -1174,16 +1174,7 @@ def pay_rental_invoice(iid: int, body: PaymentIn, request: Request, db: Session 
     inv = db.query(models.DBPlantRentalInvoice).filter(models.DBPlantRentalInvoice.id == iid, models.DBPlantRentalInvoice.client_id == client.id).first()
     if not inv:
         raise HTTPException(404, "Invoice not found")
-    due = money((inv.amount or 0) - (inv.paid or 0))
-    if not 0 < body.amount <= due + 0.001:
-        raise HTTPException(400, "Pay between 0 and what is outstanding (%s)." % due)
-    inv.paid = money((inv.paid or 0) + body.amount)
-    inv.paid_on = clean_day(body.paid_on, "payment date") or today()
-    if (body.payment_ref or "").strip():
-        inv.payment_ref = body.payment_ref.strip()[:80]
-    audit(db, client, "plant.rental.paid", "plant_rental", inv.rental_id, inv.invoice_no, "Paid %s on %s" % (body.amount, inv.paid_on), actor, request)
-    db.commit()
-    return {"ok": True, "message": "Payment recorded: %s outstanding." % money(inv.amount - inv.paid)}
+    into_books.pay_from_accounts(db, client.id, "hire", inv.id)
 
 
 # ---- expenses ----------------------------------------------------------------------------------------
@@ -1406,6 +1397,8 @@ def decide_expense(eid: int, body: DecisionIn, request: Request, db: Session = D
     reversal = e.approval_status == "Approved" and body.decision == "reject"
     if reversal and _payments_by_expense(db, client.id).get(e.id):
         raise HTTPException(409, "%s has payments recorded against it, so it cannot be rejected now." % e.number)
+    if reversal:
+        into_books.refuse_if_billed(db, client.id, "expense", e.id, "rejected")
     if e.approval_status != "Pending" and not reversal:
         raise HTTPException(409, "%s is %s - only a submitted expense is approved or rejected." % (e.number, APPROVAL_LABEL.get(e.approval_status, e.approval_status).lower()))
     e.approval_status, e.approved_by = ("Approved" if body.decision == "approve" else "Rejected"), actor
@@ -1417,32 +1410,12 @@ def decide_expense(eid: int, body: DecisionIn, request: Request, db: Session = D
 
 @router.post("/api/plant/expenses/{eid}/payments")
 def pay_expense(eid: int, body: ExpensePaymentIn, request: Request, db: Session = Depends(get_db)):
-    """A payment against an approved expense, never more than is left. Sent twice with the same Idempotency-Key it is
-    recorded once (core/middleware.py)."""
-    client, _, actor = wo_actor(request, db, PAY)
-    e = _expense_or_404(db, client.id, eid, lock=True)
+    """Refused: an approved expense is paid in Accounts, on the supplier bill drawn from it, and the payment shows here."""
+    client, _, _ = wo_actor(request, db, PAY)
+    e = _expense_or_404(db, client.id, eid)
     if e.approval_status != "Approved":
         raise HTTPException(409, "%s is %s - only an approved expense is paid." % (e.number, APPROVAL_LABEL.get(e.approval_status, e.approval_status).lower()))
-    paid, remaining, _ = _paid_of(e, _payments_by_expense(db, client.id))
-    amount = money(body.amount or 0)
-    if not amount > 0:
-        raise HTTPException(400, "The amount paid.")
-    if amount > remaining + 0.009:
-        raise HTTPException(400, "Only %s is left to pay on %s." % (remaining, e.number))
-    on = clean_day(body.paid_on, "payment date") or today()
-    if on > today():
-        raise HTTPException(400, "A payment cannot be dated in the future.")
-    if e.spent_on and on < e.spent_on:
-        raise HTTPException(400, "A payment cannot be dated before the expense (%s)." % e.spent_on)
-    ref = (body.reference or "").strip()[:80]
-    db.add(models.DBPlantExpensePayment(client_id=client.id, expense_id=e.id, amount=amount, paid_on=on, reference=ref, recorded_by=actor))
-    e.payment_status = _payment_status(e.amount, paid + amount)
-    if ref:
-        e.payment_ref = ref
-    audit(db, client, "plant.expense.paid", "plant_expense", e.id, e.number, "Paid %s on %s%s; %s left" % (
-        amount, on, (" ref %s" % ref) if ref else "", money(remaining - amount)), actor, request)
-    db.commit()
-    return {"ok": True, "message": "Payment of %s recorded on %s: %s." % (amount, e.number, e.payment_status.lower())}
+    into_books.pay_from_accounts(db, client.id, "expense", e.id)
 
 
 @router.get("/api/plant/expenses/{eid}/history")

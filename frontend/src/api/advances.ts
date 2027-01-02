@@ -10,6 +10,7 @@ export interface MobilisationAdvance {
   job_id: number | null
   agreed: number
   not_yet_paid: number
+  order_status: string
   advance: number
   recovery_percent: number
   recovered: number

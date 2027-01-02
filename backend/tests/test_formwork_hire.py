@@ -5,6 +5,7 @@ import pytest
 
 import main
 from app import models
+from into_accounts import bill_up, pay_bill
 from app.routers.formwork_hire import billable_days, hire_state
 
 
@@ -118,7 +119,8 @@ def test_overdue_on_hire_and_payments(tenant):
     assert data["counts"]["Overdue"] == 1 and data["counts"]["On hire"] == 1
     assert row(tenant, late)["status"] == "Overdue" and row(tenant, fresh)["status"] == "On hire"
     give_back(tenant, fresh, returned_qty=100)
-    assert tenant.post("/api/plant/formwork/%d/payments" % fresh, json={"amount": 2000, "reference": "UTR1"}).status_code == 200
+    assert tenant.post("/api/plant/formwork/%d/payments" % fresh, json={"amount": 2000}).status_code == 409
+    assert pay_bill(tenant, bill_up(tenant, "formwork:%d" % fresh)["id"], 2000, reference="UTR1").status_code == 200
     r = row(tenant, fresh)
     assert r["paid"] == 2000 and r["balance"] == 3000 and r["payments"][0]["reference"] == "UTR1"
 

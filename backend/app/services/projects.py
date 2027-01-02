@@ -670,7 +670,7 @@ def preload_pnl_for_job(db, client_id, job_id):
         "released": one([r for r in _live_releases(db, client_id, "client") if r.job_id == job_id]),
         "plant_costs": plant_cost_breakdown(db, client_id),
         "recovered": material_recovered_by_job(db, client_id, job_id),
-        "stocked": stocked_share_of_bills(db, client_id),
+        "stocked": {**stocked_share_of_bills(db, client_id), **plant_share_of_bills(db, client_id)},
         "attendance": one(db.query(models.DBAttendance).filter(
             models.DBAttendance.client_id == client_id, models.DBAttendance.job_id == job_id).all()),
         "subs": one(db.query(models.DBSubcontractOrder).filter(
@@ -729,7 +729,7 @@ def preload_pnl(db, client_id):
         "released": by_job(_live_releases(db, client_id, "client")),
         "plant_costs": plant_cost_breakdown(db, client_id),
         "recovered": material_recovered_by_job(db, client_id),
-        "stocked": stocked_share_of_bills(db, client_id),
+        "stocked": {**stocked_share_of_bills(db, client_id), **plant_share_of_bills(db, client_id)},
         "attendance": by_job(db.query(models.DBAttendance).filter(
             models.DBAttendance.client_id == client_id).all()),
         "subs": by_job(db.query(models.DBSubcontractOrder).filter(
@@ -778,6 +778,7 @@ def project_pnl(db, client_id, job, pre=None):
     # well charged it twice: 100 bags bought for a job and 60 issued showed
     # as 64,000 of cost for 24,000 of cement used. What a bill spent on
     # stocked items comes off here; its hire, transport and services stay.
+    # So does a bill accounts drew from the plant registers: those carry its cost already (equipment, below).
     stocked = pre.get("stocked") or {}
     # Before GST, like the contractors' bills and the client's: the tax is input credit, not cost.
     from app.services.commitments import bill_cost as before_gst, still_committed
@@ -2501,3 +2502,4 @@ from app.services.hr import employee_name
 from app.services.money import material_recovered_by_job
 from app.services.quality import cube_dict
 from app.services.subcontract_billing import _live_releases, release_attention, released_by_job
+from app.services.into_books import plant_share_of_bills  # noqa: E402

@@ -4,10 +4,11 @@ import { ArrowDownLeft, ArrowUpRight, Download } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { DataTable, type TableColumn } from '@/components/data/DataTable'
 import { Badge, Button, Select, Stat, StatGrid } from '@/components/ui'
-import { useAdvances, type CashWithStaff, type MobilisationAdvance, type OnAccountAdvance } from '@/api/advances'
+import { advanceKeys, useAdvances, type CashWithStaff, type MobilisationAdvance, type OnAccountAdvance } from '@/api/advances'
 import { PARTY_LABEL } from '@/api/ledger'
 import { projectLabel, useProjects } from '@/api/projects'
 import { OnAccountModal } from '@/features/ledger/OnAccountModal'
+import { PayModal } from './PayModal'
 import { useSession } from '@/lib/session'
 import { formatDate } from '@/lib/format'
 import { compactINR, formatINR } from '@/lib/utils'
@@ -25,6 +26,7 @@ export default function AdvancesPage() {
   const d = q.data
   const s = d?.summary
   const [paying, setPaying] = useState<{ direction: 'IN' | 'OUT'; type: string } | null>(null)
+  const [advance, setAdvance] = useState<MobilisationAdvance | null>(null)
   const sites = useMemo(() => (projects.data ?? []).map((p) => ({ value: p.id, label: projectLabel(p) })), [projects.data])
 
   const mobCols: TableColumn<MobilisationAdvance>[] = [
@@ -39,6 +41,7 @@ export default function AdvancesPage() {
     },
     { id: 'p', header: 'Project', hideBelow: 'md', cell: (r) => r.project || '-' },
     { id: 'a', header: 'Paid', align: 'right', cell: (r) => formatINR(r.advance) },
+    { id: 'n', header: 'Still to pay', align: 'right', cell: (r) => (r.not_yet_paid > 0 ? <div className="flex items-center justify-end gap-2">{formatINR(r.not_yet_paid)}{can('bills.pay') && ['APPROVED', 'EXECUTED'].includes(r.order_status) && <Button size="sm" variant="outline" aria-label={`Pay the advance on ${r.order}`} onClick={() => setAdvance(r)}>Pay</Button>}</div> : '-') },
     { id: 'r', header: 'Taken back', align: 'right', hideBelow: 'md', cell: (r) => <span>{formatINR(r.recovered)} <span className="text-xs text-muted-foreground">({r.percent_recovered}%)</span></span> },
     { id: 'o', header: 'Still out', align: 'right', cell: (r) => <span className="font-semibold">{formatINR(Math.max(0, r.outstanding))}</span> },
     {
@@ -86,7 +89,7 @@ export default function AdvancesPage() {
       <h2 className="mb-2 mt-2 text-base font-semibold">Contractor mobilisation advances</h2>
       <DataTable
         label="Contractor mobilisation advances" rows={d?.mobilisation ?? []} columns={mobCols} rowKey={(r) => r.order_id} loading={q.isPending} className="mb-8"
-        empty="No mobilisation advance is out. It is set on the work order's conditions and paid from Money to Pay."
+        empty="No mobilisation advance is out. It is set on the work order's conditions and paid here once the order is approved."
       />
 
       <h2 className="mb-2 text-base font-semibold">Paid on account to suppliers and contractors</h2>
@@ -102,6 +105,7 @@ export default function AdvancesPage() {
       />
       <DataTable label="Cash held by staff" rows={d?.site_cash ?? []} columns={cashCols} rowKey={(r) => r.box} loading={q.isPending} empty="No site cash box holds money." />
 
+      {advance && <PayModal docType="sub_advance" docId={advance.order_id} title={`the advance on ${advance.order}`} open onOpenChange={(o) => !o && setAdvance(null)} invalidate={[advanceKeys.all, ['dashboard']]} />}
       <OnAccountModal direction={paying?.direction ?? null} partyType={paying?.type} jobId={Number(job) || undefined} onClose={() => setPaying(null)} />
     </>
   )

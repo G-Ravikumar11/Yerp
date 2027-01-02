@@ -87,6 +87,7 @@ POLY = {
     "invoices": {"entity": ["invoice"]},
     "ra_bills": {"money": ["ra_bill"], "alert": ["ra_bill"]},
     "sub_bills": {"money": ["sub_bill"], "entity": ["sub_bill"], "alert": ["sub_bill"], "files": ["sub_bill_scan"]},
+    "leads": {"money": ["emd", "emd_return"]},
     "subcontract_orders": {"money": ["sub_advance"], "entity": ["subcontract_order"], "alert": ["subcontract_order"], "files": ["subcontract_order"]},
     "retention_releases": {"money": ["retention_release"], "alert": ["retention_release"]},
     "work_orders": {"entity": ["work_order"]},

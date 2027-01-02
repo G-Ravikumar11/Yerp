@@ -11,6 +11,7 @@ import { useSession } from '@/lib/session'
 import { formatDate, today } from '@/lib/format'
 import { formatINR } from '@/lib/utils'
 import { LoadError, usePaged } from './plantParts'
+import { PaidInAccounts } from '@/features/owed/PaidInAccounts'
 
 interface HireReturn { id: number; returned_on: string; returned_qty: number; damaged_qty: number; lost_qty: number; billable_days: number; hire_charge: number; loss_charge: number; damage_charge: number; by: string }
 interface HirePayment { id: number; paid_on: string; amount: number; reference: string }
@@ -38,7 +39,6 @@ export function FormworkHire() {
   const [status, setStatus] = useState('')
   const [adding, setAdding] = useState(false)
   const [returning, setReturning] = useState<Hire | null>(null)
-  const [paying, setPaying] = useState<Hire | null>(null)
   const [open, setOpen] = useState<number | null>(null)
   const q = useQuery({ queryKey: ['equipment', 'formwork', job, kind, status], queryFn: () => get<{ hires: Hire[]; counts: Record<string, number>; billing_rule: string }>(`/api/plant/formwork?job_id=${job ?? 0}&kind=${kind}&status=${encodeURIComponent(status)}`) })
   const manage = can('stores.manage|workorders.manage')
@@ -55,7 +55,7 @@ export function FormworkHire() {
     { id: 's', header: 'Status', cell: (h) => <Badge tone={TONE[h.status] ?? 'info'} dot>{h.status}</Badge> },
     {
       id: 'a', header: '', align: 'right',
-      cell: (h) => <div className="flex justify-end gap-1">{h.out > 0 && (manage || can('site.record')) && <Button size="sm" variant="outline" onClick={() => setReturning(h)}>Return</Button>}{can('stores.manage|workorders.manage|accounts.manage|bills.pay') && h.balance > 0 && <Button size="sm" variant="ghost" onClick={() => setPaying(h)}>Pay</Button>}</div>,
+      cell: (h) => <div className="flex justify-end gap-1">{h.out > 0 && (manage || can('site.record')) && <Button size="sm" variant="outline" onClick={() => setReturning(h)}>Return</Button>}{h.balance > 0 && <PaidInAccounts />}</div>,
     },
   ]
   return (
@@ -72,7 +72,6 @@ export function FormworkHire() {
       <HireReport />
       {adding && <HireModal onClose={() => setAdding(false)} />}
       {returning && <ReturnModal hire={returning} onClose={() => setReturning(null)} />}
-      {paying && <PayModal hire={paying} onClose={() => setPaying(null)} />}
     </div>
   )
 }
@@ -172,22 +171,6 @@ function ReturnModal({ hire: h, onClose }: { hire: Hire; onClose: () => void }) 
         </dl>
       )}
       {(check.error || save.error) && <p role="alert" className="mt-3 text-[13px] text-danger">{(check.error ?? save.error)?.message}</p>}
-    </Modal>
-  )
-}
-
-function PayModal({ hire: h, onClose }: { hire: Hire; onClose: () => void }) {
-  const [amount, setAmount] = useState(0)
-  const [ref, setRef] = useState('')
-  const [on, setOn] = useState(today())
-  const save = useAction(() => post<{ message: string }>(`/api/plant/formwork/${h.id}/payments`, { amount, paid_on: on, reference: ref }), { invalidate: [plantKeys.all], success: (r) => r.message, onSuccess: onClose })
-  return (
-    <Modal open onOpenChange={(o) => !o && onClose()} title={`Pay ${h.number}`} description={`${formatINR(h.balance)} outstanding, including hire still running.`} footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={save.isPending} disabled={!(amount > 0) || save.isPending} onClick={() => save.mutate()}>Record the payment</Button></>}>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Amount" htmlFor="fp-amt"><NumField id="fp-amt" value={amount} onValue={setAmount} /></Field>
-        <Field label="Paid on" htmlFor="fp-on"><Input id="fp-on" type="date" value={on} onChange={(e) => setOn(e.target.value)} /></Field>
-        <Field label="Reference" htmlFor="fp-ref" className="sm:col-span-2"><Input id="fp-ref" value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
-      </div>
     </Modal>
   )
 }
