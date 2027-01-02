@@ -2,7 +2,7 @@
 answer every question about them from a single call."""
 import pytest
 
-from conftest import make_employee, work_every_day
+from conftest import make_employee, work_every_day, working_week
 
 
 @pytest.fixture
@@ -21,8 +21,9 @@ def test_profile_returns_every_section(tenant, person):
 
 def test_profile_leave_balance_tracks_requests(portal, client, tenant, person):
     portal.post("/api/employee/auth/login", json={"email": person["email"], "password": "EmpPass123"})
+    week = working_week()
     portal.post("/api/employee/leave", json={
-        "leave_type": "annual", "start_date": "2026-09-07", "end_date": "2026-09-11",
+        "leave_type": "annual", "start_date": week[0], "end_date": week[-1],
     })
     portal.post("/api/employee/auth/logout")
 
@@ -39,8 +40,9 @@ def test_profile_reflects_approval_without_a_separate_call(portal, client, accou
     tenant = account["client"]
     emp = make_employee(tenant, password="EmpPass123")
     portal.post("/api/employee/auth/login", json={"email": emp["email"], "password": "EmpPass123"})
+    week = working_week()
     portal.post("/api/employee/leave", json={
-        "leave_type": "annual", "start_date": "2026-10-05", "end_date": "2026-10-09",
+        "leave_type": "annual", "start_date": week[0], "end_date": week[-1],
     })
     portal.post("/api/employee/auth/logout")
     client.post("/api/client/login", json={"email": account["email"], "password": account["password"]})

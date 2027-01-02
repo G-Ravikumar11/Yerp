@@ -5,7 +5,7 @@ leave is not charged for one, nobody is counted absent on one, and the clock say
 """
 from datetime import datetime
 
-from conftest import make_employee, work_every_day
+from conftest import make_employee, work_every_day, working_week
 
 
 def mark(tenant, date, name="Founders' Day"):
@@ -113,9 +113,10 @@ def test_a_run_must_run_forwards_and_not_too_far(tenant):
 
 def test_leave_skips_every_day_of_a_run(tenant, portal):
     emp = make_employee(tenant, password="EmpPass123")
-    mark_run(tenant, "2026-09-08", "2026-09-10")       # Tuesday to Thursday
+    week = working_week()
+    mark_run(tenant, week[1], week[3])       # Tuesday to Thursday
     portal.post("/api/employee/auth/login", json={"email": emp["email"], "password": "EmpPass123"})
-    res = portal.post("/api/employee/leave", json={"leave_type": "annual", "start_date": "2026-09-07", "end_date": "2026-09-11"})
+    res = portal.post("/api/employee/leave", json={"leave_type": "annual", "start_date": week[0], "end_date": week[-1]})
     assert res.status_code == 200, res.text
     assert tenant.get("/api/employees/%d" % emp["id"]).json()["leave_balance"]["annual_pending"] == 2.0
 
@@ -124,9 +125,10 @@ def test_leave_skips_every_day_of_a_run(tenant, portal):
 
 def test_leave_is_not_charged_for_a_marked_day(tenant, portal):
     emp = make_employee(tenant, password="EmpPass123")
-    mark(tenant, "2026-09-09")            # a Wednesday inside the week asked for
+    week = working_week()
+    mark(tenant, week[2])            # a Wednesday inside the week asked for
     portal.post("/api/employee/auth/login", json={"email": emp["email"], "password": "EmpPass123"})
-    res = portal.post("/api/employee/leave", json={"leave_type": "annual", "start_date": "2026-09-07", "end_date": "2026-09-11"})
+    res = portal.post("/api/employee/leave", json={"leave_type": "annual", "start_date": week[0], "end_date": week[-1]})
     assert res.status_code == 200, res.text
     d = tenant.get("/api/employees/%d" % emp["id"]).json()
     assert d["leave_balance"]["annual_pending"] == 4.0, "Monday to Friday is five days, less the holiday"

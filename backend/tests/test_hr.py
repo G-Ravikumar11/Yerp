@@ -1,7 +1,7 @@
 """HR portal: employee lifecycle, leave rules and attendance maths."""
 import pytest
 
-from conftest import make_employee, work_every_day
+from conftest import make_employee, work_every_day, working_week
 from main import working_days_between
 
 
@@ -79,8 +79,9 @@ def test_leave_dates_must_be_valid(employee_session):
 def test_leave_balance_reflects_pending_and_approved(portal, client, tenant):
     emp = make_employee(tenant, password="EmpPass123")
     portal.post("/api/employee/auth/login", json={"email": emp["email"], "password": "EmpPass123"})
+    week = working_week()
     portal.post("/api/employee/leave", json={
-        "leave_type": "annual", "start_date": "2026-07-06", "end_date": "2026-07-10",
+        "leave_type": "annual", "start_date": week[0], "end_date": week[-1],
     })
     balance = portal.get("/api/employee/leave").json()["balance"]
     assert balance["annual_total"] == 25

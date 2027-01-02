@@ -331,6 +331,13 @@ def make_invoice(tenant, line_items=None, **overrides):
     return res.json()
 
 
+def working_week(n=37):
+    """Monday to Friday of one week of this year, as dates. A leave balance counts this year's leave only, so a test of one
+    takes its days from here: a week written out as a date goes red on the next 1 January."""
+    from datetime import date
+    return [date.fromisocalendar(date.today().year, n, day).isoformat() for day in range(1, 6)]
+
+
 def work_every_day(tenant):
     """Treat every day as a working day for this tenant.
 

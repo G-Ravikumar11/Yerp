@@ -24,7 +24,8 @@ def _reset_limiter():
 def make_quote(tenant, **overrides):
     payload = {
         "contact": "Prospect Ltd", "email": "buyer@example.com",
-        "issue_date": "2026-01-01", "expiry_date": "2026-12-31",
+        # Still open today: a quote past its expiry drops off the board.
+        "issue_date": date.today().isoformat(), "expiry_date": (date.today() + timedelta(days=30)).isoformat(),
         "tax_type": "none",
         "line_items": [{"description": "Work", "qty": 1, "price": 1000.0,
                         "tax_rate": "No Tax"}],
