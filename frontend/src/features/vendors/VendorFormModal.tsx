@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { FileCheck2, Paperclip } from 'lucide-react'
 import { Button, Field, Input, Modal, Select, Textarea } from '@/components/ui'
 import { createVendor, updateVendor, vendorKeys, VENDOR_DOCS, type Vendor, type VendorInput } from '@/api/vendors'
+import { useJobOptions } from '@/api/clientOrders'
 import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { toast } from '@/stores/toast'
@@ -75,9 +76,14 @@ function Section({ children }: { children: string }) {
 function Form({ vendor, onClose }: { vendor: Vendor | null; onClose: () => void }) {
   // The code itself is HO QS's to give or change; anybody keeping the form up to date sees it, not edits it.
   // Registering, "Register subcontractors" gives the code too; changing an existing contractor's code stays HO QS's.
-  const { can } = useSession()
+  const { can, user } = useSession()
   const codes = can('vendors.create') || (!vendor && can('contractors.register'))
   const [f, setF] = useState<Partial<Vendor>>(() => (vendor ? { ...vendor } : blank()))
+  // The project is kept by its number, which names one project for certain. One typed before this was a list stays on offer.
+  const jobs = useJobOptions(user?.type === 'employee')
+  const project = f.registered_project ?? ''
+  const projects = (jobs.data ?? []).map((j) => ({ value: j.number || j.name, label: [j.number, j.name].filter(Boolean).join(' - ') }))
+  if (project && !projects.some((p) => p.value === project)) projects.unshift({ value: project, label: project })
   const [files, setFiles] = useState<Record<string, { name: string; data: string }>>({})
   const set = (k: keyof Vendor) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((s) => ({ ...s, [k]: e.target.value }))
   const upper = (k: keyof Vendor) => (e: React.ChangeEvent<HTMLInputElement>) => setF((s) => ({ ...s, [k]: e.target.value.toUpperCase() }))
@@ -143,8 +149,8 @@ function Form({ vendor, onClose }: { vendor: Vendor | null; onClose: () => void 
       }}
       className="grid gap-x-4 gap-y-4 sm:grid-cols-2"
     >
-      <Field label="Project (optional)" htmlFor="v-project" className="sm:col-span-2">
-        <Input id="v-project" value={f.registered_project ?? ''} onChange={set('registered_project')} placeholder="The project they were taken on for" />
+      <Field label="Project (optional)" htmlFor="v-project" hint={jobs.isError ? 'The projects could not be loaded. Close the form and try again.' : undefined} className="sm:col-span-2">
+        <Select id="v-project" value={project} onChange={(e) => setF((s) => ({ ...s, registered_project: e.target.value }))} placeholder="Choose the project they were taken on for" options={projects} />
       </Field>
       <Field label="Vendor code" htmlFor="v-code" hint={codes ? 'Next in the series if left blank.' : 'Given by HO QS.'}>
         <Input id="v-code" value={f.vendor_code ?? ''} onChange={upper('vendor_code')} className="font-mono uppercase" disabled={!codes} />
