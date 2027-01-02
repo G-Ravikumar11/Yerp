@@ -25,7 +25,7 @@ const answer = (path: string): unknown => {
   if (path.startsWith('/api/org-chart/approvals')) return { job_id: null, kinds: [{ kind: 'purchase_order', label: 'Purchase order', climbs: true, right: 'bills.approve', right_label: 'Approve costs', holders: [2], notes: [],
     routes: [{ raised_by: [3], steps: [{ people: [2], master: false, note: '' }, { people: [], master: true, note: '' }] }] }] }
   if (path === '/api/org-chart/waiting') return { counts: { 2: 4, 0: 1 }, oldest: { 2: '2020-01-01' } }
-  if (path === '/api/org-chart/flows') return { flows: [], standard: ['pm', 'ho_qs', 'ho_coordinator'], kinds: [{ kind: 'bill', label: 'Bill' }], posts: [{ code: 'pm', label: 'Site project manager', holder: null }, { code: 'ho_qs', label: 'HO QS', holder: 1 }, { code: 'ho_coordinator', label: 'HO Coordinator', holder: 2 }], saved: true, needs: [], message: 'Workflow saved.' }
+  if (path === '/api/org-chart/flows') return { flows: [], standard: ['pm', 'ho_qs', 'ho_coordinator'], budget_standard: ['ho_coordinator'], md: 1, kinds: [{ kind: 'bill', label: 'Bill' }, { kind: 'project_budget', label: 'Project budget' }], posts: [{ code: 'pm', label: 'Site project manager', holder: null }, { code: 'ho_qs', label: 'HO QS', holder: 1 }, { code: 'ho_coordinator', label: 'HO Coordinator', holder: 2 }], saved: true, needs: [], message: 'Workflow saved.' }
   if (path === '/api/org-chart/changes') return { changes: [{ id: 1, at: '2027-01-02 10:30:00', by: 'Master', who: 'Ben Das', what: '', detail: 'Reports to Asha Rao, was nobody', person: 2 }] }
   if (path.startsWith('/api/org-chart/waiting')) return { items: [{ key: 'a', kind: 'step', kind_label: 'Purchase order', number: 'PO-9', party: 'Steel Co', project: '', amount: 500, raised_by: '', since: '' }] }
   if (path === '/api/hr/levels') return { portals: [], levels: [], areas: [], permissions: [{ key: 'bills.approve', group: '', label: 'Approve costs' }], permission_roles: [{ code: 'staff', label: 'Staff', rank: 1, description: 'L4 - Site work.', permissions: ['self.service'] }],
@@ -80,6 +80,17 @@ describe('The organization chart', () => {
     await user.click(screen.getByRole('button', { name: 'Put them next' }))
     await user.click(screen.getByRole('button', { name: 'Save workflow' }))
     await waitFor(() => expect(calls.at(-1)).toEqual({ method: 'put', path: '/api/org-chart/flows', body: { kind: '', sender: 0, steps: ['ho_coordinator', 3, 'ho_qs'], move_waiting: true, give_right: false } }))
+  })
+
+  it('draws the budget on its own, with the MD after the Master', async () => {
+    const user = userEvent.setup()
+    mount('/people/org-chart?tab=workflow')
+    await user.selectOptions(await screen.findByLabelText('Paper'), 'project_budget')
+    expect(screen.queryByRole('button', { name: 'Take out HO QS' })).toBeNull()
+    expect(screen.getByText('Asha Rao, always last')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Site project manager' }))
+    await user.click(screen.getByRole('button', { name: 'Save workflow' }))
+    await waitFor(() => expect(calls.at(-1)?.body).toMatchObject({ kind: 'project_budget', steps: ['ho_coordinator', 'pm'] }))
   })
 
   it('folds a team away, and a search opens the way to them again', async () => {

@@ -23,7 +23,7 @@ from app.core.queries import by_id
 from app.core.sheets import sheet_response
 from app.core.site_scope import scope_key
 from app.db import get_db, get_read_db
-from app.services import approval_flows, org_chart
+from app.services import approval_flows, budget_approval, org_chart
 from app.services.approvals import redraw_waiting_routes
 from app.services.hr import employee_name
 
@@ -135,7 +135,10 @@ def put_flow(body: FlowIn, request: Request, db: Session = Depends(get_db)):
         log_audit(db, client.id, "employee_permissions_changed", "employee", emp.id, employee_name(emp),
                   "May approve what the workflow sends them", request, user_name="Master")
     db.commit()
-    moved = redraw_waiting_routes(db, client.id, only=(body.kind, body.sender)) if body.move_waiting else 0
+    moved = 0
+    if body.move_waiting:
+        moved = (budget_approval.redraw_waiting(db, client.id, body.sender) if body.kind == approval_flows.BUDGET
+                 else redraw_waiting_routes(db, client.id, only=(body.kind, body.sender)))
     return {"saved": True, "needs": [], "moved": moved, "message": "%s%s" % (
         "Workflow saved." if body.steps else "Back to the standard order.",
         " %d waiting paper%s moved to it." % (moved, "" if moved == 1 else "s") if moved else "")}

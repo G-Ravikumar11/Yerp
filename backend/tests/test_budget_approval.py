@@ -308,3 +308,55 @@ def test_deleting_the_project_takes_its_route_with_it(tenant, team, site):
     assert tenant.delete("/api/jobs/%d" % site[0]).status_code == 200
     with database.SessionLocal() as db:
         assert not db.query(models.DBApprovalChain).filter_by(entity_type="project_budget", entity_id=id_).count()
+
+
+# --- the workflow the Master draws for it -----------------------------------------------------------------------------------
+
+def draw(c, steps, **more):
+    return c.put("/api/org-chart/flows", json={"kind": "project_budget", "steps": steps, **more})
+
+
+def signers_of(c, jid):
+    return [r["name"] for r in state(c, jid)["route"]]
+
+
+def test_the_steps_before_the_master_are_as_drawn_and_the_master_and_the_md_stay_last(tenant, team, site):
+    jid, _ = site
+    # What is drawn for every paper is not for the budget.
+    assert tenant.put("/api/org-chart/flows", json={"steps": ["ho_qs"]}).json()["saved"]
+    assert draw(tenant, ["pm", "ho_coordinator"]).json()["saved"]
+    id_ = sent(team, site)
+    assert len(signers_of(tenant, jid)) == 4
+    assert signs(team["co"], id_).status_code == 403, "the project manager is first now"
+    assert decide(tenant, "project_budget", id_).status_code == 409
+    with As(team["pm"]) as c:
+        assert [i["id"] for i in in_box(c)] == [id_]
+    for who in ("pm", "co"):
+        assert signs(team[who], id_).status_code == 200
+    assert signs(team["md"], id_).status_code == 403
+    assert decide(tenant, "project_budget", id_).status_code == 200
+    assert signs(team["md"], id_).status_code == 200
+    assert state(tenant, jid)["status"] == "APPROVED"
+
+
+def test_a_waiting_budget_moves_to_the_workflow_and_keeps_its_signatures(tenant, team, site):
+    jid, _ = site
+    id_ = sent(team, site)
+    assert draw(tenant, ["pm", "ho_coordinator"]).json()["moved"] == 1
+    with As(team["pm"]) as c:
+        assert in_box(c)[0]["mine"]
+    assert signs(team["pm"], id_).status_code == 200
+    assert draw(tenant, ["pm"]).json()["moved"] == 1, "the coordinator is taken out; the project manager has signed"
+    assert decide(tenant, "project_budget", id_).status_code == 200
+    # Past the Master it is left as it is.
+    assert draw(tenant, ["ho_coordinator"]).json()["moved"] == 0
+    assert signs(team["md"], id_).status_code == 200
+
+
+def test_the_md_is_not_put_before_the_master_and_a_stranger_to_budgets_is_asked_about(tenant, team, site):
+    assert draw(tenant, [team["md"]["id"]]).status_code == 400
+    clerk = staff(tenant, "staff")
+    assert draw(tenant, [clerk["id"]]).json()["needs"]
+    assert draw(tenant, [clerk["id"]], give_right=True).json()["saved"]
+    id_ = sent(team, site)
+    assert signs(clerk, id_).status_code == 200

@@ -11,6 +11,8 @@
   send it back at any time. A post nobody holds is left out; with no MD the Master's is the last signature. The Master's
   own budget starts after the Master. Nobody signs a budget they sent.
 * While it waits it cannot be changed by anybody, so what is signed is what was sent. To change it, it is sent back.
+* The Master may draw somebody else before the Master's step (services/approval_flows.py): those steps are signed by being on
+  the route. The Master and then the MD stay last.
 * A change after approval opens it again: it is sent and signed afresh, and what was approved before stays on record.
 * Work orders are held to the budget as it is saved, approved or not, exactly as before (services/budget_control.py). A budget
   in use from before this simply has not been sent yet, and stops nothing.
@@ -28,6 +30,8 @@ DRAFT, SENT, SENT_BACK, APPROVED = "DRAFT", "SUBMITTED", "SENT_BACK", "APPROVED"
 CHECK_RIGHT, MD_RIGHT = "budgets.check", "budgets.approve"
 # The post a step is for, kept in the step's `level`.
 CHECK_STEP, MASTER_STEP, MD_STEP = "budget_check", "owner", "budget_md"
+# A step the Master drew on the workflow: whoever is on it signs, as long as they can open the budget.
+FLOW_STEP, SEE_RIGHT = "budget_flow", "budget.view"
 POST = {CHECK_STEP: "HO Coordinator", MASTER_STEP: "Master", MD_STEP: "MD"}
 
 
@@ -64,16 +68,69 @@ def route_for(db, client_id, submitter_id, job_id=None, by_master=False):
     rungs = []
     if not by_master and not (submitter_id and raised_by_owner(db, client_id, submitter_id)):
         first = _holder(db, client_id, CHECK_RIGHT, job_id, {submitter_id, md.id if md else None})
-        if first is not None:
-            rungs.append(dict(chain_rung(first), level=CHECK_STEP))
+        flow = approval_flows.flow_for(db, client_id, KIND, submitter_id)
+        before = [first] if first is not None else []
+        if flow is not None:
+            before = _drawn(db, client_id, flow, submitter_id, job_id, {md.id} if md else set())
+        rungs += [dict(chain_rung(e), level=CHECK_STEP if first is not None and e.id == first.id else FLOW_STEP) for e in before]
         rungs.append(chain_rung(None, db, client_id))
     if md is not None:
         rungs.append(dict(chain_rung(md), level=MD_STEP))
     return rungs
 
 
+def _drawn(db, client_id, flow, submitter_id, job_id, skip):
+    """Who signs before the Master by the workflow drawn: people who can open this project's budget."""
+    def near(e):
+        sites = employee_site_ids(db, e)
+        return (0 if job is not None and job.manager_id == e.id else 1 if sites and job_id in sites else 2, e.id)
+    job = by_id(db, models.DBJob, job_id) if job_id else None
+    people = [e for e in holders_of(db, client_id, SEE_RIGHT, exclude=skip | {submitter_id})
+              if not e.is_master and not raised_by_owner(db, client_id, e.id)]
+    if job_id:
+        people = [e for e in people if (lambda s: s is None or job_id in s)(employee_site_ids(db, e))]
+    line = [r["employee_id"] for r in build_approval_chain(submitter_id, client_id, db)]
+    bosses = [e for i in line for e in people if e.id == i]
+    me = by_id(db, models.DBEmployee, submitter_id) if submitter_id else None
+    return approval_flows.signers(db, client_id, flow, me, people, bosses, near)
+
+
+def redraw_waiting(db, client_id, sender=0):
+    """The budgets still before the Master take the workflow just drawn (`sender`: only what they sent). What is signed stays
+    signed. Commits. Returns how many changed."""
+    C, moved = models.DBApprovalChain, []
+    for b in db.query(models.DBBoqBudget).filter(models.DBBoqBudget.client_id == client_id, models.DBBoqBudget.status == SENT).all():
+        if sender and b.submitted_by != sender:
+            continue
+        rows = db.query(C).filter(C.client_id == client_id, C.entity_type == KIND, C.entity_id == b.id).order_by(C.step, C.id).all()
+        pending = [r for r in rows if r.status == "pending"]
+        if not pending or pending[0].approver_id is None or not any(r.approver_id is None for r in pending):
+            continue                                        # already with the Master, or past the Master
+        rungs = route_for(db, client_id, b.submitted_by, b.job_id)
+        signed = {r.approver_id for r in rows if r.status == "approved"}
+        passed = max((i + 1 for i, r in enumerate(rungs) if r["employee_id"] in signed), default=0)
+        rungs = rungs[passed:]
+        if [r["employee_id"] for r in rungs] == [r.approver_id for r in pending]:
+            continue
+        was, step = pending[0].approver_id, max([r.step or 0 for r in rows if r not in pending], default=0)
+        for r in pending:
+            db.delete(r)
+        for i, rung in enumerate(rungs, step + 1):
+            db.add(C(client_id=client_id, entity_type=KIND, entity_id=b.id, employee_id=b.submitted_by, approver_id=rung["employee_id"],
+                     level=rung["level"], step=i, status="pending", created_at=_now()))
+        db.flush()
+        forget_chain(db, KIND, b.id)
+        moved.append((b, rungs[0]["employee_id"] != was))
+    db.commit()
+    for b, new_desk in moved:
+        if new_desk:
+            job = by_id(db, models.DBJob, b.job_id)
+            approval_steps.tell(db, KIND, b, "%s's budget, %s. The approval order was changed." % (_name(job), inr(b.sent_cost)))
+    return len(moved)
+
+
 def right_at(row):
-    return CHECK_RIGHT if row.level == CHECK_STEP else MD_RIGHT
+    return {CHECK_STEP: CHECK_RIGHT, FLOW_STEP: SEE_RIGHT}.get(row.level, MD_RIGHT)
 
 
 def successor(db, row, doc):
@@ -285,15 +342,15 @@ def inbox_rows(db, client, emp, row, turn):
             what="%s.%s%s" % (covers(b.sent_lines or 0, b.sent_of_lines or 0), t["step"], " " + b.sent_note[:200] if b.sent_note else ""),
             # The Master's staff sign-in sees them all, and signs only the Master's step, as the Master does.
             mine=t["mine"] if emp is None else (t["desk"] == emp.id or t["desk"] == 0),
-            desk=t["desk"], waiting_on=t["with"], in_turn=True))
+            desk=t["desk"], waiting_on=t["with"], signed_by=t["signed"], in_turn=True))
     return out
 
 
 # Names this module only needs once it is running, imported last (see approval_steps).
 from app.core.notifications import notify, notify_employee
-from app.core.queries import by_id, chain_rows, prime, prime_chains
-from app.services import approval_steps
-from app.services.approvals import chain_rung, chosen_coordinator, holders_of, owner_label, raised_by_owner
+from app.core.queries import by_id, chain_rows, forget_chain, prime, prime_chains
+from app.services import approval_flows, approval_steps
+from app.services.approvals import build_approval_chain, chain_rung, chosen_coordinator, holders_of, owner_label, raised_by_owner
 from app.services.boq import boq_lines_of_job
 from app.services.budget_control import lock_project
 from app.services.budgeting import boq_money_by_job

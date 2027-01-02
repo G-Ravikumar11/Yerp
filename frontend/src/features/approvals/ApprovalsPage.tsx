@@ -108,6 +108,7 @@ export default function ApprovalsPage() {
                             {i.raised_by && `Raised by ${i.raised_by}`}
                             {i.since && ` · ${formatDate(i.since)}`}
                           </p>
+                          {!!i.signed_by?.length && <p className="mt-1 text-xs text-muted-foreground">Signed by {i.signed_by.join(', then ')}</p>}
                           {i.warnings.map((w) => (
                             <p key={w} className="mt-2 flex items-start gap-1.5 text-[13px] text-warning">
                               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> {w}

@@ -25,8 +25,12 @@ export function shift(steps: FlowStep[], at: number, by: -1 | 1): FlowStep[] {
   return out
 }
 
+export const BUDGET = 'project_budget'
+
 /** The workflow saved for exactly this, and the one that applies when there is none: the same order the server asks in. */
 export function flowFor(flows: Flow[], kind: string, sender: number): { own?: Flow; applies?: Flow } {
   const find = (k: string, s: number) => flows.find((f) => f.kind === k && f.sender === s)
+  // A project's budget has an order of its own: what is drawn for every paper does not touch it.
+  if (kind === BUDGET) return { own: find(kind, sender), applies: find(kind, sender) ?? find(kind, 0) }
   return { own: find(kind, sender), applies: find(kind, sender) ?? find('', sender) ?? find(kind, 0) ?? find('', 0) }
 }

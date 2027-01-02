@@ -16,16 +16,19 @@ from app.constants.approvals import CHAIN_KIND, GONE_STATUSES
 from app.core.permissions import PERMISSION_KEYS, employee_can, permission_list, role_rank
 from app.core.queries import by_id
 from app.core.tenant_settings import put_setting, tenant_setting
-from app.services import approvals
+from app.services import approvals, budget_approval
 
 FLOWS_KEY = "approval_flows"
 POSTS = {"manager": "Sender's own manager", "pm": "Site project manager", "ho_qs": "HO QS", "ho_coordinator": "HO Coordinator"}
 STANDARD = ["pm", "ho_qs", "ho_coordinator"]
-# A project's budget is not here: its steps are fixed posts, signed strictly in turn (services/budget_approval.py).
+# A project's whole budget has an order of its own: what is drawn for it is who signs before the Master, and the Master and then
+# the MD sign it last whatever is drawn. So a workflow for every paper does not touch it (services/budget_approval.py).
+BUDGET = "project_budget"
+BUDGET_STANDARD = ["ho_coordinator"]
 KINDS = {"purchase_order": CHAIN_KIND["purchase_order"][0], "bill": "Supplier bill or site cost", "subcontract_order": "Contractor work order",
          "sub_bill": "Contractor RA bill", "work_order": CHAIN_KIND["work_order"][0], "ra_bill": "RA bill to the client",
          "boq_variation": "BOQ extra items & changes", "variation": "Variation", "contractor": "Sub contractor registration",
-         "retention_release": "Contractor retention release"}
+         "retention_release": "Contractor retention release", BUDGET: "Project budget"}
 MOST_STEPS = 8
 
 
@@ -42,7 +45,8 @@ def flow_for(db, client_id, kind, sender):
     """The workflow this paper takes, or None for the standard order. One person's own comes before everybody's, and one
     kind of paper's before every paper's."""
     rows = {(f["kind"], f["sender"]): f for f in saved(db, client_id)}
-    return next((rows[k] for k in ((kind, sender or 0), ("", sender or 0), (kind, 0), ("", 0)) if k in rows), None)
+    asks = ((kind, sender or 0), (kind, 0)) if kind == BUDGET else ((kind, sender or 0), ("", sender or 0), (kind, 0), ("", 0))
+    return next((rows[k] for k in asks if k in rows), None)
 
 
 def _is_pm(emp):
@@ -82,14 +86,17 @@ def signers(db, client_id, flow, me, people, bosses, nearness):
         if emp is None or emp in out or (me is not None and emp.id == me.id):
             continue
         # Everybody's workflow does not send a senior person's paper down to a post below them, unless they are a step of it.
-        if not after and not flow["sender"] and step in ("pm", "ho_qs") and me is not None and role_rank(me) > role_rank(emp):
+        # A budget is the exception: HO QS prepares them all, so a project manager drawn on it is there to check HO QS's.
+        if flow["kind"] != BUDGET and not after and not flow["sender"] and step in ("pm", "ho_qs") and me is not None and role_rank(me) > role_rank(emp):
             continue
         out.append(emp)
     return out
 
 
 def _rights(kind):
-    return [approvals._right_for(k) for k in ([kind] if kind else KINDS)]
+    if kind == BUDGET:
+        return [budget_approval.SEE_RIGHT]              # being drawn on the route is what lets them sign it
+    return [approvals._right_for(k) for k in ([kind] if kind else KINDS) if k != BUDGET]
 
 
 def _may_sign(emp):
@@ -101,7 +108,8 @@ def described(db, client_id):
     staff = approvals.holders_of(db, client_id, "subcontracts.approve")
     qs, co = approvals.at_head_office(staff, "ho_qs"), approvals.coordinator_of(db, client_id, staff)
     who = {"ho_qs": qs.id if qs else None, "ho_coordinator": co.id if co else None}
-    return {"flows": saved(db, client_id), "standard": STANDARD,
+    md = approvals.budget_approver(db, client_id)
+    return {"flows": saved(db, client_id), "standard": STANDARD, "budget_standard": BUDGET_STANDARD, "md": md.id if md else None,
             "posts": [{"code": c, "label": label, "holder": who.get(c)} for c, label in POSTS.items()],
             "kinds": [{"kind": k, "label": label} for k, label in KINDS.items()]}
 
@@ -131,6 +139,9 @@ def save(db, client_id, kind, sender, steps, give_right=False):
         if sender in steps:
             raise HTTPException(400, "Nobody signs their own paper: take the sender out of the steps.")
         named = [person(s) for s in steps if isinstance(s, int)]
+        md = approvals.budget_approver(db, client_id) if kind == BUDGET else None
+        if md is not None and md in named:
+            raise HTTPException(400, "%s signs a budget last, after the Master. Take them out of the steps before." % approvals.employee_name(md))
         rights = set(_rights(kind))
         lacking = [e for e in named if any(not employee_can(e, r) for r in rights)]
         if lacking and not give_right:

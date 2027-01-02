@@ -76,7 +76,7 @@ def test_what_cannot_be_drawn_and_who_cannot_draw(tenant, portal):
     p = office(tenant)
     for steps, sender in (([], 0), (["pm", "pm"], 0), (["nobody"], 0), ([999999], 0), ([p["ho_qs"]["id"]], p["ho_qs"]["id"])):
         assert draw(tenant, steps, sender=sender).status_code == 400, steps
-    assert draw(tenant, ["pm"], "project_budget").status_code == 400
+    assert draw(tenant, ["pm"], "expense_claim").status_code == 400
     assert sign_in(portal, p["ho_coordinator"]).put("/api/org-chart/flows", json={"steps": ["pm"]}).status_code in (401, 403)
 
 

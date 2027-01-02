@@ -87,7 +87,7 @@ export const useWaitingOn = (id: number, enabled: boolean) => useQuery({ queryKe
 export type FlowStep = string | number
 /** Who signs `kind` ('' for every paper) when `sender` (0 for everybody) sends it. */
 export interface Flow { kind: string; sender: number; steps: FlowStep[] }
-export interface Flows { flows: Flow[]; standard: FlowStep[]; posts: { code: string; label: string; holder: number | null }[]; kinds: { kind: string; label: string }[] }
+export interface Flows { flows: Flow[]; standard: FlowStep[]; /** Who signs a project's budget before the Master; `md` signs it last. */ budget_standard: FlowStep[]; md: number | null; posts: { code: string; label: string; holder: number | null }[]; kinds: { kind: string; label: string }[] }
 export const useFlows = () => useQuery({ queryKey: k('flows'), queryFn: () => get<Flows>('/api/org-chart/flows') })
 /** `needs`: who may not approve these yet. Nothing is saved until `give_right` says to let them. */
 export const saveFlow = (b: { kind: string; sender: number; steps: FlowStep[] | null; move_waiting: boolean; give_right: boolean }) => put<{ saved: boolean; needs: string[]; message: string }>('/api/org-chart/flows', b)

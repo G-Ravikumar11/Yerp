@@ -26,6 +26,8 @@ export interface ApprovalItem {
   /** For a contractor's RA bill: the hard copy of it, as it came on paper. */
   scan?: string
   overrun?: boolean
+  /** Who has signed it so far, first to last. */
+  signed_by?: string[]
   /** Signed strictly in turn (a project's budget): the Master may send it back early, not sign over the others. */
   in_turn?: boolean
   budget?: string[]

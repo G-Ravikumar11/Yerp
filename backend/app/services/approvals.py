@@ -751,11 +751,27 @@ def _row(kind, label, id, number, amount, **more):
            "note_to_approve": False, "mine": True, "waiting_on": "", "warnings": [],
            # Whose desk it is on: an employee id, 0 for the Master, None when any holder of the right may decide it - and
            # then `not_for` is who may not, it being their own.
-           "desk": None, "not_for": None,
+           "desk": None, "not_for": None, "signed_by": [],
            # Signed strictly in turn: the Master may send it back while it is with somebody else, not sign over them.
            "in_turn": False}
     row.update(more)
     return row
+
+
+def _place(rows, step):
+    """(which step this is, of how many), of those somebody signs: a step passed over or taken out is not counted."""
+    live = [r for r in rows if r.status not in ("skipped", "cancelled")]
+    return next((n for n, r in enumerate(live, 1) if r is step or r.id == step.id), 1), len(live)
+
+
+def _step_words(rows, step):
+    n, of = _place(rows, step) if step is not None else (1, 1)
+    return "Step %d of %d." % (n, of) if of > 1 else ""
+
+
+def _signed(db, rows):
+    """Who has signed it so far, first to last, for whoever decides next."""
+    return [owner_label(db, r.client_id) if r.approver_id is None else _person(db, r.approver_id) for r in rows if r.status == "approved"]
 
 
 def _turn(db, kind, doc, emp):
@@ -767,12 +783,12 @@ def _turn(db, kind, doc, emp):
     if emp is not None and (step is None or (step.approver_id != emp.id and not raised_by_owner(db, doc.client_id, emp.id))):
         return None
     rows = chain_rows(db, kind, doc.id)
-    total = len(rows)
-    return {"mine": emp is not None or step is None or step.approver_id is None,
+    place = _place(rows, step) if step is not None else (1, 1)
+    return {"signed": _signed(db, rows), "mine": emp is not None or step is None or step.approver_id is None,
             "desk": (step.approver_id or 0) if step is not None else 0,
             "with": steps.name_of(db, step) if step is not None else owner_label(db, doc.client_id),
-            "step": " Step %d of %d." % (step.step, total) if step is not None and total > 1 else "",
-            "last": step is None or step.step == rows[-1].step}
+            "step": " Step %d of %d." % place if place[1] > 1 else "",
+            "last": place[0] == place[1]}
 
 
 def approval_inbox(db, client, emp):
@@ -792,17 +808,15 @@ def approval_inbox(db, client, emp):
         if not doc or doc.approval_status != "pending" or (doc.current_approval_step or 0) != s.step:
             continue
         label, view = CHAIN_KIND.get(s.entity_type, (s.entity_type, ""))
-        total_steps = db.query(models.DBApprovalChain).filter(
-            models.DBApprovalChain.entity_type == s.entity_type,
-            models.DBApprovalChain.entity_id == s.entity_id).count()
+        steps = chain_rows(db, s.entity_type, s.entity_id)
         items.append(_row(
             "step", label, s.id, getattr(doc, "number", "") or str(doc.id),
             getattr(doc, "total", None) or getattr(doc, "due", 0) or 0,
             party=_party_of(doc), project=job_label_for(db, getattr(doc, "job_id", None)),
             raised_by=_person(db, s.employee_id), since=s.created_at or "",
             what=((getattr(doc, "notes", "") or "")[:200]
-                  + (" - Step %d of %d." % (s.step, total_steps) if total_steps > 1 else "")).strip(" -"),
-            view=view, doc_type=s.entity_type, doc_id=doc.id,
+                  + " - " + _step_words(steps, s)).strip(" -"),
+            view=view, signed_by=_signed(db, steps), doc_type=s.entity_type, doc_id=doc.id,
             pdf=("/api/purchase-orders/%d/document.pdf" % doc.id) if s.entity_type == "purchase_order" else "",
             note_to_approve=True,
             mine=emp is not None or s.approver_id is None,
@@ -871,9 +885,8 @@ def approval_inbox(db, client, emp):
                 project=(("%s %s" % (job.number or "", job.name or "")).strip() if job else ""),
                 raised_by=_person(db, o.submitted_by) or (sent.actor_name if sent else ""),
                 since=(sent.created_at if sent else o.updated_at) or "",
-                what=((o.subject or "")[:200] + (" - Step %d of %d." % (step.step, len(route))
-                                                    if step is not None and len(route) > 1 else "")).strip(" -"),
-                view="subcontracts-view",
+                what=((o.subject or "")[:200] + " - " + _step_words(route, step)).strip(" -"),
+                view="subcontracts-view", signed_by=_signed(db, route),
                 pdf="/api/wo/orders/%d/document.pdf" % o.id,
                 mine=emp is not None or step is None or step.approver_id is None, desk=(step.approver_id or 0) if step is not None else 0,
                 waiting_on=wo_step_name(db, step),
@@ -900,7 +913,7 @@ def approval_inbox(db, client, emp):
                 project=(("%s %s" % (job.number or "", job.name or "")).strip() if job else ""),
                 raised_by=_person(db, b.submitted_by),
                 since=getattr(b, "submitted_at", "") or getattr(b, "updated_at", "") or "",
-                what="Work claimed this bill." + turn["step"], view="measurement-view", mine=turn["mine"], desk=turn["desk"], waiting_on=turn["with"],
+                what="Work claimed this bill." + turn["step"], view="measurement-view", mine=turn["mine"], desk=turn["desk"], signed_by=turn["signed"], waiting_on=turn["with"],
                 pdf="/api/ra-bills/%d/document.pdf" % b.id, approve_label="Certify" if turn["last"] else "Sign and pass on"))
 
     # 4. Subcontractor bills, climbing their route to be certified.
@@ -927,15 +940,15 @@ def approval_inbox(db, client, emp):
                 project=(("%s %s" % (job.number or "", job.name or "")).strip() if job else ""),
                 raised_by=getattr(b, "submitted_by_name", "") or "",
                 since=getattr(b, "submitted_at", "") or getattr(b, "updated_at", "") or "",
-                what=("Net payable %s after deductions." % inr(b.net_payable or 0)) +
-                     (" Step %d of %d." % (step.step, len(route)) if step is not None and len(route) > 1 else ""),
-                view="subbills-view", pdf="/api/sub-bills/%d/document.pdf" % b.id,
+                what=(("Net payable %s after deductions." % inr(b.net_payable or 0)) +
+                     " " + _step_words(route, step)).strip(),
+                view="subbills-view", signed_by=_signed(db, route), pdf="/api/sub-bills/%d/document.pdf" % b.id,
                 scan=("/api/sub-bills/%d/hardcopy" % b.id) if b.scan_file_id else "",
                 warnings=(["The hard copy says %s of work; this bill claims %s" % (inr(b.scan_amount), inr(b.this_bill))]
                           if b.scan_amount is not None and abs((b.this_bill or 0) - b.scan_amount) > 0.5 else []),
                 mine=emp is not None or step is None or step.approver_id is None, desk=(step.approver_id or 0) if step is not None else 0,
                 waiting_on=sub_bill_step_name(db, step),
-                approve_label="Certify" if step is None or step.step == len(route) else "Sign and pass on"))
+                approve_label="Certify" if step is None or len(set(_place(route, step))) == 1 else "Sign and pass on"))
 
     # 4b. Sub contractors registered on site, waiting to be taken on.
     if can("subcontracts.approve"):
@@ -951,7 +964,7 @@ def approval_inbox(db, client, emp):
                 raised_by=c.registered_by_name or "", since=c.created_at or "",
                 what=", ".join(x for x in (c.nature_of_work or "", ("PAN " + c.pan) if c.pan else "PAN not given",
                                            ("GST " + c.gst_number) if c.gst_number else "") if x) + "." + turn["step"],
-                view="vendors-view", mine=turn["mine"], desk=turn["desk"], waiting_on=turn["with"],
+                view="vendors-view", mine=turn["mine"], desk=turn["desk"], signed_by=turn["signed"], waiting_on=turn["with"],
                 approve_label="Approve" if turn["last"] else "Sign and pass on", pdf="/api/wo/contractors/%d/registration.pdf" % c.id,
                 warnings=[w for w in (("No bank account on the form" if not c.bank_account else ""),
                                       ("The bank or tax details were changed and need approving" if c.details_changed_by else "")) if w]))
@@ -990,7 +1003,7 @@ def approval_inbox(db, client, emp):
                 project=(("%s %s" % (job.number or "", job.name or "")).strip() if job else ""),
                 raised_by=v.raised_by_name or "", since=getattr(v, "updated_at", "") or "",
                 what=(getattr(v, "description", "") or getattr(v, "reason", "") or "")[:200] + turn["step"],
-                view="measurement-view", mine=turn["mine"], desk=turn["desk"], waiting_on=turn["with"],
+                view="measurement-view", mine=turn["mine"], desk=turn["desk"], signed_by=turn["signed"], waiting_on=turn["with"],
                 approve_label="Approve" if turn["last"] else "Sign and pass on"))
 
     # 5b. Contractors' retention raised by staff, waiting for a second signature before it is owed.
@@ -1007,7 +1020,7 @@ def approval_inbox(db, client, emp):
                 "retention_release", "Retention release", r.id, r.number, r.net_amount,
                 party=d["party"], project=d["project"], raised_by=r.created_by_name or "",
                 since=r.created_at or "", what="%s on %s." % (r.stage or "Release", d["order_number"]) + turn["step"],
-                view="money-view", mine=turn["mine"], desk=turn["desk"], waiting_on=turn["with"],
+                view="money-view", mine=turn["mine"], desk=turn["desk"], signed_by=turn["signed"], waiting_on=turn["with"],
                 approve_label="Certify" if turn["last"] else "Sign and pass on", reject_label="Cancel", note_to_approve=False,
                 warnings=[r.override_note] if r.override_note else []))
 
@@ -1244,7 +1257,8 @@ def hierarchy_chain(db, client_id, submitter_id, right, job_id=None, owner_signs
     return rungs
 
 
-HEAD_OFFICE_ORDER = "head_office_order:%d"
+# "2": done again, for the papers that had reached the Master without the HO Coordinator.
+HEAD_OFFICE_ORDER = "head_office_order_2:%d"
 
 
 def _right_for(kind):
@@ -1254,7 +1268,8 @@ def _right_for(kind):
 def redraw_waiting_routes(db, client_id, again=False, only=None):
     """Once for a company that has both an HO QS and an HO Coordinator: every paper still waiting for approval takes the
     order project manager, HO QS, HO Coordinator (what HO QS sent: the coordinator only). Signatures already given stay and
-    are not asked for again; the Master's, the MD's and finance's steps stay last, as they were. Until the company has both
+    are not asked for again; the Master's, the MD's and finance's steps stay last, as they were. One waiting on the Master that
+    somebody in the order has not signed goes back to them first. Until the company has both
     people it is left alone, and looked at again at the next start. `again`: the Master has chosen another coordinator, so it
     is done afresh. `only`: (kind, sender) of a workflow just drawn, "" and 0 for all of them - just its papers, whoever the
     company has. Returns how many papers changed."""
@@ -1294,8 +1309,8 @@ def redraw_waiting_routes(db, client_id, again=False, only=None):
             emp = by_id(db, models.DBEmployee, row.approver_id) if row.approver_id else None
             return row.approver_id is None or (row.approver_id not in target and emp is not None and (
                 employee_can(emp, "bills.pay") or employee_can(emp, BUDGET_RIGHT)))
-        if kept_last(pending[0]):
-            continue                                        # already with the Master, the MD or finance: not pulled back
+        if kept_last(pending[0]) and (pending[0].approver_id is not None or not target or raised_by_owner(db, client_id, sender)):
+            continue                                        # with the MD or finance, or the Master's own, or signed by all before the Master
         last = [r for r in pending if kept_last(r)]
         climbing = [r for r in pending if r not in last]
         if [r.approver_id for r in climbing] == target or not (target or last):

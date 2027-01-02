@@ -4,7 +4,7 @@ import { Button, Card, ConfirmDialog, Field, Modal, Select, Skeleton } from '@/c
 import { orgKeys, saveFlow, useFlows, type Flows, type FlowStep, type OrgChart } from '@/api/orgChart'
 import { useAction } from '@/lib/mutate'
 import { cn } from '@/lib/utils'
-import { flowFor, pull, shift, type Target } from './flow'
+import { BUDGET, flowFor, pull, shift, type Target } from './flow'
 
 const same = (a: FlowStep[], b: FlowStep[]) => a.length === b.length && a.every((s, i) => s === b[i])
 
@@ -18,11 +18,11 @@ export function WorkflowTab({ chart, canDraw, onRoutes }: { chart: OrgChart; can
   const d = q.data
   const nameOf = (id: number) => chart.people.find((p) => p.id === id)?.name ?? 'Somebody who has left'
   const label = (s: FlowStep) => (typeof s === 'number' ? nameOf(s) : d.posts.find((p) => p.code === s)?.label ?? s)
-  const paper = (k: string) => d.kinds.find((x) => x.kind === k)?.label ?? 'Every paper'
+  const paper = (k: string) => d.kinds.find((x) => x.kind === k)?.label ?? 'Every paper except budgets'
   return (
     <div className="grid grid-cols-1 gap-5">
       <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
-        <Field label="Paper" htmlFor="oc-flow-kind"><Select id="oc-flow-kind" value={kind} onChange={(e) => setKind(e.target.value)} placeholder="Every paper" options={d.kinds.map((k) => ({ value: k.kind, label: k.label }))} /></Field>
+        <Field label="Paper" htmlFor="oc-flow-kind"><Select id="oc-flow-kind" value={kind} onChange={(e) => setKind(e.target.value)} placeholder="Every paper except budgets" options={d.kinds.map((k) => ({ value: k.kind, label: k.label }))} /></Field>
         <Field label="Sent by" htmlFor="oc-flow-sender"><Select search id="oc-flow-sender" value={sender || ''} onChange={(e) => setSender(Number(e.target.value))} placeholder="Everybody" options={[...chart.people].sort((a, b) => a.name.localeCompare(b.name)).map((p) => ({ value: p.id, label: p.title ? `${p.name} · ${p.title}` : p.name }))} /></Field>
       </div>
       <Board key={`${kind}:${sender}:${JSON.stringify(d.flows)}`} d={d} chart={chart} kind={kind} sender={sender} canDraw={canDraw} label={label} nameOf={nameOf} />
@@ -38,7 +38,7 @@ export function WorkflowTab({ chart, canDraw, onRoutes }: { chart: OrgChart; can
             ))}
           </ul>
         ) : <p className="mt-1 text-sm text-muted-foreground">None yet: every paper takes the standard order.</p>}
-        <p className="mt-3 max-w-prose text-[13px] text-muted-foreground">One person's own workflow comes before everybody's, and one paper's before every paper's. Somebody who is a step sends to the steps after theirs. A project's whole budget keeps its fixed order. <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={onRoutes}>See who signs each paper now</button></p>
+        <p className="mt-3 max-w-prose text-[13px] text-muted-foreground">One person's own workflow comes before everybody's, and one paper's before every paper's. Somebody who is a step sends to the steps after theirs. A project's budget is drawn on its own: choose Project budget above. <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={onRoutes}>See who signs each paper now</button></p>
       </section>
     </div>
   )
@@ -48,7 +48,9 @@ interface BoardProps { d: Flows; chart: OrgChart; kind: string; sender: number; 
 
 function Board({ d, chart, kind, sender, canDraw, label, nameOf }: BoardProps) {
   const { own, applies } = flowFor(d.flows, kind, sender)
-  const start = applies?.steps ?? d.standard
+  // The MD signs a budget last, after the Master: not somebody to put before.
+  const md = kind === BUDGET ? d.md : null
+  const start = applies?.steps ?? (kind === BUDGET ? d.budget_standard : d.standard)
   const [steps, setSteps] = useState<FlowStep[]>(start)
   const [move, setMove] = useState(true)
   const [adding, setAdding] = useState<number | null>(null)
@@ -67,7 +69,7 @@ function Board({ d, chart, kind, sender, canDraw, label, nameOf }: BoardProps) {
     return id ? nameOf(id) : 'Nobody holds this post'
   }
   const gone = (s: FlowStep) => (typeof s === 'number' ? !chart.people.some((p) => p.id === s) : (s === 'ho_qs' || s === 'ho_coordinator') && !d.posts.find((p) => p.code === s)?.holder)
-  const spare: FlowStep[] = [...d.posts.map((p) => p.code), ...chart.people.filter((p) => p.head_office && p.id !== sender && !d.posts.some((x) => x.holder === p.id)).map((p) => p.id)].filter((s) => !steps.includes(s))
+  const spare: FlowStep[] = [...d.posts.map((p) => p.code), ...chart.people.filter((p) => p.head_office && p.id !== sender && p.id !== md && !d.posts.some((x) => x.holder === p.id)).map((p) => p.id)].filter((s) => !steps.includes(s))
   const handle = (from: number, name: string) => canDraw && (
     <button type="button" {...arrow.handle(from)} aria-label={`Arrow from ${name}. Press to choose who comes next`} title="Pull this arrow to another box" onClick={() => setAdding(from)}
       className="absolute -right-3.5 top-1/2 z-10 grid size-7 -translate-y-1/2 cursor-crosshair touch-none place-items-center rounded-full border border-primary bg-primary text-primary-foreground shadow-sm hover:scale-110"><ArrowRight className="size-4" aria-hidden /></button>
@@ -93,7 +95,8 @@ function Board({ d, chart, kind, sender, canDraw, label, nameOf }: BoardProps) {
             </>}
           </li>
         ))}
-        <li data-flow="master" className={cn(box('master'), arrow.over !== 'master' && 'border-primary/40', 'bg-primary-soft')}><span className="flex items-center gap-2 text-sm font-semibold"><Crown className="size-4 text-primary" aria-hidden />Master</span><span className="text-xs text-muted-foreground">Last, where the approval rules say so</span></li>
+        <li data-flow="master" className={cn(box('master'), arrow.over !== 'master' && 'border-primary/40', 'bg-primary-soft')}><span className="flex items-center gap-2 text-sm font-semibold"><Crown className="size-4 text-primary" aria-hidden />Master</span><span className="text-xs text-muted-foreground">{kind === BUDGET ? (md ? 'Always signs, then the MD' : 'Always signs last') : 'Last, where the approval rules say so'}</span></li>
+        {md && <li className="flex min-h-20 w-56 shrink-0 flex-col justify-center rounded-lg border border-primary/40 bg-primary-soft px-3.5 py-2.5"><span className="truncate text-sm font-semibold">MD</span><span className="truncate text-xs text-muted-foreground">{nameOf(md)}, always last</span></li>}
       </ol>
       {canDraw && spare.length > 0 && <div className="mt-5">
         <h3 className="text-[13px] font-medium text-muted-foreground">Not in this workflow</h3>
@@ -113,9 +116,9 @@ function Board({ d, chart, kind, sender, canDraw, label, nameOf }: BoardProps) {
         <defs><marker id="oc-flow-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor" /></marker></defs>
         <line {...arrow.line} stroke="currentColor" strokeWidth="3" markerEnd="url(#oc-flow-head)" />
       </svg>}
-      {adding !== null && <Choose chart={chart} d={d} not={[sender, ...(adding >= 0 ? [steps[adding]!] : [])]} label={label} onClose={() => setAdding(null)} onPick={(s) => { setSteps(pull(steps, adding, s)); setAdding(null) }} after={adding < 0 ? 'the sender' : label(steps[adding]!)} />}
+      {adding !== null && <Choose chart={chart} d={d} not={[sender, ...(md ? [md] : []), ...(adding >= 0 ? [steps[adding]!] : [])]} label={label} onClose={() => setAdding(null)} onPick={(s) => { setSteps(pull(steps, adding, s)); setAdding(null) }} after={adding < 0 ? 'the sender' : label(steps[adding]!)} />}
       <ConfirmDialog open={needs.length > 0} onOpenChange={(o) => !o && setNeeds([])} loading={save.isPending} confirmLabel="Give the right and save" onConfirm={() => save.mutate({ steps, give: true })}
-        title="Let them approve?" description={`${needs.join(', ')} may not approve ${kind ? 'these papers' : 'every kind of paper'} yet. Saving gives them that right.`} />
+        title="Let them approve?" description={`${needs.join(', ')} ${kind === BUDGET ? 'cannot open project budgets yet. Saving lets them see every budget on their sites, with its margins, and sign these' : `may not approve ${kind ? 'these papers' : 'every kind of paper'} yet. Saving gives them that right`}.`} />
       <ConfirmDialog open={reset} onOpenChange={setReset} loading={save.isPending} confirmLabel="Remove workflow" onConfirm={() => save.mutate({ steps: null })}
         title="Remove this workflow?" description="These papers go back to the wider workflow if there is one, or to the standard order." />
     </Card>

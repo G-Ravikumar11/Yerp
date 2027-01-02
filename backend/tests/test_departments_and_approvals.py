@@ -5,6 +5,7 @@ lands in front of a person who can decide it: the manager set for the raiser,
 or when nobody is set - which is most people - the nearest rank above them
 that holds the right, and from the top of the staff, the owner.
 """
+import uuid
 import main
 from conftest import fund_order, make_employee
 
@@ -193,7 +194,7 @@ def take_on(con):
 def priced_order(client):
     unit = client.post("/api/wo/business-units", json={"name": "Yalavarti Projects", "code": "YP",
                                                        "gstin": "36AABCY1234H1ZI"}).json()
-    con = client.post("/api/wo/contractors", json={"company_name": "Rani Labour %s" % id(client),
+    con = client.post("/api/wo/contractors", json={"company_name": "Rani Labour %s" % uuid.uuid4().hex[:10],
                                                    "pan": "AAAPR1234C",
                                                    "bank_account": "50100012345678", "bank_ifsc": "HDFC0001234"}).json()
     take_on(con)

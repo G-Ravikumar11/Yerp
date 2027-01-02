@@ -288,3 +288,37 @@ def test_a_revision_goes_up_the_same_line_and_the_owner_may_decide_it(tenant, po
     assert item["mine"] is False and item["waiting_on"]            # with the manager, shown to the owner
     assert decide(tenant, item, note="").json()["order"]["status"] == "APPROVED"
     assert tenant.get("/api/wo/orders/%d" % base["id"]).json()["order"]["status"] == "AMENDED"
+
+
+def test_what_reached_the_master_without_the_coordinator_goes_back_to_them_first(tenant, portal):
+    """An order and a bill sent on the old route, signed by the project manager and a head, then waiting on the Master."""
+    from app import db as database, models
+    from app.core import cache
+    from app.services import approvals
+    pm, head, co, qs = (person(tenant, r) for r in ("project_manager", "head_projects", "ho_coordinator", "ho_qs"))
+    sign_in(portal, qs)
+    order, seen = priced_order(portal), priced_order(portal)
+    for o in (order, seen):
+        assert portal.post("/api/wo/orders/%d/submit" % o["id"], json={}).status_code == 200
+    C = models.DBApprovalChain
+    with database.SessionLocal() as db:
+        client_id = db.get(models.DBEmployee, qs["id"]).client_id
+        for o, signed in ((order, (pm, head)), (seen, (pm, co))):
+            rows = db.query(C).filter_by(entity_type="subcontract_order", entity_id=o["id"]).order_by(C.step).all()
+            rows[0].approver_id, rows[0].status = signed[0]["id"], "approved"
+            rows[1].step = 3
+            db.add(C(client_id=client_id, entity_type="subcontract_order", entity_id=o["id"], employee_id=qs["id"], approver_id=signed[1]["id"], step=2, status="approved"))
+            db.add(C(client_id=client_id, entity_type="subcontract_order", entity_id=o["id"], employee_id=qs["id"], approver_id=head["id"], step=4, status="skipped"))
+        db.commit()
+    card = {i["id"]: i for i in inbox(tenant)}[order["id"]]
+    assert card["mine"] and "Step 3 of 3." in card["what"] and len(card["signed_by"]) == 2, "the step taken out is not counted"
+    with database.SessionLocal() as db:
+        assert approvals.redraw_waiting_routes(db, client_id, again=True) == 1, "the one the coordinator signed stays with the Master"
+        at = {o["id"]: next(r.approver_id for r in db.query(C).filter_by(entity_type="subcontract_order", entity_id=o["id"], status="pending").order_by(C.step)) for o in (order, seen)}
+    assert at == {order["id"]: co["id"], seen["id"]: None}
+    cache._READ_CACHE.clear()                     # changed outside a request, as at start-up: the inbox keeps an answer for 30 seconds
+    cards = {i["id"]: i for i in inbox(tenant)}
+    assert co["last_name"] in cards[order["id"]]["waiting_on"] and not cards[order["id"]]["mine"] and cards[seen["id"]]["mine"]
+    sign_in(portal, co)
+    assert portal.post("/api/wo/orders/%d/approve" % order["id"], json={}).status_code == 200
+    assert {i["id"]: i for i in inbox(tenant)}[order["id"]]["mine"]

@@ -24,6 +24,7 @@ describe('pulling an arrow', () => {
     const all = { kind: '', sender: 0, steps: ['pm'] }, his = { kind: '', sender: 4, steps: [5] }
     expect(flowFor([all, his], 'bill', 4)).toEqual({ own: undefined, applies: his })
     expect(flowFor([all, his], '', 0)).toEqual({ own: all, applies: all })
+    expect(flowFor([all, his], 'project_budget', 4)).toEqual({ own: undefined, applies: undefined })
     expect(flowFor([], 'bill', 4).applies).toBeUndefined()
   })
 })
