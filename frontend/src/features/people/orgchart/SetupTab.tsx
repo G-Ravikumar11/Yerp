@@ -126,7 +126,7 @@ function Row({ chart, p, canEdit, managers, depts, picked, onPick, onPerson }: {
         </div>
         {canEdit && <>
           <Select aria-label={`Designation of ${p.name}`} disabled={save.isPending} className={warn(p.flags.includes('no_designation'))} value={p.role} placeholder="Designation" onChange={(e) => { const d = posts.find((x) => x.code === e.target.value); save.mutate({ role: e.target.value, ...(d ? { level: d.level } : {}) }) }} options={posts.map((d) => ({ value: d.code, label: `${d.label} (${d.level})` }))} />
-          <Select aria-label={`Manager of ${p.name}`} disabled={save.isPending} className={warn(p.flags.some((f) => f === 'no_manager' || f === 'manager_left' || f === 'loop'))} value={p.reports_to ?? ''} placeholder={own ? 'Reports to' : 'Nobody: the Master'} onChange={(e) => save.mutate({ reports_to: e.target.value ? Number(e.target.value) : null })}
+          <Select search aria-label={`Manager of ${p.name}`} disabled={save.isPending} className={warn(p.flags.some((f) => f === 'no_manager' || f === 'manager_left' || f === 'loop'))} value={p.reports_to ?? ''} placeholder={own ? 'Reports to' : 'Nobody: the Master'} onChange={(e) => save.mutate({ reports_to: e.target.value ? Number(e.target.value) : null })}
             options={[...(own ? [{ value: own, label: 'The Master' }] : []), ...(gone ? [{ value: p.reports_to!, label: 'Somebody who has left' }] : []), ...managers.filter((m) => m.id !== p.id && !under.has(m.id)).map((m) => ({ value: m.id, label: m.label }))]} />
           <Select aria-label={`Department of ${p.name}`} disabled={save.isPending} className={warn(p.flags.includes('no_department'))} value={p.department_id ?? ''} placeholder="Department" onChange={(e) => save.mutate({ department_id: e.target.value ? Number(e.target.value) : null })} options={depts} />
         </>}
@@ -147,7 +147,7 @@ function BulkBar({ chart, n, managers, depts, progress, onClear, apply }: { char
   return (
     <div role="group" aria-label="Set for everybody ticked" className="sticky top-16 z-20 mt-3 rounded-lg border border-primary/50 bg-popover p-3 shadow-pop">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Field label="Reports to" htmlFor="ob-boss"><Select id="ob-boss" value={v.boss} onChange={set('boss')} placeholder="Leave as it is" options={managers.map((m) => ({ value: m.id, label: m.label }))} /></Field>
+        <Field label="Reports to" htmlFor="ob-boss"><Select search id="ob-boss" value={v.boss} onChange={set('boss')} placeholder="Leave as it is" options={managers.map((m) => ({ value: m.id, label: m.label }))} /></Field>
         <Field label="Designation" htmlFor="ob-role"><Select id="ob-role" value={v.role} onChange={set('role')} placeholder="Leave as it is" options={chart.designations.map((d) => ({ value: d.code, label: `${d.label} (${d.level})` }))} /></Field>
         <Field label="Department" htmlFor="ob-dept"><Select id="ob-dept" value={v.dept} onChange={set('dept')} placeholder="Leave as it is" options={depts} /></Field>
         <Field label="Also put on a site" htmlFor="ob-site" hint={v.site ? 'Anybody on no site now works on every one. After this, only on this one.' : undefined}><Select id="ob-site" value={v.site} onChange={set('site')} placeholder="Leave as it is" options={chart.sites.filter((s) => s.live).map((s) => ({ value: s.id, label: siteName(s) }))} /></Field>

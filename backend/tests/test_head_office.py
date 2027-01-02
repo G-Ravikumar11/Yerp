@@ -335,6 +335,20 @@ def test_what_ho_qs_raises_goes_to_the_coordinator_only(tenant):
     assert names[:-1] == _names(co) and "Master" in names[-1]
 
 
+def test_the_coordinator_signs_and_not_the_planning_head_with_the_same_access(tenant):
+    """Both hold the HO Coordinator's access, and project managers report to the Planning Head."""
+    def person(tenant, access, **over):
+        return make_employee(tenant, permission_role=access, **over)
+    planning = person(tenant, "ho_coordinator", role="ho_planning_head")
+    co = person(tenant, "ho_coordinator", role="coordinator")
+    pm = person(tenant, "project_manager", reports_to=planning["id"])
+    qs = person(tenant, "ho_qs", role="ho_qs", reports_to=planning["id"])
+    site = person(tenant, "construction", reports_to=pm["id"])
+    assert _route(tenant, site)[:-1] == _names(pm, qs, co)
+    assert _route(tenant, pm)[:-1] == _names(qs, co)
+    assert _route(tenant, qs)[:-1] == _names(co)
+
+
 # --- The coordinator follows up; it creates projects and starts nothing else ----------------
 
 def test_the_coordinator_starts_no_tender_bill_or_variation_but_ho_qs_can(tenant, portal):

@@ -31,7 +31,7 @@ export function OvertimeTab({ site = '' }: { site?: string }) {
       <section aria-label="Announce overtime" className="mb-6 max-w-3xl rounded-xl border border-border bg-card p-4 shadow-card">
         <h2 className="mb-3 text-sm font-semibold">Announce overtime</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Employee" htmlFor="ot-who"><Select id="ot-who" value={who} placeholder="Choose an employee" onChange={(e) => setWho(e.target.value)} options={staff.map((e) => ({ value: e.id, label: e.full_name || `${e.first_name} ${e.last_name}` }))} /></Field>
+          <Field label="Employee" htmlFor="ot-who"><Select search id="ot-who" value={who} placeholder="Choose an employee" onChange={(e) => setWho(e.target.value)} options={staff.map((e) => ({ value: e.id, label: e.full_name || `${e.first_name} ${e.last_name}` }))} /></Field>
           <Field label="Date" htmlFor="ot-date"><Input id="ot-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="Hours" htmlFor="ot-hours"><NumField id="ot-hours" value={hours} onValue={setHours} /></Field>
           <Field label="Reason" htmlFor="ot-reason"><Input id="ot-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Deadline, client meeting..." /></Field>
@@ -41,7 +41,7 @@ export function OvertimeTab({ site = '' }: { site?: string }) {
           <Button loading={send.isPending} disabled={!who || !(hours > 0)} onClick={() => send.mutate()}>Announce overtime</Button>
         </div>
       </section>
-      <DataTable label="Overtime log" rows={logs.data ?? []} columns={columns} rowKey={(l, i) => l.id ?? i} loading={logs.isPending} empty={site ? 'No overtime announced to them yet.' : 'No overtime announced yet.'} />
+      <DataTable find={(l) => l.employee_name ?? ''} label="Overtime log" rows={logs.data ?? []} columns={columns} rowKey={(l, i) => l.id ?? i} loading={logs.isPending} empty={site ? 'No overtime announced to them yet.' : 'No overtime announced yet.'} />
     </>
   )
 }

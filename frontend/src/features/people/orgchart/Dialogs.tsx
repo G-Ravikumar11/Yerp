@@ -27,7 +27,7 @@ export function FillPost({ chart, code, onClose, onNew }: { chart: OrgChart; cod
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} title={`Fill the post: ${post.label}`} description={`${post.level}, under ${post.above}.`}
       footer={<><Button variant="ghost" className="mr-auto" onClick={() => onNew(post.code, post.level)}>Add somebody new</Button><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!who} loading={!!bulk.progress} onClick={() => void save()}>Give them the post</Button></>}>
-      <Field label="Who" htmlFor="oc-fill" hint="Those with no designation yet come first. Somebody who holds another post moves to this one."><Select id="oc-fill" value={who} onChange={(e) => setWho(e.target.value)} placeholder="Choose a person"
+      <Field label="Who" htmlFor="oc-fill" hint="Those with no designation yet come first. Somebody who holds another post moves to this one."><Select search id="oc-fill" value={who} onChange={(e) => setWho(e.target.value)} placeholder="Choose a person"
         options={byName(chart).sort((a, b) => Number(!!a.role) - Number(!!b.role)).map(option)} /></Field>
       {theirs.length > 0 && <label className="mt-4 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={team} onChange={(e) => setTeam(e.target.checked)} /><span>Make {theirs.map((id) => chart.people.find((p) => p.id === id)?.name).join(', ')} report to them</span></label>}
     </Modal>
@@ -53,7 +53,7 @@ export function HandOver({ chart, id, onClose }: { chart: OrgChart; id: number; 
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} title={`Hand over ${from.name}'s team`} description={`${team.length === 1 ? '1 person reports' : `${team.length} people report`} to them. What the team sends from now on goes to the new manager.`}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!to} loading={!!bulk.progress} onClick={() => void save()}>{bulk.progress ? `${bulk.progress.done} of ${bulk.progress.of}` : 'Hand over'}</Button></>}>
-      <Field label="New manager" htmlFor="oc-hand"><Select id="oc-hand" value={to} onChange={(e) => setTo(e.target.value)} placeholder="Choose a person" options={byName(chart).filter((p) => p.id !== id).map(option)} /></Field>
+      <Field label="New manager" htmlFor="oc-hand"><Select search id="oc-hand" value={to} onChange={(e) => setTo(e.target.value)} placeholder="Choose a person" options={byName(chart).filter((p) => p.id !== id).map(option)} /></Field>
       {lifted && <p className="mt-3 text-sm text-muted-foreground">{lifted.id === target.id ? `${target.name} is in this team, so they take it over and report where ${from.name} does.` : `${target.name} is under ${lifted.name}, who moves up to report where ${from.name} does.`}</p>}
       <ul className="mt-4 flex flex-wrap gap-1.5">{team.map((t) => <li key={t.id} className="rounded-md border border-border px-2.5 py-1 text-[13px]">{t.name}</li>)}</ul>
       <p className="mt-4 text-[13px] text-muted-foreground">Papers already waiting on {from.name} stay with them. The Master can sign any of them.</p>

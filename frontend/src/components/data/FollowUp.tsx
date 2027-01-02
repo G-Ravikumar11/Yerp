@@ -60,7 +60,7 @@ function FollowUpModal({ kind, id, number, ownerId, due, people, invalidate, onC
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={() => void save()}>Save</Button></>}>
       <div className="grid gap-4">
         <Field label="Owner" htmlFor="fu-owner">
-          <Select id="fu-owner" value={who} onChange={(e) => setWho(e.target.value)} options={[{ value: '', label: 'Nobody' }, ...people.map((p) => ({ value: String(p.id), label: p.designation ? `${p.name} - ${p.designation}` : p.name }))]} />
+          <Select search id="fu-owner" value={who} onChange={(e) => setWho(e.target.value)} options={[{ value: '', label: 'Nobody' }, ...people.map((p) => ({ value: String(p.id), label: p.designation ? `${p.name} - ${p.designation}` : p.name }))]} />
         </Field>
         {kind !== 'permit' && <Field label="Due date" htmlFor="fu-due"><Input id="fu-due" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>}
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}

@@ -191,7 +191,7 @@ function StoreDetailModal({ store, canEdit, canClose, onEdit, onToggle, onClose 
           )}
           {canClose && (
             <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (who) assign.mutate() }}>
-              <Field label="Employee" htmlFor="sd-emp" className="min-w-48 flex-1"><Select id="sd-emp" value={who} placeholder="Choose a person" onChange={(e) => setWho(e.target.value)} options={free.map((e) => ({ value: e.id, label: `${e.name}${e.job_title ? ' - ' + e.job_title : ''}` }))} /></Field>
+              <Field label="Employee" htmlFor="sd-emp" className="min-w-48 flex-1"><Select search id="sd-emp" value={who} placeholder="Choose a person" onChange={(e) => setWho(e.target.value)} options={free.map((e) => ({ value: e.id, label: `${e.name}${e.job_title ? ' - ' + e.job_title : ''}` }))} /></Field>
               <Field label="Job in this store" htmlFor="sd-role" className="w-56"><Select id="sd-role" value={role} onChange={(e) => setRole(e.target.value)} options={Object.entries(STORE_JOBS).map(([value, label]) => ({ value, label }))} /></Field>
               <Button type="submit" variant="outline" loading={assign.isPending} disabled={!who}>Assign</Button>
             </form>

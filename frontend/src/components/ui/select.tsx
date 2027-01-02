@@ -12,6 +12,8 @@ export interface SelectProps extends Omit<React.SelectHTMLAttributes<HTMLSelectE
   options: readonly SelectOption[]
   /** The first, empty choice - "Choose a project". Omit for a select that always has an answer. */
   placeholder?: string
+  /** Opens with a search bar however short the list: for choosing a person. */
+  search?: boolean
 }
 
 /** Longer than this, a list opens with a search bar. */
@@ -22,11 +24,11 @@ const canFloat = () => typeof HTMLElement !== 'undefined' && typeof HTMLElement.
  * The browser's own select - so it works with every keyboard and phone - dressed to match. A long list (employees,
  * projects, suppliers) opens with a search bar instead; the select underneath still holds the value and says it changed.
  */
-export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(({ options, placeholder, className, onKeyDown, ...props }, ref) => {
+export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(({ options, placeholder, search, className, onKeyDown, ...props }, ref) => {
   const own = React.useRef<HTMLSelectElement>(null)
   React.useImperativeHandle(ref, () => own.current as HTMLSelectElement)
   const [typed, setTyped] = React.useState<string | null>(null)          // null: closed
-  const searches = options.length > SEARCH_ABOVE && canFloat()
+  const searches = (search || options.length > SEARCH_ABOVE) && options.length > 0 && canFloat()
   const close = () => {
     setTyped(null)
     own.current?.focus()

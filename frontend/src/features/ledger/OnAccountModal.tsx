@@ -44,7 +44,7 @@ function Form({ direction, onClose, partyType, jobId }: { direction: 'IN' | 'OUT
         <Field label="Party type" htmlFor="oa-type"><Select id="oa-type" value={type} onChange={(e) => setType(e.target.value)} options={Object.entries(PARTY_LABEL).map(([v, l]) => ({ value: v, label: l }))} /></Field>
         <Field label={direction === 'IN' ? 'Received from' : 'Paid to'} htmlFor="oa-party">
           {type === 'staff'
-            ? <Select id="oa-party" value={party} onChange={(e) => setParty(e.target.value)} placeholder="Choose the member of staff" options={(staff.data?.staff ?? []).map((e) => ({ value: e.name, label: e.name }))} />
+            ? <Select search id="oa-party" value={party} onChange={(e) => setParty(e.target.value)} placeholder="Choose the member of staff" options={(staff.data?.staff ?? []).map((e) => ({ value: e.name, label: e.name }))} />
             : <Input id="oa-party" value={party} onChange={(e) => setParty(e.target.value)} autoFocus />}
         </Field>
         <Field label="Project" htmlFor="oa-job" className="sm:col-span-2"><Select id="oa-job" value={job} onChange={(e) => setJob(e.target.value)} placeholder="Head office" options={(projects.data ?? []).map((p) => ({ value: p.id, label: projectLabel(p) }))} /></Field>

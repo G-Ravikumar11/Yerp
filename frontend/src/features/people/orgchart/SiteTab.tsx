@@ -42,7 +42,7 @@ export function SiteTab({ chart, site, onSite, mode, waiting, canEdit, onPerson 
         <Field label="Site" htmlFor="oc-site"><Select id="oc-site" value={s.id} onChange={(e) => onSite(Number(e.target.value))} options={[...live, ...chart.sites.filter((x) => !x.live)].map((x) => ({ value: x.id, label: siteName(x) + (x.live ? '' : ' (closed)') }))} /></Field>
         <Field label="Project manager" htmlFor="oc-pm" hint="First at their level to approve this site's paper, and approves its store indents.">
           {canEdit && can('workorders.manage')
-            ? <Select id="oc-pm" value={s.manager_id ?? ''} disabled={lead.isPending} onChange={(e) => lead.mutate(e.target.value ? Number(e.target.value) : null)} placeholder={s.manager_left ? 'The one set has left' : 'Not set'} options={byName.map(named)} />
+            ? <Select search id="oc-pm" value={s.manager_id ?? ''} disabled={lead.isPending} onChange={(e) => lead.mutate(e.target.value ? Number(e.target.value) : null)} placeholder={s.manager_left ? 'The one set has left' : 'Not set'} options={byName.map(named)} />
             : <p className="pt-1">{s.manager_id ? <PersonLink chart={chart} id={s.manager_id} onPerson={onPerson} title /> : <span className="text-sm text-warning">{s.manager_left ? 'The one set has left' : 'Not set'}</span>}</p>}
         </Field>
       </div>
@@ -58,7 +58,7 @@ export function SiteTab({ chart, site, onSite, mode, waiting, canEdit, onPerson 
               <li key={p.id} className="flex items-center rounded-md border border-border bg-card pl-2.5 text-[13px]">{p.name}<button type="button" aria-label={`Take ${p.name} off this site`} disabled={post.isPending} onClick={() => move(p, false)} className="grid size-8 place-items-center text-muted-foreground hover:text-danger"><X className="size-3.5" /></button></li>
             ))}</ul>}
             <div className="flex max-w-md items-end gap-2">
-              <Field label="Put somebody on this site" htmlFor="oc-post" className="min-w-0 flex-1"><Select id="oc-post" value={add} onChange={(e) => setAdd(e.target.value)} placeholder="Choose a person" options={byName.filter((p) => !p.site_ids.includes(s.id)).map(named)} /></Field>
+              <Field label="Put somebody on this site" htmlFor="oc-post" className="min-w-0 flex-1"><Select search id="oc-post" value={add} onChange={(e) => setAdd(e.target.value)} placeholder="Choose a person" options={byName.filter((p) => !p.site_ids.includes(s.id)).map(named)} /></Field>
               <Button disabled={!add} loading={post.isPending && !ask} onClick={() => move(chart.people.find((p) => p.id === Number(add))!, true)}><UserPlus />Add</Button>
             </div>
           </div>

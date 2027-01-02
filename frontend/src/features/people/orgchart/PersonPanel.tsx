@@ -151,7 +151,7 @@ function PersonForm({ chart, p, onDone }: { chart: OrgChart; p: OrgPerson; onDon
     <form className="grid gap-5" onSubmit={(e) => { e.preventDefault(); if (changed) save.mutate() }}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Reports to" htmlFor="oc-boss" hint={under.size ? 'Those who report to them are left out: it would go in a circle.' : undefined}>
-          <Select id="oc-boss" value={f.boss} onChange={(e) => { setBossChosen(true); set({ boss: e.target.value }) }} placeholder={master ? 'No manager set' : 'Nobody: straight to the Master'}
+          <Select search id="oc-boss" value={f.boss} onChange={(e) => { setBossChosen(true); set({ boss: e.target.value }) }} placeholder={master ? 'No manager set' : 'Nobody: straight to the Master'}
             options={[...(master ? [{ value: master, label: 'The Master' }] : []), ...(gone ? [{ value: p.reports_to!, label: 'Somebody who has left' }] : []), ...managers.map((m) => ({ value: m.id, label: m.title ? `${m.name} · ${m.title}` : m.name }))]} />
         </Field>
         <Field label="Designation" htmlFor="oc-role" hint={f.role !== p.role ? (bossChosen ? 'Their level follows the designation.' : 'Their level follows it, and their manager becomes whoever holds the post above.') : undefined}>

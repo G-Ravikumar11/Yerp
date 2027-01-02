@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Card, SkeletonRows } from '@/components/ui'
+import { Card, Input, SkeletonRows } from '@/components/ui'
 
 export interface TableColumn<T> {
   id: string
@@ -33,7 +33,9 @@ export interface Selection<T> {
 }
 
 export function DataTable<T>({
-  rows,
+  rows: given,
+  find,
+  findLabel = 'Search by name',
   selection,
   columns,
   rowKey,
@@ -47,6 +49,9 @@ export function DataTable<T>({
   className,
 }: {
   rows: readonly T[]
+  /** What a row is searched by - a person's name, say. Puts a search bar over the list. */
+  find?: (row: T) => string
+  findLabel?: string
   selection?: Selection<T>
   columns: readonly TableColumn<T>[]
   rowKey: (row: T, index: number) => string | number
@@ -60,6 +65,9 @@ export function DataTable<T>({
   rowClassName?: (row: T) => string | undefined
   className?: string
 }) {
+  const [typed, setTyped] = useState('')
+  const words = find ? typed.toLowerCase().split(/\s+/).filter(Boolean) : []
+  const rows = words.length ? given.filter((r) => { const text = find!(r).toLowerCase(); return words.every((w) => text.includes(w)) }) : given
   const [sort, setSort] = useState<{ id: string; dir: 1 | -1 } | null>(null)
   // The page passes `selection` and `rowKey` afresh on every render; what can be ticked changes only with the rows.
   const latest = useRef({ rowKey, canSelect: selection?.canSelect })
@@ -98,6 +106,7 @@ export function DataTable<T>({
 
   return (
     <Card className={cn('overflow-hidden', className)}>
+      {find && (given.length > 0 || typed) && <div className="border-b border-border p-3"><Input type="search" aria-label={`${findLabel}: ${label}`} placeholder={findLabel} value={typed} onChange={(e) => setTyped(e.target.value)} className="max-w-sm" /></div>}
       <div className="overflow-x-auto">
         <table aria-label={label} className="w-full min-w-max border-collapse text-[13.5px]">
           <thead className="bg-surface">
@@ -194,7 +203,7 @@ export function DataTable<T>({
         </table>
       </div>
       {loading && <SkeletonRows rows={5} cols={Math.min(columns.length, 5)} />}
-      {!loading && rows.length === 0 && <div className="px-4 py-12 text-center text-sm text-muted-foreground">{empty}</div>}
+      {!loading && rows.length === 0 && <div className="px-4 py-12 text-center text-sm text-muted-foreground">{words.length && given.length ? 'Nobody matches that.' : empty}</div>}
       {footer && <div className="border-t border-border bg-surface px-4 py-2.5 text-xs text-muted-foreground">{footer}</div>}
     </Card>
   )

@@ -205,7 +205,7 @@ function BoxModal({ box, onClose }: { box: CashBox; onClose: () => void }) {
     <Modal open onOpenChange={(o) => !o && onClose()} title={`Set up ${box.name}`} description="The site this cash is for, the member of staff who holds it (they see it under My work, Site Cash), and the float it is topped back up to.">
       <div className="grid gap-4">
         <Field label="Site" htmlFor="bx-job"><Select id="bx-job" value={job} onChange={(e) => setJob(e.target.value)} placeholder="No site" options={(projects.data ?? []).map((p) => ({ value: p.id, label: projectLabel(p) }))} /></Field>
-        <Field label="Held by" htmlFor="bx-who"><Select id="bx-who" value={who} onChange={(e) => setWho(e.target.value)} placeholder="Nobody yet" options={(people.data ?? []).map((e) => ({ value: e.id, label: e.full_name || e.email }))} /></Field>
+        <Field label="Held by" htmlFor="bx-who"><Select search id="bx-who" value={who} onChange={(e) => setWho(e.target.value)} placeholder="Nobody yet" options={(people.data ?? []).map((e) => ({ value: e.id, label: e.full_name || e.email }))} /></Field>
         <Field label="Float (imprest)" htmlFor="bx-float" hint="What the box is topped back up to"><NumField id="bx-float" value={float} onValue={setFloat} /></Field>
       </div>
       <div className="mt-5 flex items-center justify-end gap-2 border-t border-border pt-4">

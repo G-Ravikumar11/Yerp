@@ -129,7 +129,7 @@ export function ClaimModal({ forSomeone, job = 0, onClose }: { forSomeone: boole
       footer={<><Button variant="ghost" onClick={onClose}>Not now</Button>
         <Button loading={save.isPending} disabled={f.amount <= 0 || f.description.trim().length < 3 || (forSomeone && !f.employee_id)} onClick={() => save.mutate()}>Claim {formatINR(f.amount)}</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
-        {forSomeone && <Field label="Whose claim" className="sm:col-span-2"><Select value={f.employee_id || ''} onChange={(e) => setF((s) => ({ ...s, employee_id: Number(e.target.value) }))} placeholder="Choose a member of staff"
+        {forSomeone && <Field label="Whose claim" className="sm:col-span-2"><Select search value={f.employee_id || ''} onChange={(e) => setF((s) => ({ ...s, employee_id: Number(e.target.value) }))} placeholder="Choose a member of staff"
           options={(people.data ?? []).map((p) => ({ value: p.id, label: `${p.first_name} ${p.last_name}`.trim() }))} /></Field>}
         <Field label="Spent on"><Input type="date" value={f.spent_on} max={today()} onChange={(e) => setF((s) => ({ ...s, spent_on: e.target.value }))} /></Field>
         <Field label="Amount"><NumField value={f.amount} onValue={(n) => setF((s) => ({ ...s, amount: n }))} /></Field>

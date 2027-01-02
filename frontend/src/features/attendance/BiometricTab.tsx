@@ -422,7 +422,7 @@ function NumberRow({ u, today, manage, people, machineName, busy, onMatch }: {
           {u.suggestion && (
             <Button size="sm" variant="outline" loading={busy && who === 0} onClick={() => onMatch(u.suggestion!.id)}><Check /> {u.suggestion.name}</Button>
           )}
-          <Select aria-label={`Give number ${u.biometric_id} to`} className="h-9 w-44" value={who || ''} placeholder={u.suggestion ? 'Somebody else...' : 'Give it to...'}
+          <Select search aria-label={`Give number ${u.biometric_id} to`} className="h-9 w-44" value={who || ''} placeholder={u.suggestion ? 'Somebody else...' : 'Give it to...'}
             onChange={(e) => setWho(Number(e.target.value) || 0)} options={people.map((p) => ({ value: p.id, label: p.name }))} />
           {who > 0 && <Button size="sm" loading={busy} onClick={() => onMatch(who)}>Match</Button>}
         </div>

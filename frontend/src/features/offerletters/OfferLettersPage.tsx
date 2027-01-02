@@ -206,7 +206,7 @@ function LetterEditor({ id, kinds, salutations, startKind, onClose, onSaved }: {
                 <Field label="Letter date" htmlFor="ol-date"><Input id="ol-date" type="date" value={letterDate} onChange={(e) => setLetterDate(e.target.value)} /></Field>
               </div>
               <Field label="Fill from an employee" htmlFor="ol-emp" hint="Optional. For a new joiner who is not in the app yet, just type the name below.">
-                <Select id="ol-emp" value={employeeId ?? ''} onChange={(e) => chooseEmployee(e.target.value)} placeholder="Not an employee yet" options={people} />
+                <Select search id="ol-emp" value={employeeId ?? ''} onChange={(e) => chooseEmployee(e.target.value)} placeholder="Not an employee yet" options={people} />
               </Field>
               <div className="grid gap-4 sm:grid-cols-[6rem_1fr]">
                 <Field label="Title" htmlFor="ol-sal">

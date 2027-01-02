@@ -55,7 +55,7 @@ function Form({ employeeId, onClose }: { employeeId?: number; onClose: () => voi
   return (
     <div>
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Employee" htmlFor="ps-emp" className={months.length ? 'sm:col-span-2' : 'sm:col-span-3'}><Select id="ps-emp" value={emp} placeholder="Choose an employee" onChange={(e) => { setEmp(e.target.value); setClash('') }} options={(people.data ?? []).map((e) => ({ value: e.id, label: e.full_name || `${e.first_name} ${e.last_name}` }))} /></Field>
+        <Field label="Employee" htmlFor="ps-emp" className={months.length ? 'sm:col-span-2' : 'sm:col-span-3'}><Select search id="ps-emp" value={emp} placeholder="Choose an employee" onChange={(e) => { setEmp(e.target.value); setClash('') }} options={(people.data ?? []).map((e) => ({ value: e.id, label: e.full_name || `${e.first_name} ${e.last_name}` }))} /></Field>
         {months.length > 0 && <Field label="Payroll of" htmlFor="ps-month"><Select id="ps-month" value={month} onChange={(e) => pickMonth(e.target.value)} options={months.map((m) => ({ value: m.month, label: monthName(m.month) }))} /></Field>}
         <Field label="Period from" htmlFor="ps-start"><Input id="ps-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
         <Field label="Period to" htmlFor="ps-end"><Input id="ps-end" type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>

@@ -1144,6 +1144,24 @@ def _access(emp):
     return (getattr(emp, "permission_role", "") or "").lower()
 
 
+def holds_post(emp, post):
+    """2 when they are named to this head office post by designation (Reporting role), 1 when they only have its access, 0
+    when neither. Two people can have the HO Coordinator's access - the Coordinator and the HO Planning Head - and the
+    papers are the Coordinator's."""
+    if _access(emp) == "owner":
+        return 0
+    if (emp.role or "").lower() == {"ho_coordinator": "coordinator"}.get(post, post):
+        return 2
+    return 1 if _access(emp) == post else 0
+
+
+def at_head_office(people, post, bosses=(), nearness=lambda e: e.id):
+    """Whoever holds this post: by designation first, then the sender's own manager, then the nearest to the site."""
+    line = [e.id for e in bosses]
+    return min((e for e in people if holds_post(e, post)),
+               key=lambda e: (-holds_post(e, post), e.id not in line, nearness(e)), default=None)
+
+
 def hierarchy_chain(db, client_id, submitter_id, right, job_id=None, owner_signs=True):
     """The approvers a paper passes through, first to last.
 
@@ -1172,28 +1190,27 @@ def hierarchy_chain(db, client_id, submitter_id, right, job_id=None, owner_signs
         # The project's own manager first, then somebody put on this site by name, then somebody on every site.
         return (0 if job is not None and job.manager_id == emp.id else 1 if theirs and job_id in theirs else 2 if same else 3, emp.id)
 
+    def of_head_office(emp):
+        return holds_post(emp, "ho_qs") or holds_post(emp, "ho_coordinator")
+
     def one_at_each_rank(above, below=None):
         ranks = {}
         for emp in others:
             rank = role_rank(emp)
-            if rank > above and (below is None or rank < below) and not by_reporting_line_only(emp):
+            if rank > above and (below is None or rank < below) and not by_reporting_line_only(emp) and not (below and of_head_office(emp)):
                 ranks.setdefault(rank, []).append(emp)
         return [min(ranks[r], key=nearness) for r in sorted(ranks)]
 
-    def at_head_office(code):
-        """Whoever holds this post: the one in the reporting line, else the nearest to the site."""
-        named = [e for e in bosses if _access(e) == code]
-        return named[0] if named else min((e for e in others if _access(e) == code), key=nearness, default=None)
-
     mine = role_rank(me) if me else 0
-    from_ho_qs = me is not None and _access(me) == "ho_qs"
-    ho_qs = None if from_ho_qs or mine >= HO_QS_RANK else at_head_office("ho_qs")
+    from_ho_qs = me is not None and holds_post(me, "ho_qs") > 0
+    from_coordinator = me is not None and holds_post(me, "ho_coordinator") > 0
+    ho_qs = None if from_ho_qs or from_coordinator or mine >= HO_QS_RANK else at_head_office(bosses + others, "ho_qs", bosses, nearness)
     if from_ho_qs or ho_qs is not None:
         chain = []
         if ho_qs is not None:
-            chain = [e for e in bosses if role_rank(e) < HO_QS_RANK]
+            chain = [e for e in bosses if role_rank(e) < HO_QS_RANK and not of_head_office(e)]
             chain += one_at_each_rank(max([mine] + [role_rank(e) for e in chain]), HO_QS_RANK) + [ho_qs]
-        coordinator = at_head_office("ho_coordinator")
+        coordinator = at_head_office([e for e in bosses + others if e is not ho_qs], "ho_coordinator", bosses, nearness)
         if coordinator is not None:
             chain.append(coordinator)
         else:
@@ -1208,58 +1225,113 @@ def hierarchy_chain(db, client_id, submitter_id, right, job_id=None, owner_signs
     return rungs
 
 
-HO_QS_FIX = "ho_qs_papers_to_the_coordinator"
+HEAD_OFFICE_ORDER = "head_office_order:%d"
 
 
-def move_ho_qs_papers_to_coordinator(db):
-    """Once: what HO QS had already sent and is still waiting with a project manager or a head moves to the HO Coordinator.
-    Signatures already given stay as they are, and the Master's, finance's and the MD's steps are left alone. A company
-    with no coordinator is left as it was. Returns how many moved."""
-    db.execute(text("CREATE TABLE IF NOT EXISTS data_fixes (name VARCHAR PRIMARY KEY)"))
-    if db.execute(text("SELECT 1 FROM data_fixes WHERE name = :n"), {"n": HO_QS_FIX}).fetchone():
+def _right_for(kind):
+    return "retention.certify" if kind == "retention_release" else APPROVE_RIGHT.get(kind, "subcontracts.approve")
+
+
+def redraw_waiting_routes(db, client_id):
+    """Once for a company that has both an HO QS and an HO Coordinator: every paper still waiting for approval takes the
+    order project manager, HO QS, HO Coordinator (what HO QS sent: the coordinator only). Signatures already given stay and
+    are not asked for again; the Master's, the MD's and finance's steps stay last, as they were. Until the company has both
+    people it is left alone, and looked at again at the next start. Returns how many papers changed."""
+    mark = {"n": HEAD_OFFICE_ORDER % client_id}
+    if db.execute(text("SELECT 1 FROM data_fixes WHERE name = :n"), mark).fetchone():
         return 0
-    moved = 0
+    staff = holders_of(db, client_id, "subcontracts.approve")
+    if not (at_head_office(staff, "ho_qs") and at_head_office(staff, "ho_coordinator")):
+        return 0
+    C = models.DBApprovalChain
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    senders = db.query(models.DBEmployee).filter(models.DBEmployee.permission_role == "ho_qs").all()
-    for sender in senders:
-        papers = {}
-        for row in db.query(models.DBApprovalChain).filter(
-                models.DBApprovalChain.client_id == sender.client_id, models.DBApprovalChain.employee_id == sender.id,
-                models.DBApprovalChain.status == "pending", models.DBApprovalChain.entity_type != "project_budget").order_by(
-                models.DBApprovalChain.step).all():
-            papers.setdefault((row.entity_type, row.entity_id), []).append(row)
-        told = {}
-        for (kind, paper_id), rows in papers.items():
-            right = "retention.certify" if kind == "retention_release" else APPROVE_RIGHT.get(kind, "subcontracts.approve")
-            coordinator = next((e for e in holders_of(db, sender.client_id, right) if _access(e) == "ho_coordinator"), None)
-            if coordinator is None or any(r.approver_id == coordinator.id for r in rows):
-                continue
-            stale = []
-            for row in rows:
-                emp = by_id(db, models.DBEmployee, row.approver_id) if row.approver_id else None
-                if emp is not None and employee_can(emp, right) and not employee_can(emp, "bills.pay") and _access(emp) != "ho_qs":
-                    stale.append(row)
-            if not stale or stale[0] is not rows[0]:
-                continue
-            # The step it waits at becomes the coordinator's, so the paper's own note of where it is stays right.
-            stale[0].approver_id, stale[0].level = coordinator.id, coordinator.level or ""
-            for row in stale[1:]:
-                row.status, row.notes, row.decided_at = "skipped", "HO QS's papers go to the HO Coordinator only", now
-            told[coordinator.id] = told.get(coordinator.id, 0) + 1
-            moved += 1
-        for emp_id, n in told.items():
-            notify_employee(db, sender.client_id, emp_id, "Approval needed",
-                            "%d paper%s from HO QS now wait%s for your approval." % (n, "" if n == 1 else "s", "s" if n == 1 else ""),
-                            link="/next/approvals")
-    db.execute(text("INSERT INTO data_fixes (name) VALUES (:n)"), {"n": HO_QS_FIX})
+    waiting = db.query(C.entity_type, C.entity_id).filter(
+        C.client_id == client_id, C.status == "pending", C.entity_type != "project_budget").distinct().all()
+    changed, told = 0, {}
+    for kind, paper_id in waiting:
+        rows = db.query(C).filter(C.client_id == client_id, C.entity_type == kind, C.entity_id == paper_id).order_by(C.step, C.id).all()
+        doc, barred = _waiting_doc(db, client_id, kind, paper_id)
+        if doc is None:
+            continue
+        sender = next((r.employee_id for r in rows if r.employee_id), None)
+        if kind == "subcontract_order":
+            sender = wo_sender(db, doc, sender)
+        elif sender is None:
+            continue
+        right = _right_for(kind)
+        target = [step["employee_id"] for step in hierarchy_chain(db, client_id, sender, right, getattr(doc, "job_id", None), owner_signs=False)
+                  if step["employee_id"] not in barred]
+        signed = [r.approver_id for r in rows if r.status == "approved" and r.approver_id]
+        passed = max((target.index(a) + 1 for a in signed if a in target), default=0)
+        target = [a for a in target[passed:] if a not in signed]
+        pending = [r for r in rows if r.status == "pending"]
+
+        def kept_last(row):
+            emp = by_id(db, models.DBEmployee, row.approver_id) if row.approver_id else None
+            return row.approver_id is None or (row.approver_id not in target and emp is not None and (
+                employee_can(emp, "bills.pay") or employee_can(emp, BUDGET_RIGHT)))
+        if kept_last(pending[0]):
+            continue                                        # already with the Master, the MD or finance: not pulled back
+        last = [r for r in pending if kept_last(r)]
+        climbing = [r for r in pending if r not in last]
+        if [r.approver_id for r in climbing] == target or not (target or last):
+            continue
+        first_was = pending[0].approver_id
+        for row in climbing[len(target):]:
+            row.status, row.notes, row.decided_at = "skipped", "Goes by HO QS and the HO Coordinator now", now
+        # The steps are numbered afresh after the last one decided, so they still run in order.
+        step = max([r.step or 0 for r in rows if r not in pending], default=0)
+        first_step = step + 1
+        for n, who in enumerate(target):
+            emp = by_id(db, models.DBEmployee, who)
+            if n < len(climbing):
+                row = climbing[n]
+            else:
+                row = C(client_id=client_id, entity_type=kind, entity_id=paper_id, employee_id=rows[0].employee_id, status="pending", created_at=now)
+                db.add(row)
+            step += 1
+            row.approver_id, row.level, row.step = who, (emp.level or "") if emp else "", step
+        for row in last + climbing[len(target):]:
+            step += 1
+            row.step = step
+        if kind in APPROVAL_MODELS:
+            doc.current_approval_step = first_step
+        first = target[0] if target else last[0].approver_id
+        if first and first != first_was:
+            told[first] = told.get(first, 0) + 1
+        changed += 1
+    db.flush()
+    db.execute(text("INSERT INTO data_fixes (name) VALUES (:n)"), mark)
     db.commit()
-    return moved
+    for emp_id, n in told.items():
+        notify_employee(db, client_id, emp_id, "Approval needed",
+                        "%d paper%s now wait%s for your approval." % (n, "" if n == 1 else "s", "s" if n == 1 else ""), link="/next/approvals")
+    db.commit()
+    return changed
 
 
-def move_ho_qs_papers_all():
+def _waiting_doc(db, client_id, kind, paper_id):
+    """(the paper, who may not sign it) - None unless it is still waiting for approval."""
+    from app.services import approval_steps
+    if kind in APPROVAL_MODELS:
+        doc = approval_doc(db, kind, paper_id, client_id)
+        return (doc, {doc.submitted_by}) if doc is not None and doc.approval_status == "pending" else (None, set())
+    if kind in approval_steps.KINDS:
+        doc = by_id(db, approval_steps.KINDS[kind].model, paper_id)
+        return (doc, approval_steps.KINDS[kind].barred(doc)) if doc is not None and approval_steps.is_waiting(kind, doc) else (None, set())
+    model, status = {"subcontract_order": (models.DBSubcontractOrder, "PROVISIONAL"), "sub_bill": (models.DBSubBill, "SUBMITTED"),
+                     "boq_variation": (models.DBBoqVariation, "SUBMITTED")}.get(kind, (None, ""))
+    doc = by_id(db, model, paper_id) if model else None
+    return (doc, set()) if doc is not None and (doc.status or "") == status else (None, set())
+
+
+def redraw_waiting_routes_all():
     from app.db import SessionLocal
     with SessionLocal() as db:
-        move_ho_qs_papers_to_coordinator(db)
+        db.execute(text("CREATE TABLE IF NOT EXISTS data_fixes (name VARCHAR PRIMARY KEY)"))
+        db.commit()
+        for (client_id,) in db.query(models.DBClient.id).all():
+            redraw_waiting_routes(db, client_id)
 
 
 # Names this module only needs once it is running. They come from modules that in turn need this one,
@@ -1281,5 +1353,6 @@ from app.services.subcontract_orders import (
     wo_chain_rows,
     wo_current_step,
     wo_revision_blockers,
+    wo_sender,
     wo_step_name,
 )

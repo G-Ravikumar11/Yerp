@@ -49,7 +49,7 @@ def test_a_bill_ho_qs_raises_goes_to_the_coordinator_and_no_project_manager(tena
     assert decide(portal, item).json()["status"] == "approved"
 
 
-def test_what_ho_qs_had_already_sent_to_a_project_manager_moves_to_the_coordinator_once(tenant, portal):
+def test_papers_already_waiting_take_the_new_order_once(tenant, portal):
     from app import db as database, models
     from app.services import approvals
     from sqlalchemy import text
@@ -58,37 +58,59 @@ def test_what_ho_qs_had_already_sent_to_a_project_manager_moves_to_the_coordinat
     co = person(tenant, "ho_coordinator")
     qs = person(tenant, "ho_qs")
     hand = person(tenant, "staff")
+    bill_of = lambda who, amount: (sign_in(portal, who), portal.post("/api/employee/bills", json={"vendor_name": "Shop", "amount": amount}))[1]
     sign_in(portal, qs)
     order = priced_order(portal)
     assert portal.post("/api/wo/orders/%d/submit" % order["id"], json={}).status_code == 200
-    portal.post("/api/employee/bills", json={"vendor_name": "Hardware shop", "amount": 5000.0})
-    sign_in(portal, hand)
-    portal.post("/api/employee/bills", json={"vendor_name": "Site shop", "amount": 700.0})
+    assert bill_of(qs, 5000.0).status_code == 200
+    assert bill_of(hand, 700.0).status_code == 200
+    C = models.DBApprovalChain
     with database.SessionLocal() as db:
-        # As they were sent before: to the project manager, then the head of projects.
-        C = models.DBApprovalChain
-        rows = db.query(C).filter(C.employee_id == qs["id"], C.approver_id == co["id"]).all()
-        assert len(rows) == 3, 'the order, the bill and the contractor registered for the order'
-        for r in rows:
-            for later in db.query(C).filter(C.entity_type == r.entity_type, C.entity_id == r.entity_id, C.step > r.step):
-                later.step += 1
-            r.approver_id = pm["id"]
-            db.add(C(client_id=r.client_id, entity_type=r.entity_type, entity_id=r.entity_id, employee_id=qs["id"],
-                     approver_id=head["id"], step=r.step + 1, status="pending"))
+        # As they were sent before: project manager then head of projects; the site's is signed by the project manager already.
+        client_id = db.get(models.DBEmployee, qs["id"]).client_id
+        papers = {}
+        for r in db.query(C).filter(C.client_id == client_id).order_by(C.step).all():
+            papers.setdefault((r.entity_type, r.entity_id, r.employee_id), []).append(r)
+        for (kind, paper, sender), rows in papers.items():
+            master = [r for r in rows if r.approver_id is None]
+            for r in rows:
+                if r not in master:
+                    db.delete(r)
+            for n, who in enumerate((pm, head), 1):
+                db.add(C(client_id=client_id, entity_type=kind, entity_id=paper, employee_id=sender, approver_id=who["id"], step=n,
+                         status="approved" if sender == hand["id"] and who is pm else "pending"))
+            for r in master:
+                r.step = 3
+            if sender == hand["id"]:
+                db.get(models.DBBill, paper).current_approval_step = 2
         db.execute(text("CREATE TABLE IF NOT EXISTS data_fixes (name VARCHAR PRIMARY KEY)"))
-        db.execute(text("DELETE FROM data_fixes WHERE name = :n"), {"n": approvals.HO_QS_FIX})
+        db.execute(text("DELETE FROM data_fixes WHERE name = :n"), {"n": approvals.HEAD_OFFICE_ORDER % client_id})
         db.commit()
-        assert approvals.move_ho_qs_papers_to_coordinator(db) == 3
-        assert approvals.move_ho_qs_papers_to_coordinator(db) == 0
+        assert approvals.redraw_waiting_routes(db, client_id) == 3, 'the order and both bills; the contractor is taken on already'
+        assert approvals.redraw_waiting_routes(db, client_id) == 0
     steps = route(tenant, order["id"])
-    assert co["last_name"] in steps[0]["name"] and [s["status"] for s in steps] == ["waiting", "skipped", "pending"]
-    sign_in(portal, pm)
-    assert [i["kind"] for i in inbox(portal)] == ["step"], "the site's own bill stays with the project manager"
+    assert co["last_name"] in steps[0]["name"] and [s["status"] for s in steps] == ["waiting", "pending", "skipped"] and steps[1]["owner"]
+    for who in (pm, head):
+        sign_in(portal, who)
+        assert not inbox(portal)
+    # The site's goes on to HO QS - the project manager is not asked again - and then the coordinator.
+    sign_in(portal, qs)
+    assert decide(portal, [i for i in inbox(portal) if i["kind"] == "step"][0]).json()["status"] == "pending"
     sign_in(portal, co)
-    item = [i for i in inbox(portal) if i["kind"] == "step"][0]
-    assert decide(portal, item).json()["status"] == "approved"
+    steps = [i for i in inbox(portal) if i["kind"] == "step"]
+    assert len(steps) == 2 and all(decide(portal, i).json()["status"] == "approved" for i in steps)
     assert portal.post("/api/wo/orders/%d/approve" % order["id"], json={}).status_code == 200
-    assert route(tenant, order["id"])[2]["status"] == "waiting"
+    assert route(tenant, order["id"])[1]["status"] == "waiting"
+
+
+def test_an_order_ho_qs_made_is_ho_qs_paper_even_when_the_master_sends_it(tenant, portal):
+    person(tenant, "project_manager")
+    co = person(tenant, "ho_coordinator")
+    sign_in(portal, person(tenant, "ho_qs"))
+    order = priced_order(portal)
+    assert tenant.post("/api/wo/orders/%d/submit" % order["id"], json={}).status_code == 200
+    steps = route(tenant, order["id"])
+    assert len(steps) == 2 and co["last_name"] in steps[0]["name"] and steps[1]["owner"]
 
 
 def test_sent_back_midway_it_returns_to_draft_and_the_route_closes(tenant, portal):

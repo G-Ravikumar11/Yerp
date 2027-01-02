@@ -47,7 +47,7 @@ export function HistoryTab({ site = '' }: { site?: string }) {
         {date && <Button variant="ghost" size="sm" onClick={() => setDate('')}>All days</Button>}
         <Button variant="outline" className="ml-auto" onClick={() => void download()}><Download /> Export</Button>
       </div>
-      <DataTable label="Attendance" rows={q.data ?? []} columns={columns} rowKey={(r) => r.id} loading={q.isPending} empty={site ? 'No clock-ins there.' : 'No attendance records found.'} footer={<p className="px-4 py-2 text-xs text-muted-foreground">{q.data?.length ?? 0} records</p>} />
+      <DataTable find={(r) => `${r.employee_name} ${r.employee_email}`} label="Attendance" rows={q.data ?? []} columns={columns} rowKey={(r) => r.id} loading={q.isPending} empty={site ? 'No clock-ins there.' : 'No attendance records found.'} footer={<p className="px-4 py-2 text-xs text-muted-foreground">{q.data?.length ?? 0} records</p>} />
       <PersonDaysModal person={person} onClose={() => setPerson(null)} />
     </>
   )

@@ -99,7 +99,7 @@ export default function LeavePage() {
       </StatGrid>
       <div className="mb-4"><Tabs label="Leave status" value={filter} onChange={setFilter} items={[{ value: 'all', label: 'All', count: all.length }, { value: 'pending', label: 'Pending', count: count('pending') }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }]} /></div>
       {cards.note}
-      <DataTable label="Leave requests" rows={rows} columns={columns} rowKey={(l) => l.id} loading={q.isPending} empty="No leave requests found." />
+      <DataTable find={(l) => l.employee_name ?? ''} label="Leave requests" rows={rows} columns={columns} rowKey={(l) => l.id} loading={q.isPending} empty="No leave requests found." />
       <ConfirmDialog
         open={!!deciding}
         onOpenChange={(o) => !o && setDeciding(null)}

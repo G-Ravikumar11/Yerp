@@ -1937,13 +1937,22 @@ def wo_route_plan(db, client_id, submitter_id, job_id, reasoned=False, over=Fals
     return rungs
 
 
+def wo_sender(db, order, submitter_id):
+    """Whose paper an order is, for its route: whoever sent it - but one HO QS made is HO QS's, whoever pressed Send."""
+    made = db.query(models.DBSubcontractApproval).filter(
+        models.DBSubcontractApproval.order_id == order.id,
+        models.DBSubcontractApproval.action.in_(("CREATE", "COPY"))).order_by(models.DBSubcontractApproval.id).first()
+    maker = by_id(db, models.DBEmployee, made.actor_id) if made is not None and made.actor_id else None
+    return maker.id if maker is not None and holds_post(maker, "ho_qs") else submitter_id
+
+
 def wo_start_chain(db, client, order, submitter_id):
     forget_chain(db, "subcontract_order", order.id)
     db.query(models.DBApprovalChain).filter(
         models.DBApprovalChain.entity_type == "subcontract_order",
         models.DBApprovalChain.entity_id == order.id).delete(synchronize_session=False)
     reasoned = bool((order.over_budget_reason or "").strip())
-    rungs = wo_route_plan(db, client.id, submitter_id, order.job_id, reasoned, reasoned or bool(wo_budget_breaches(db, client, order)))
+    rungs = wo_route_plan(db, client.id, wo_sender(db, order, submitter_id), order.job_id, reasoned, reasoned or bool(wo_budget_breaches(db, client, order)))
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     for i, rung in enumerate(rungs, 1):
         db.add(models.DBApprovalChain(
@@ -2113,6 +2122,7 @@ from app.services.approvals import (
     to_budget_approver,
     get_approval_chain_history,
     hierarchy_chain,
+    holds_post,
     holders_of,
     owner_label,
     wo_owner_signs,

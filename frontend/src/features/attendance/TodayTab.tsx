@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Skeleton, Stat, StatGrid, Badge, Button } from '@/components/ui'
+import { Skeleton, Stat, StatGrid, Badge, Button, Input } from '@/components/ui'
 import { attKeys, clockFor, useAttStats, useBySite, useLive, type LivePerson } from '@/api/attendance'
 import { useAction } from '@/lib/mutate'
 import { plural } from '@/lib/format'
@@ -26,7 +26,10 @@ export function TodayTab({ site: chosen = '' }: { site?: string }) {
     working: { label: 'Working now', test: isWorking },
   })
   const working = rows.filter(isWorking).length
-  const shown = cards.show === 'hours' ? cards.of(rows).sort((a, b) => (b.hours_so_far ?? 0) - (a.hours_so_far ?? 0)) : cards.of(rows)
+  const [typed, setTyped] = useState('')
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
+  const listed = cards.show === 'hours' ? cards.of(rows).sort((a, b) => (b.hours_so_far ?? 0) - (a.hours_so_far ?? 0)) : cards.of(rows)
+  const shown = listed.filter((p) => words.every((w) => `${p.full_name} ${p.job_title ?? ''} ${p.department ?? ''}`.toLowerCase().includes(w)))
   const s = stats.data
   const s2 = site.data
   const places = s2?.sites.filter((x) => !chosen || String(x.job_id) === chosen) ?? []
@@ -67,7 +70,9 @@ export function TodayTab({ site: chosen = '' }: { site?: string }) {
 
       {cards.note}
       <h2 className="mb-3 text-sm font-semibold">{cards.show ? `${plural(shown.length, 'person', 'people')}` : chosen ? `People (${rows.length})` : 'Everybody'} <span className="font-normal text-muted-foreground">- press a name to see all their days</span></h2>
-      {live.isPending ? <Skeleton className="h-32 w-full" /> : cards.show && !shown.length ? <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm">{cards.show === 'absent' ? 'Nobody is absent today.' : cards.show === 'employees' ? 'No employees here yet.' : 'Nobody is in yet today.'}</p> : rows.length === 0 ? <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm">{chosen ? 'Nobody is put on this site and nobody clocked in there today. Put people on it under Employees, Access.' : 'No employees yet. Add some under People, Employees.'}</p> : (
+      {listed.length > 0 && <Input type="search" aria-label="Search people" placeholder="Search by name, job title or department" className="mb-3 max-w-sm" value={typed} onChange={(e) => setTyped(e.target.value)} />}
+      {listed.length > 0 && !shown.length && <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm">Nobody matches that.</p>}
+      {live.isPending ? <Skeleton className="h-32 w-full" /> : listed.length > 0 && !shown.length ? null : cards.show && !shown.length ? <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm">{cards.show === 'absent' ? 'Nobody is absent today.' : cards.show === 'employees' ? 'No employees here yet.' : 'Nobody is in yet today.'}</p> : rows.length === 0 ? <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm">{chosen ? 'Nobody is put on this site and nobody clocked in there today. Put people on it under Employees, Access.' : 'No employees yet. Add some under People, Employees.'}</p> : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((p) => {
             const st = state(p)

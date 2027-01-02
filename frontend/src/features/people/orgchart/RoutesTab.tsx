@@ -48,7 +48,7 @@ function Finder({ chart, site, onPerson }: { chart: OrgChart; site: number; onPe
     <Card className="p-4 sm:p-5">
       <h2 className="text-[15px] font-semibold">Who signs it?</h2>
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
-        <Field label="Sent by" htmlFor="oc-find-who"><Select id="oc-find-who" value={who} onChange={(e) => setWho(e.target.value)} placeholder="Choose a person" options={[...chart.people].sort((a, b) => a.name.localeCompare(b.name)).map((p) => ({ value: p.id, label: p.title ? `${p.name} · ${p.title}` : p.name }))} /></Field>
+        <Field label="Sent by" htmlFor="oc-find-who"><Select search id="oc-find-who" value={who} onChange={(e) => setWho(e.target.value)} placeholder="Choose a person" options={[...chart.people].sort((a, b) => a.name.localeCompare(b.name)).map((p) => ({ value: p.id, label: p.title ? `${p.name} · ${p.title}` : p.name }))} /></Field>
         <Field label="Paper" htmlFor="oc-find-what"><Select id="oc-find-what" value={what} onChange={(e) => setWhat(e.target.value)} placeholder="Choose a paper" options={(q.data?.kinds ?? []).map((k) => ({ value: k.kind, label: k.label }))} /></Field>
       </div>
       {person && kind && <div className="mt-4" role="status">
@@ -139,7 +139,7 @@ function Approvers({ chart, kinds, onClose }: { chart: OrgChart; kinds: Approval
       </ul>
       {fixed ? <p className="mt-4 text-sm text-muted-foreground">This right comes with an access level, or is the Master's to give, and is not switched here.</p> : (
         <div className="mt-4 flex items-end gap-2">
-          <Field label="Let somebody else approve" htmlFor="oc-give" className="min-w-0 flex-1"><Select id="oc-give" value={add} onChange={(e) => setAdd(e.target.value)} placeholder="Choose a person" options={others.map((p) => ({ value: p.id, label: p.title ? `${p.name} · ${p.title}` : p.name }))} /></Field>
+          <Field label="Let somebody else approve" htmlFor="oc-give" className="min-w-0 flex-1"><Select search id="oc-give" value={add} onChange={(e) => setAdd(e.target.value)} placeholder="Choose a person" options={others.map((p) => ({ value: p.id, label: p.title ? `${p.name} · ${p.title}` : p.name }))} /></Field>
           <Button disabled={!add} loading={save.isPending} onClick={() => save.mutate({ id: Number(add), give: true })}><UserPlus />Add</Button>
         </div>
       )}
