@@ -18,16 +18,16 @@ export const GENDERS = ['Male', 'Female', 'Other', 'Prefer not to say']
 const blank = (): EmployeeInput => ({ first_name: '', last_name: '', email: '', org_email: '', password: '', phone: '', job_title: '', department_id: null, reports_to: null, level: '', role: '', permission_role: 'staff', site_ids: [], employment_type: 'full_time', pay_frequency: 'monthly', salary: 0, tax_rate: 0, start_date: today(), emergency_contact: '', emergency_phone: '', aadhaar_no: '', pan_no: '', uan_no: '', esi_no: '', bank_name: '', bank_account: '', bank_ifsc: '', pf_enabled: true, esi_enabled: true, pt_enabled: true, pt_state: 'TS', probation_end_date: '', contract_end_date: '' })
 
 /** A new member of staff: who they are, the department they belong to, what they may do, and a login if they need one. */
-export function EmployeeFormModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function EmployeeFormModal({ open, onClose, start }: { open: boolean; onClose: () => void; /** Filled in already: who they report to, the post they are taken on for. */ start?: Partial<EmployeeInput> }) {
   return (
     <Modal open={open} onOpenChange={(o) => !o && onClose()} size="xl" title="Add an employee" description="Departments and access levels are the ones you have set up. Staff see their department and only the screens their access allows.">
-      {open && <Form onClose={onClose} />}
+      {open && <Form onClose={onClose} start={start} />}
     </Modal>
   )
 }
 
-function Form({ onClose }: { onClose: () => void }) {
-  const [f, setF] = useState<EmployeeInput>(blank)
+function Form({ onClose, start }: { onClose: () => void; start?: Partial<EmployeeInput> }) {
+  const [f, setF] = useState<EmployeeInput>(() => ({ ...blank(), ...start }))
   const [granted, setGranted] = useState<string[]>([])
   const [confirm, setConfirm] = useState('')
   // Step 1 is who they are and what they do here; step 2 is where they work and what they may do. Nothing is saved until the end.

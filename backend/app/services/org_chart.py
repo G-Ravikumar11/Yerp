@@ -5,6 +5,8 @@ routes are worked out by the very functions that send a document for approval (a
 rest), asked "if this person sent one now, who would sign?". So a change on the Employees, Access or Approval rules
 screens shows here at once, and this chart cannot say something the approvals do not do.
 """
+from datetime import date
+
 from app import models
 from app.constants.approvals import ANYBODY_DECIDES, CHAIN_KIND, GONE_STATUSES, RAISE_RIGHT
 from app.constants.projects import JOB_CLOSED_STATUSES
@@ -86,8 +88,10 @@ def chart(db, client):
     """Everybody and their place, the sites, the posts nobody holds, and what is not set up."""
     held, staff, own = _staff(db, client)
     line, looped, left = _parents(staff, own)
-    departments = dict(db.query(models.DBDepartment.id, models.DBDepartment.name).filter(
-        models.DBDepartment.client_id == client.id).all())
+    dept_rows = db.query(models.DBDepartment.id, models.DBDepartment.name, models.DBDepartment.color).filter(
+        models.DBDepartment.client_id == client.id).order_by(models.DBDepartment.name).all()
+    departments = {d.id: d.name for d in dept_rows}
+    today = _today(db, client)
     jobs = db.query(models.DBJob.id, models.DBJob.number, models.DBJob.name, models.DBJob.status, models.DBJob.manager_id).filter(
         models.DBJob.client_id == client.id).order_by(models.DBJob.number, models.DBJob.id).all()
     filled = {e.role for e in staff if e.role}
@@ -119,6 +123,7 @@ def chart(db, client):
             "department_id": e.department_id, "department": departments.get(e.department_id, ""),
             "access": (e.permission_role or DEFAULT_PERMISSION_ROLE).lower(), "access_label": access["label"] if access else "",
             "rank": role_rank(e), "status": e.status or "", "can_sign_in": bool(e.password_hash),
+            "phone": e.phone or "", "email": e.org_email or e.email or "", "today": today.get(e.id, ""),
             "reports_to": e.reports_to, "parent": line[e.id],
             # Where HR put them, and what they can open: somebody put on no site, or given every site, works on all of them.
             "site_ids": sorted(held["sites"].get(e.id, ())), "works_on": None if works_on is None else sorted(works_on),
@@ -140,11 +145,64 @@ def chart(db, client):
                            "above": above["label"] if above else "Master", "people": wanted})
     return {"master": {"name": (client.contact_name or "").strip() or client.email or "Master", "company": client.company_name or "",
                        "own_ids": sorted(own)},
-            "people": people, "sites": sites, "vacant": vacant, "gaps": _gaps(db, client, people, sites),
+            "people": people, "sites": sites,
+            "departments": [{"id": d.id, "name": d.name, "color": d.color or ""} for d in dept_rows], "vacant": vacant, "gaps": _gaps(db, client, people, sites),
             # Every post there is, head office's too: the People forms leave those out, and here a vacant one can be filled.
             "designations": [{"code": r["code"], "label": r["label"], "level": r["level"]}
                              for r in sorted(EMPLOYEE_ROLES, key=lambda r: int(r["level"][1:]))],
             "total_employees": len(people)}
+
+
+def _today(db, client):
+    """{person: "in", "done" or "leave"} today. Nothing is said of somebody who has simply not clocked in: they may not clock."""
+    day = date.today().isoformat()
+    out = {e: "leave" for (e,) in db.query(models.DBLeaveRequest.employee_id).filter(
+        models.DBLeaveRequest.client_id == client.id, models.DBLeaveRequest.status == "approved",
+        models.DBLeaveRequest.start_date <= day, models.DBLeaveRequest.end_date >= day).all()}
+    for e, came, went in db.query(models.DBAttendance.employee_id, models.DBAttendance.clock_in, models.DBAttendance.clock_out).filter(
+            models.DBAttendance.client_id == client.id, models.DBAttendance.date == day).all():
+        if came:
+            out[e] = "done" if went else "in"
+    return out
+
+
+# What the chart calls a change: the audit log's actions about somebody's place, access or site.
+CHANGES = {"employee_place_changed": "", "employee_permissions_changed": "Access", "employee_department_changed": "Department",
+           "employee_created": "Added", "employee_status_changed": "Status", "job_manager_changed": "",
+           "department_created": "Department added", "approval_rules_changed": "Approval rules"}
+
+
+def recent_changes(db, client, limit=40):
+    """Who changed what about the organization lately, the newest first."""
+    rows = db.query(models.DBAuditLog).filter(
+        models.DBAuditLog.client_id == client.id, models.DBAuditLog.action.in_(tuple(CHANGES))).order_by(
+        models.DBAuditLog.id.desc()).limit(limit).all()
+    departments = {str(i): n for i, n in db.query(models.DBDepartment.id, models.DBDepartment.name).filter(
+        models.DBDepartment.client_id == client.id).all()}
+
+    def said(r):                     # the log keeps a department by its number
+        if r.action != "employee_department_changed" or not (r.details or "").startswith("Department set to "):
+            return r.details or ""
+        to = r.details[len("Department set to "):]
+        return departments.get(to, "none" if to == "none" else "one since removed")
+    return [{"id": r.id, "at": r.created_at or "", "by": r.user_name or "", "who": r.entity_name or "", "what": CHANGES[r.action],
+             "detail": said(r), "person": r.entity_id if r.entity_type == "employee" else None} for r in rows]
+
+
+def sheet_rows(data):
+    """The chart as rows, in the order it is drawn: each person under their manager, with how far down they stand."""
+    names = {p["id"]: p["name"] for p in data["people"]}
+    sites = {s["id"]: ("%s %s" % (s["number"], s["name"])).strip() for s in data["sites"]}
+    under, rows = {}, []
+    for p in sorted(data["people"], key=lambda p: (-p["rank"], p["name"])):
+        under.setdefault(p["parent"], []).append(p)
+    stack = [(p, 1) for p in reversed(under.get(None, []))]
+    while stack:
+        p, depth = stack.pop()
+        rows.append((depth, p["code"], "    " * (depth - 1) + p["name"], p["title"], p["level"], p["department"], names.get(p["parent"], "Master"),
+                     p["access_label"], "Every site" if p["works_on"] is None else ", ".join(sites.get(s, "") for s in p["works_on"]), p["phone"]))
+        stack.extend((c, depth + 1) for c in reversed(under.get(p["id"], [])))
+    return rows
 
 
 def _gaps(db, client, people, sites):
@@ -288,10 +346,10 @@ def _decided_by_one(db, client, staff, here, own, holders):
 # --- what is waiting ----------------------------------------------------------------------------------------------------
 
 def waiting_counts(db, client):
-    """{person: how many papers wait on them now}, 0 being the Master: what each would find in their own Approvals, worked
-    out from one read of everything waiting."""
+    """({person: how many papers wait on them now}, {person: since when the oldest has}), 0 being the Master: what each would
+    find in their own Approvals, worked out from one read of everything waiting."""
     held, _, own = _staff(db, client)
-    counts = {}
+    counts, oldest = {}, {}
     deciders = {}
     able = [e for e in held["rows"] if _here(e)]
 
@@ -316,7 +374,10 @@ def waiting_counts(db, client):
         on = [item["desk"]] if item["desk"] is not None else [0] + [i for i in anybody(item) if i != item["not_for"]]
         for person in {0 if i in own else i for i in on}:
             counts[person] = counts.get(person, 0) + 1
-    return counts
+            since = (item["since"] or "")[:10]
+            if since and since < oldest.get(person, "9"):
+                oldest[person] = since
+    return counts, oldest
 
 
 def waiting_on(db, client, emp):

@@ -8,6 +8,8 @@ import { columns, FLAG_TEXT, type OrgNode } from './tree'
 /** What matters for the line itself; a missing department is listed under Gaps rather than on every card. */
 const ON_CARD = ['loop', 'manager_left', 'no_manager'] as const
 
+const TODAY = { in: ['bg-success', 'At work now'], done: ['bg-info', 'Worked today, gone home'], leave: ['bg-warning', 'On leave today'] } as const
+
 export interface TreeProps {
   nodes: OrgNode[]
   /** The head of the chart: the Master, by name. */
@@ -17,6 +19,12 @@ export interface TreeProps {
   onToggle: (key: string) => void
   onPerson: (id: number) => void
   waiting?: Record<string, number>
+  /** Each department's colour, for the edge of a card. */
+  colors?: Map<number, string>
+  /** Somebody's team on its own: the Master is not drawn above it. */
+  team?: boolean
+  /** Given when an empty post can be filled from here. */
+  onPost?: (code: string) => void
   /** People a search found, and the one it is on now. */
   found?: Set<number>
   at?: number
@@ -50,10 +58,10 @@ export function OrgTree(props: TreeProps) {
       </div>
     </DropZone>
   )
-  if (list) return <div>{head}<ul className="oc-list" aria-label="Reporting line">{props.nodes.map((n) => <Item key={n.key} n={n} c={c} />)}</ul></div>
+  if (list) return <div>{!props.team && head}<ul className="oc-list" aria-label="Reporting line">{props.nodes.map((n) => <Item key={n.key} n={n} c={c} />)}</ul></div>
   return (
-    <div ref={root} className="oc-root">
-      {head}
+    <div ref={root} className={cn('oc-root', props.team && 'oc-team')}>
+      {!props.team && head}
       <Kids nodes={props.nodes} c={c} label="Reporting line" />
     </div>
   )
@@ -88,7 +96,7 @@ function Item({ n, c }: { n: OrgNode; c: Ctx }) {
     <li className="oc-li">
       <div className={list ? 'flex items-center gap-1' : 'relative w-52'}>
         {list && (toggle || <span className="w-10 shrink-0" />)}
-        {n.person ? <Card p={n.person} faint={n.faint} c={c} /> : <EmptyPost n={n} />}
+        {n.person ? <Card p={n.person} faint={n.faint} c={c} /> : <EmptyPost n={n} onPost={c.onPost} />}
         {!list && toggle}
       </div>
       {isOpen && (list ? <ul>{n.children.map((k) => <Item key={k.key} n={k} c={c} />)}</ul> : <Kids nodes={n.children} c={c} />)}
@@ -96,15 +104,16 @@ function Item({ n, c }: { n: OrgNode; c: Ctx }) {
   )
 }
 
-function EmptyPost({ n }: { n: OrgNode }) {
+function EmptyPost({ n, onPost }: { n: OrgNode; onPost?: (code: string) => void }) {
+  const Box = onPost ? 'button' : 'div'
   return (
-    <div className="flex w-full min-w-0 items-center gap-2.5 rounded-lg border border-dashed border-warning/60 bg-warning-soft/40 px-3 py-2.5 text-left">
+    <Box {...(onPost ? { type: 'button' as const, onClick: () => onPost(n.post!.code) } : {})} className={cn('flex w-full min-w-0 items-center gap-2.5 rounded-lg border border-dashed border-warning/60 bg-warning-soft/40 px-3 py-2.5 text-left', onPost && 'transition-colors hover:border-warning')}>
       <UserRoundX className="size-5 shrink-0 text-warning" aria-hidden />
       <span className="min-w-0">
         <span className="block text-sm font-medium leading-snug">{n.post!.label}</span>
-        <span className="block text-[12px] text-muted-foreground">Vacant: nobody holds this post</span>
+        <span className="block text-[12px] text-muted-foreground">{onPost ? 'Vacant. Choose somebody for it' : 'Vacant: nobody holds this post'}</span>
       </span>
-    </div>
+    </Box>
   )
 }
 
@@ -135,10 +144,14 @@ function Card({ p, faint, c }: { p: OrgPerson; faint?: boolean; c: Ctx }) {
     <DropZone c={c} onto={p.id} className="w-full min-w-0">
       <button ref={ref} type="button" onClick={() => c.onPerson(p.id)} aria-label={`${p.name}, ${p.title || 'no designation'}. Open details`}
         draggable={drags} onDragStart={drags ? (e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(p.id)); c.setHeld(p.id) } : undefined} onDragEnd={drags ? () => c.setHeld(null) : undefined}
+        style={p.department_id && c.colors?.get(p.department_id) ? { borderLeft: `4px solid ${c.colors.get(p.department_id)}` } : undefined}
         className={cn('w-full rounded-lg border bg-card px-3 py-2.5 text-left shadow-xs transition-[border-color,opacity] hover:border-primary/60',
           flag ? 'border-warning/60' : 'border-border', c.found && !hit && 'opacity-40', faint && 'border-dashed border-muted-foreground/60 bg-transparent shadow-none', hit && 'border-primary', here && 'ring-4 ring-primary/30', c.held === p.id && 'opacity-50')}>
         <span className="flex items-center gap-2.5">
-          <span className={cn('grid size-9 shrink-0 place-items-center rounded-full text-[13px] font-semibold', faint ? 'bg-muted text-muted-foreground' : 'bg-primary-soft text-primary')} aria-hidden>{initials(p.name)}</span>
+          <span className={cn('relative grid size-9 shrink-0 place-items-center rounded-full text-[13px] font-semibold', faint ? 'bg-muted text-muted-foreground' : 'bg-primary-soft text-primary')}>
+            <span aria-hidden>{initials(p.name)}</span>
+            {p.today && <span role="img" aria-label={TODAY[p.today][1]} title={TODAY[p.today][1]} className={cn('absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-card', TODAY[p.today][0])} />}
+          </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold leading-snug">{p.name}</span>
             <span className={cn('block truncate text-[12.5px]', p.title ? 'text-foreground/80' : 'text-warning')}>{p.title || 'No designation'}</span>

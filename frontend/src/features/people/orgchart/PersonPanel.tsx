@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { TriangleAlert } from 'lucide-react'
+import { ArrowRightLeft, Mail, MessageCircle, Network, Phone, TriangleAlert, UserPlus } from 'lucide-react'
 import { Badge, Button, Field, Modal, Select, Skeleton } from '@/components/ui'
 import { peopleKeys, setAccess, showEmployeeChange, updateEmployee, useDepartments, useEmployee, useHrCatalogue, type EmployeeInput } from '@/api/people'
 import { useOrgRoutes, useWaitingOn, type OrgChart, type OrgPerson } from '@/api/orgChart'
@@ -10,12 +10,15 @@ import { useAction } from '@/lib/mutate'
 import { formatDate } from '@/lib/format'
 import { formatINR } from '@/lib/utils'
 import { PersonLink, RouteSteps } from './parts'
-import { below, FLAG_TEXT, lineAbove, papersOf, siteName, sitesText } from './tree'
+import { below, FLAG_TEXT, lineAbove, papersOf, siteName, sitesText, waNumber } from './tree'
 
 const Block = ({ title, children }: { title: string; children: React.ReactNode }) => <section><h3 className="mb-2 text-[13px] font-semibold text-muted-foreground">{title}</h3>{children}</section>
 
 /** One person: their line, what they do, what they send and sign, what waits on them - and all of it changed from here. */
-export function PersonPanel({ chart, id, canEdit, seesWaiting, onPerson, onClose }: { chart: OrgChart; id: number; canEdit: boolean; seesWaiting: boolean; onPerson: (id: number) => void; onClose: () => void }) {
+/** What can be started from a person: their team on its own, somebody new under them, their team given to another. */
+export interface PersonActs { team: (id: number) => void; addUnder: (id: number) => void; handOver: (id: number) => void }
+
+export function PersonPanel({ chart, id, canEdit, seesWaiting, onPerson, onClose, acts }: { acts: PersonActs; chart: OrgChart; id: number; canEdit: boolean; seesWaiting: boolean; onPerson: (id: number) => void; onClose: () => void }) {
   const [editing, setEditing] = useState(false)
   const p = chart.people.find((x) => x.id === id)
   if (!p) return null
@@ -25,12 +28,12 @@ export function PersonPanel({ chart, id, canEdit, seesWaiting, onPerson, onClose
         <Button variant="ghost" asChild><Link to={`/people/employees/${id}`}>Full record</Link></Button>
         {canEdit && <Button onClick={() => setEditing(true)}>Change</Button>}
       </>}>
-      {editing ? <PersonForm key={id} chart={chart} p={p} onDone={() => setEditing(false)} /> : <Details chart={chart} p={p} seesWaiting={seesWaiting} onPerson={onPerson} />}
+      {editing ? <PersonForm key={id} chart={chart} p={p} onDone={() => setEditing(false)} /> : <Details chart={chart} p={p} seesWaiting={seesWaiting} onPerson={onPerson} acts={acts} canEdit={canEdit} />}
     </Modal>
   )
 }
 
-function Details({ chart, p, seesWaiting, onPerson }: { chart: OrgChart; p: OrgPerson; seesWaiting: boolean; onPerson: (id: number) => void }) {
+function Details({ chart, p, seesWaiting, onPerson, acts, canEdit }: { acts: PersonActs; canEdit: boolean; chart: OrgChart; p: OrgPerson; seesWaiting: boolean; onPerson: (id: number) => void }) {
   const cat = useHrCatalogue()
   const record = useEmployee(p.id)
   const routes = useOrgRoutes(0)
@@ -42,8 +45,18 @@ function Details({ chart, p, seesWaiting, onPerson }: { chart: OrgChart; p: OrgP
   const held = new Set(record.data?.permissions ?? [])
   const label = (key: string) => cat.data?.permissions.find((x) => x.key === key)?.label ?? key
   const loaded = record.data && !record.isPlaceholderData
+  const wa = waNumber(p.phone)
   return (
     <div className="grid grid-cols-1 gap-6">
+      <div className="flex flex-wrap gap-2">
+        {p.phone && <Button variant="outline" size="sm" asChild><a href={`tel:${p.phone.replace(/[^\d+]/g, '')}`}><Phone />Call</a></Button>}
+        {wa && <Button variant="outline" size="sm" asChild><a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer"><MessageCircle />WhatsApp</a></Button>}
+        {p.email && <Button variant="outline" size="sm" asChild><a href={`mailto:${p.email}`}><Mail />Email</a></Button>}
+        {team.length > 0 && <Button variant="outline" size="sm" onClick={() => acts.team(p.id)}><Network />Show only their team</Button>}
+        {canEdit && <Button variant="outline" size="sm" onClick={() => acts.addUnder(p.id)}><UserPlus />Add somebody under them</Button>}
+        {canEdit && team.length > 0 && <Button variant="outline" size="sm" onClick={() => acts.handOver(p.id)}><ArrowRightLeft />Hand over their team</Button>}
+      </div>
+      {p.today === 'leave' && <p className="rounded-md bg-warning-soft px-3 py-2 text-sm">On leave today. Papers sent to them wait until they are back; the Master can sign any of them.</p>}
       {p.flags.length > 0 && <p className="flex items-center gap-2 rounded-md bg-warning-soft px-3 py-2 text-sm"><TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden />{p.flags.map((f) => FLAG_TEXT[f]).join(' · ')}</p>}
       <div className="grid gap-6 sm:grid-cols-2">
         <Block title="Reports to">

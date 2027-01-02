@@ -27,6 +27,10 @@ export interface OrgPerson {
   site_ids: number[]
   works_on: number[] | null
   flags: PersonFlag[]
+  phone: string
+  email: string
+  /** At work now, gone home, or on leave today. '' says nothing: not everybody clocks in. */
+  today: '' | 'in' | 'done' | 'leave'
   /** The manager the system would choose for somebody who has none. */
   suggested: number | null
   /** The post they would answer to, when nobody holds it. */
@@ -39,6 +43,7 @@ export interface OrgChart {
   master: { name: string; company: string; own_ids: number[] }
   people: OrgPerson[]
   sites: OrgSite[]
+  departments: { id: number; name: string; color: string }[]
   vacant: VacantPost[]
   gaps: OrgGap[]
   /** Every post, head office's too, the most senior first. */
@@ -60,6 +65,9 @@ export interface ApprovalKind {
 }
 export interface WaitingItem { key: string; kind: string; kind_label: string; number: string; party: string; project: string; amount: number; raised_by: string; since: string }
 
+/** How many papers wait on each person, and since when the oldest of them has. 0 is the Master. */
+export interface Waiting { counts: Record<string, number>; oldest: Record<string, string> }
+
 // Under the People keys: any change to somebody (here or on their own page) reads the chart again.
 const k = (...p: (string | number)[]) => ['people', 'org-chart', ...p]
 export const orgKeys = { all: k(), routes: k('routes'), waiting: k('waiting') }
@@ -70,7 +78,10 @@ export const useOrgChart = () => useQuery(orgChartQuery())
 export const useOrgRoutes = (jobId: number, enabled = true) =>
   useQuery({ queryKey: k('routes', jobId), enabled, queryFn: () => get<{ job_id: number | null; kinds: ApprovalKind[] }>(`/api/org-chart/approvals${jobId ? `?job_id=${jobId}` : ''}`) })
 /** Papers waiting on each person, 0 being the Master. Only for those who see the whole business. */
-export const useWaitingCounts = (enabled: boolean) => useQuery({ queryKey: k('waiting', 'counts'), enabled, queryFn: async () => (await get<{ counts: Record<string, number> }>('/api/org-chart/waiting')).counts })
+export const useWaitingCounts = (enabled: boolean) => useQuery({ queryKey: k('waiting', 'counts'), enabled, queryFn: () => get<Waiting>('/api/org-chart/waiting') })
 export const useWaitingOn = (id: number, enabled: boolean) => useQuery({ queryKey: k('waiting', id), enabled, queryFn: async () => (await get<{ items: WaitingItem[] }>(`/api/org-chart/waiting?employee_id=${id}`)).items })
+
+export interface OrgChange { id: number; at: string; by: string; who: string; what: string; detail: string; person: number | null }
+export const useOrgChanges = () => useQuery({ queryKey: k('changes'), queryFn: async () => (await get<{ changes: OrgChange[] }>('/api/org-chart/changes')).changes })
 
 export const setProjectManager = (jobId: number, manager_id: number | null) => put<{ message: string }>(`/api/jobs/${jobId}/manager`, { manager_id })

@@ -27,11 +27,34 @@ export function RoutesTab({ chart, site, onSite, canEdit, onPerson }: { chart: O
         {masterOr('settings.approvals') && <Button variant="outline" onClick={() => setRules(true)}><SlidersHorizontal />Limits and rules</Button>}
       </div>
       <p className="max-w-prose text-sm text-muted-foreground">Paper goes first to the sender's own manager, then to one person at each access level above who may approve it. Where the Master signs last, the route says so; the Master may also sign at any point. To change a route, change the sender's manager, who may approve, the site's project manager, or the limits. Paper already sent keeps the route it was sent on.</p>
+      <Finder chart={chart} site={site} onPerson={onPerson} />
       <KindList chart={chart} site={site} canEdit={canEdit} onPerson={onPerson} />
       <Modal open={rules} onOpenChange={setRules} size="lg" title="Limits and rules" description="The same settings as in Settings." footer={<Button variant="ghost" onClick={() => setRules(false)}>Close</Button>}>
         <Rules /><PaymentApproval />
       </Modal>
     </div>
+  )
+}
+
+/** "If this person sends this paper, who signs it?" - one answer instead of a page to read. */
+function Finder({ chart, site, onPerson }: { chart: OrgChart; site: number; onPerson: (id: number) => void }) {
+  const q = useOrgRoutes(site)
+  const [who, setWho] = useState('')
+  const [what, setWhat] = useState('')
+  const kind = q.data?.kinds.find((k) => k.kind === what)
+  const person = chart.people.find((p) => p.id === Number(who))
+  const route = kind?.routes.find((r) => !r.raised_by.length || r.raised_by.includes(Number(who)))
+  return (
+    <Card className="p-4 sm:p-5">
+      <h2 className="text-[15px] font-semibold">Who signs it?</h2>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
+        <Field label="Sent by" htmlFor="oc-find-who"><Select id="oc-find-who" value={who} onChange={(e) => setWho(e.target.value)} placeholder="Choose a person" options={[...chart.people].sort((a, b) => a.name.localeCompare(b.name)).map((p) => ({ value: p.id, label: p.title ? `${p.name} · ${p.title}` : p.name }))} /></Field>
+        <Field label="Paper" htmlFor="oc-find-what"><Select id="oc-find-what" value={what} onChange={(e) => setWhat(e.target.value)} placeholder="Choose a paper" options={(q.data?.kinds ?? []).map((k) => ({ value: k.kind, label: k.label }))} /></Field>
+      </div>
+      {person && kind && <div className="mt-4" role="status">
+        {route ? <RouteSteps chart={chart} steps={route.steps} onPerson={onPerson} /> : <p className="text-sm text-muted-foreground">{kind.notes[0]?.startsWith('Switched off') ? kind.notes[0] : `${person.name} does not send these${site ? ' on this site' : ''}: their access does not include it.`}</p>}
+      </div>}
+    </Card>
   )
 }
 

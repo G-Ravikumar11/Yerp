@@ -10,25 +10,26 @@ vi.mock('@/lib/session', async (real) => ({
   useSession: () => ({ user: { type: me.type }, can: () => me.edits, masterOr: () => me.edits, isHrOrMaster: me.edits }),
 }))
 const calls: { method: string; path: string; body?: unknown }[] = []
-const base = { code: '', role: '', role_label: '', level: '', level_label: '', department_id: null, department: 'Projects', access: 'staff', access_label: 'Staff', status: 'active', can_sign_in: true, flags: [], suggested: null, vacant_boss: '' }
+const base = { code: '', role: '', role_label: '', level: '', level_label: '', department_id: null, department: 'Projects', access: 'staff', access_label: 'Staff', status: 'active', can_sign_in: true, flags: [], suggested: null, vacant_boss: '', phone: '', email: '', today: '' }
 const PEOPLE = [
   { ...base, id: 1, name: 'Asha Rao', title: 'Head', rank: 5, reports_to: null, parent: null, site_ids: [], works_on: null },
-  { ...base, id: 2, name: 'Ben Das', title: 'Manager', rank: 3, reports_to: 1, parent: 1, site_ids: [7], works_on: [7] },
-  { ...base, id: 3, name: 'Chitra Nair', title: '', rank: 1, reports_to: null, parent: null, site_ids: [], works_on: null, flags: ['no_manager'], suggested: 2 },
+  { ...base, id: 2, name: 'Ben Das', title: 'Manager', rank: 3, reports_to: 1, parent: 1, site_ids: [7], works_on: [7], phone: '98480 12345', today: 'leave', department_id: 5 },
+  { ...base, id: 3, name: 'Chitra Nair', title: '', rank: 1, reports_to: null, parent: null, site_ids: [], works_on: null, flags: ['no_manager'], suggested: 2, vacant_boss: 'lead' },
 ]
 const answer = (path: string): unknown => {
   if (path === '/api/org-chart') return {
-    master: { name: 'Owner', company: 'Co', own_ids: [] }, people: PEOPLE, vacant: [], total_employees: 3, designations: [{ code: 'eng', label: 'Engineer', level: 'L9' }],
+    master: { name: 'Owner', company: 'Co', own_ids: [] }, people: PEOPLE, departments: [{ id: 5, name: 'Projects', color: '#123456' }], vacant: [{ code: 'lead', label: 'Site Lead', level: 'L8', department: '', above: 'Head', people: [3] }], total_employees: 3, designations: [{ code: 'eng', label: 'Engineer', level: 'L9' }],
     sites: [{ id: 7, number: 'J1', name: 'Tower', status: 'in_progress', live: true, manager_id: null, manager_left: false }],
     gaps: [{ key: 'no_manager', title: 'No manager set', detail: 'By access level.', people: [3], sites: [] }],
   }
   if (path.startsWith('/api/org-chart/approvals')) return { job_id: null, kinds: [{ kind: 'purchase_order', label: 'Purchase order', climbs: true, right: 'bills.approve', right_label: 'Approve costs', holders: [2], notes: [],
     routes: [{ raised_by: [3], steps: [{ people: [2], master: false, note: '' }, { people: [], master: true, note: '' }] }] }] }
-  if (path === '/api/org-chart/waiting') return { counts: { 2: 4 } }
+  if (path === '/api/org-chart/waiting') return { counts: { 2: 4, 0: 1 }, oldest: { 2: '2020-01-01' } }
+  if (path === '/api/org-chart/changes') return { changes: [{ id: 1, at: '2027-01-02 10:30:00', by: 'Master', who: 'Ben Das', what: '', detail: 'Reports to Asha Rao, was nobody', person: 2 }] }
   if (path.startsWith('/api/org-chart/waiting')) return { items: [{ key: 'a', kind: 'step', kind_label: 'Purchase order', number: 'PO-9', party: 'Steel Co', project: '', amount: 500, raised_by: '', since: '' }] }
   if (path === '/api/hr/levels') return { portals: [], levels: [], areas: [], permissions: [{ key: 'bills.approve', group: '', label: 'Approve costs' }], permission_roles: [{ code: 'staff', label: 'Staff', rank: 1, description: 'L4 - Site work.', permissions: ['self.service'] }],
     roles: [{ code: 'eng', label: 'Engineer', level: 'L9', reports_to: null, department: '' }] }
-  if (path === '/api/departments') return []
+  if (path === '/api/departments') return [{ id: 5, name: 'Projects', employees: [], site_ids: [] }]
   const id = Number(path.match(/employees\/(\d+)/)?.[1])
   const p = PEOPLE.find((x) => x.id === id)
   return { ...p, full_name: p?.name, manager_name: 'Ben Das', permission_role: 'staff', permissions: ['self.service'], extra_permissions: [], denied_permissions: [], site_names: [], all_sites: true, message: 'Saved' }
@@ -56,6 +57,7 @@ describe('The organization chart', () => {
     expect(await screen.findByRole('button', { name: /Asha Rao, Head/ })).toBeTruthy()
     expect(within(screen.getByRole('button', { name: /Chitra Nair, no designation/ })).getByText('No manager set')).toBeTruthy()
     expect(await screen.findByText('4 waiting')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'On leave today' })).toBeTruthy()
   })
 
   it('folds a team away, and a search opens the way to them again', async () => {
@@ -101,11 +103,76 @@ describe('The organization chart', () => {
     await waitFor(() => expect(calls).toEqual([{ method: 'put', path: '/api/employees/3/permissions', body: { permission_role: 'staff', permissions: ['self.service', 'bills.approve'] } }]))
   })
 
-  it('offers the manager the system would choose for each gap', async () => {
+  it('sets every manager the system would choose at once, after saying who', async () => {
     const user = userEvent.setup()
     mount('/people/org-chart?tab=gaps')
-    await user.click(await screen.findByRole('button', { name: 'Report to Ben Das' }))
+    await user.click(await screen.findByRole('button', { name: 'Set 1 suggested manager' }))
+    await user.click(await screen.findByRole('button', { name: 'Set them' }))
     await waitFor(() => expect(calls[0]).toMatchObject({ path: '/api/employees/3', body: { reports_to: 2 } }))
+  })
+
+  it('saves each choice in the set-up table, and the same one for everybody ticked', async () => {
+    const user = userEvent.setup()
+    mount('/people/org-chart?tab=gaps')
+    expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuenow', '2')
+    await user.selectOptions(screen.getByLabelText('Designation of Chitra Nair'), 'eng')
+    await waitFor(() => expect(calls[0]).toMatchObject({ path: '/api/employees/3', body: { role: 'eng', level: 'L9' } }))
+    await user.click(screen.getByRole('checkbox', { name: /Show everybody/ }))
+    for (const n of ['Ben Das', 'Chitra Nair']) await user.click(screen.getByRole('checkbox', { name: `Tick ${n}` }))
+    const bar = within(screen.getByRole('group', { name: 'Set for everybody ticked' }))
+    await user.selectOptions(bar.getByLabelText('Department'), '5')
+    await user.selectOptions(bar.getByLabelText('Also put on a site'), '7')
+    await user.click(bar.getByRole('button', { name: 'Save for 2 people' }))
+    await waitFor(() => expect(calls.slice(1).map((c) => [c.path, c.body])).toEqual([['/api/employees/2', { department_id: 5, site_ids: [7] }], ['/api/employees/3', { department_id: 5, site_ids: [7] }]]))
+  })
+
+  it('fills an empty post and gives its people to whoever takes it', async () => {
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: /^Site Lead/ }))
+    await user.selectOptions(await screen.findByLabelText('Who'), '2')
+    await user.click(screen.getByRole('button', { name: 'Give them the post' }))
+    await waitFor(() => expect(calls.map((c) => [c.path, c.body])).toEqual([['/api/employees/2', { role: 'lead', level: 'L8' }], ['/api/employees/3', { reports_to: 2 }]]))
+  })
+
+  it('hands a team over, lifting the new manager when they were in it', async () => {
+    const user = userEvent.setup()
+    mount('/people/org-chart?person=1')
+    await user.click(await screen.findByRole('button', { name: 'Hand over their team' }))
+    await user.selectOptions(await screen.findByLabelText('New manager'), '2')
+    expect(screen.getByText(/Ben Das is in this team/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Hand over' }))
+    await waitFor(() => expect(calls.map((c) => [c.path, c.body])).toEqual([['/api/employees/2', { reports_to: null }]]))
+  })
+
+  it('shows one department, one team, and how to reach somebody', async () => {
+    const user = userEvent.setup()
+    mount('/people/org-chart?person=2')
+    expect((await screen.findByRole('link', { name: 'WhatsApp' })).getAttribute('href')).toBe('https://wa.me/919848012345')
+    expect(screen.getByText(/On leave today. Papers/)).toBeTruthy()
+    await user.keyboard('{Escape}')
+    await user.click(await screen.findByRole('button', { name: /^Projects/ }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Chitra Nair/ })).toBeNull())
+    expect(screen.getByRole('button', { name: /Asha Rao, Head/ })).toBeTruthy()
+  })
+
+  it('answers who signs one paper for one person', async () => {
+    const user = userEvent.setup()
+    mount('/people/org-chart?tab=approvals')
+    await screen.findByRole('option', { name: 'Purchase order' })
+    await user.selectOptions(screen.getByLabelText('Sent by'), '3')
+    await user.selectOptions(screen.getByLabelText('Paper'), 'purchase_order')
+    expect(within(screen.getByRole('status')).getByRole('button', { name: /^Ben Das/ })).toBeTruthy()
+    await user.selectOptions(screen.getByLabelText('Sent by'), '1')
+    expect(screen.getByRole('status').textContent).toMatch(/Asha Rao does not send these/)
+  })
+
+  it('puts the longest wait first and lists what was changed', async () => {
+    const user = userEvent.setup()
+    mount('/people/org-chart?tab=waiting')
+    expect((await screen.findAllByRole('listitem')).filter((l) => l.textContent?.includes('waiting, the oldest')).map((l) => l.textContent?.includes('Ben Das'))).toEqual([true, false])
+    await user.click(screen.getByRole('button', { name: 'Recent changes' }))
+    expect(await screen.findByText('Reports to Asha Rao, was nobody')).toBeTruthy()
   })
 
   it('only shows it to the MD: nothing to change', async () => {

@@ -1,5 +1,7 @@
 """The organization chart says what the system does: its tree is the Employees records, its routes are the ones a paper
 really takes when it is sent, and what it says waits on somebody is what they find in their own Approvals."""
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -302,7 +304,9 @@ def test_the_counts_are_what_each_finds_in_their_own_approvals(tenant, team):
         SENT[kind](tenant, team)
     with As(team["buyer"]) as c:
         assert c.post("/api/employee/leave", json={"leave_type": "annual", "start_date": "2027-01-05", "end_date": "2027-01-06", "reason": "Family"}).status_code == 200
-    counts = tenant.get("/api/org-chart/waiting").json()["counts"]
+    waiting = tenant.get("/api/org-chart/waiting").json()
+    counts = waiting["counts"]
+    assert set(waiting["oldest"]) == set(counts) and waiting["oldest"][str(team["pm"]["id"])] <= date.today().isoformat()
     assert counts.get(str(team["pm"]["id"]), 0) >= 4
     for key, emp in team.items():
         with As(emp) as c:
@@ -320,6 +324,7 @@ def test_the_counts_are_what_each_finds_in_their_own_approvals(tenant, team):
 def test_who_may_open_the_chart(tenant, second_tenant):
     hr, md, plain = person(tenant, "hr"), person(tenant, "md"), person(tenant, "staff")
     paths = ["/api/org-chart", "/api/org-chart/approvals", "/api/org-chart/waiting"]
+    files = ["/api/org-chart.xlsx", "/api/org-chart/changes"]
     with As(hr) as c:
         assert [c.get(p).status_code for p in paths] == [200, 200, 403], "amounts and parties are not HR's"
     with As(md) as c:
@@ -327,11 +332,57 @@ def test_who_may_open_the_chart(tenant, second_tenant):
         assert c.put("/api/employees/%d" % plain["id"], json={"reports_to": hr["id"]}).status_code == 403, "the MD looks, and changes nothing"
     with As(plain) as c:
         assert [c.get(p).status_code for p in paths] == [403, 403, 403]
+        assert [c.get(p).status_code for p in files] == [403, 403]
     theirs = make_employee(second_tenant)
     assert theirs["id"] not in chart(tenant)[1]
     assert tenant.get("/api/org-chart/waiting?employee_id=%d" % theirs["id"]).status_code == 404
     with TestClient(main.app) as c:
         assert [c.get(p).status_code for p in paths] == [401, 401, 401]
+
+
+# --- today, the record of changes, and the file ---------------------------------------------------------------------------------
+
+def test_it_says_who_is_in_and_who_is_on_leave(tenant):
+    came, away, unknown = (make_employee(tenant) for _ in range(3))
+    day = date.today().isoformat()
+    with database.SessionLocal() as db:
+        cid = db.get(models.DBEmployee, came["id"]).client_id
+        db.add(models.DBAttendance(client_id=cid, employee_id=came["id"], date=day, clock_in="08:00:00", status="present"))
+        db.add(models.DBLeaveRequest(client_id=cid, employee_id=away["id"], start_date=day, end_date=day, days=1, status="approved"))
+        db.add(models.DBLeaveRequest(client_id=cid, employee_id=unknown["id"], start_date=day, end_date=day, days=1, status="pending"))
+        db.commit()
+    _, people = chart(tenant)
+    assert [people[e["id"]]["today"] for e in (came, away, unknown)] == ["in", "leave", ""]
+
+
+def test_a_move_is_kept_with_the_names_before_and_after(tenant, second_tenant):
+    a, b, c = (make_employee(tenant) for _ in range(3))
+    for boss in (a, b):
+        assert tenant.put("/api/employees/%d" % c["id"], json={"reports_to": boss["id"]}).status_code == 200
+    assert tenant.put("/api/employees/%d" % c["id"], json={"role": "site_engineer", "reports_to": b["id"]}).status_code == 200
+    assert tenant.put("/api/employees/%d" % c["id"], json={"phone": "9000000001"}).status_code == 200
+    rows = [r for r in tenant.get("/api/org-chart/changes").json()["changes"] if r["person"] == c["id"] and not r["what"]]
+    name = lambda e: "%s %s" % (e["first_name"], e["last_name"])
+    assert [r["detail"] for r in rows] == ["Designation Site Engineer, was none", "Reports to %s, was %s" % (name(b), name(a)),
+                                           "Reports to %s, was nobody" % name(a)]
+    dept = tenant.post("/api/departments", json={"name": "Site works", "description": "", "color": "#fff", "icon": "x"}).json()["id"]
+    assert tenant.put("/api/employees/%d" % c["id"], json={"department_id": dept}).status_code == 200
+    moved = [r["detail"] for r in tenant.get("/api/org-chart/changes").json()["changes"] if r["what"] == "Department"]
+    assert moved == ["Site works"]
+    assert rows[0]["by"] == "Master" and second_tenant.get("/api/org-chart/changes").json()["changes"] == []
+
+
+def test_the_file_lists_everybody_under_their_manager(tenant):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    boss = make_employee(tenant)
+    hand, other = make_employee(tenant, reports_to=boss["id"]), make_employee(tenant)
+    res = tenant.get("/api/org-chart.xlsx")
+    assert res.status_code == 200
+    rows = [[str(v or "").strip() for v in r] for r in load_workbook(BytesIO(res.content)).active.iter_rows(values_only=True)]
+    name = lambda e: "%s %s" % (e["first_name"], e["last_name"])
+    at = {n: next(i for i, r in enumerate(rows) if n in r[:4]) for n in map(name, (boss, hand, other))}
+    assert at[name(hand)] == at[name(boss)] + 1 and name(boss) in rows[at[name(hand)]]
 
 
 @pytest.mark.parametrize("path", ["/api/org-chart", "/api/org-chart/approvals"])
