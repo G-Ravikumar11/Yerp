@@ -153,7 +153,7 @@ function Card({ p, faint, c }: { p: OrgPerson; faint?: boolean; c: Ctx }) {
             {p.today && <span role="img" aria-label={TODAY[p.today][1]} title={TODAY[p.today][1]} className={cn('absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-card', TODAY[p.today][0])} />}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold leading-snug">{p.name}</span>
+            <span className="flex items-center gap-1.5"><span className="truncate text-sm font-semibold leading-snug">{p.name}</span>{p.head_office && <span className="shrink-0 rounded bg-primary-soft px-1 text-[10.5px] font-semibold text-primary" title="Head office">HO</span>}</span>
             <span className={cn('block truncate text-[12.5px]', p.title ? 'text-foreground/80' : 'text-warning')}>{p.title || 'No designation'}</span>
           </span>
           {c.mode === 'list' && <Waiting n={c.waiting?.[p.id]} />}

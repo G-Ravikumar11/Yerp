@@ -1930,7 +1930,7 @@ def wo_route_plan(db, client_id, submitter_id, job_id, reasoned=False, over=Fals
     `over`: past its project's budget. The organization chart reads it too."""
     # Priced above the budget: the Master signs it too, whatever the setting for orders within it.
     rungs = hierarchy_chain(db, client_id, submitter_id, "subcontracts.approve", job_id,
-                            owner_signs=wo_owner_signs(db, client_id) or reasoned) or [chain_rung(None, db, client_id)]
+                            owner_signs=wo_owner_signs(db, client_id) or reasoned, kind="subcontract_order") or [chain_rung(None, db, client_id)]
     # Past its project's budget: the Master signs it, then the MD last (the Master alone when there is no MD).
     if reasoned or over:
         rungs = to_budget_approver(rungs, db, client_id, exclude={submitter_id} if submitter_id else ())

@@ -17,11 +17,12 @@ import { RoutesTab } from './RoutesTab'
 import { SetupTab } from './SetupTab'
 import { SiteTab } from './SiteTab'
 import { WaitingTab } from './WaitingTab'
+import { WorkflowTab } from './WorkflowTab'
 import { buildTree, missing, siteName } from './tree'
 
 // "gaps" is what the set-up tab was first called: links to it still open it.
-type Tab = 'company' | 'sites' | 'approvals' | 'waiting' | 'gaps'
-const TABS: Tab[] = ['company', 'sites', 'approvals', 'waiting', 'gaps']
+type Tab = 'company' | 'sites' | 'approvals' | 'workflow' | 'waiting' | 'gaps'
+const TABS: Tab[] = ['company', 'sites', 'approvals', 'workflow', 'waiting', 'gaps']
 type Dialog = { kind: 'post'; code: string } | { kind: 'hand'; id: number } | { kind: 'new'; start: Partial<EmployeeInput> } | { kind: 'changes' }
 
 /** The organization chart: who reports to whom, who does what, who approves what, and each site - and the place to change it. */
@@ -71,7 +72,7 @@ export default function OrgChartPage() {
         </>} />
       <div className="mb-5">
         <Tabs<Tab> label="Organization chart" value={tab} onChange={(t) => go({ tab: t === 'company' ? null : t })}
-          items={[{ value: 'company', label: 'Company' }, { value: 'sites', label: 'By site' }, { value: 'approvals', label: 'Who approves what' },
+          items={[{ value: 'company', label: 'Company' }, { value: 'sites', label: 'By site' }, { value: 'approvals', label: 'Who approves what' }, { value: 'workflow', label: 'Workflow' },
             ...(seesWaiting ? [{ value: 'waiting' as const, label: 'Waiting', count: waiting.data ? late : undefined }] : []),
             { value: 'gaps', label: 'Set up', count: chart ? chart.people.filter(missing).length : undefined }]} />
       </div>
@@ -79,9 +80,10 @@ export default function OrgChartPage() {
         <p role="alert" className="text-sm text-danger">Could not read the organization chart. <Button variant="link" onClick={() => void q.refetch()}>Try again</Button></p>
       ) : (
         <>
-          {tab === 'company' && <CompanyTab key={team} chart={chart} mode={mode} wide={wide} onMode={(m) => go({ view: m })} waiting={waiting.data?.counts} canEdit={canEdit} onPerson={onPerson} onPost={onPost} team={team} onTeam={(id) => go({ team: id })} />}
+          {tab === 'company' && <CompanyTab key={team} chart={chart} mode={mode} wide={wide} onMode={(m) => go({ view: m })} waiting={waiting.data?.counts} canEdit={canEdit} onPerson={onPerson} onPost={onPost} team={team} onTeam={(id) => go({ team: id })} onWorkflow={() => go({ tab: 'workflow' })} />}
           {tab === 'sites' && <SiteTab chart={chart} site={site} onSite={(id) => go({ site: id })} mode={mode} waiting={waiting.data?.counts} canEdit={canEdit} onPerson={onPerson} />}
           {tab === 'approvals' && <RoutesTab chart={chart} site={site} onSite={(id) => go({ site: id })} canEdit={canEdit} onPerson={onPerson} />}
+          {tab === 'workflow' && <WorkflowTab chart={chart} canDraw={user?.type === 'owner'} onRoutes={() => go({ tab: 'approvals' })} />}
           {tab === 'waiting' && <WaitingTab chart={chart} waiting={waiting.data} failed={waiting.isError} onPerson={onPerson} />}
           {tab === 'gaps' && <SetupTab chart={chart} canEdit={canEdit} onPerson={onPerson} onSite={(id) => go({ tab: 'sites', site: id })} onPost={onPost} />}
           {person > 0 && <PersonPanel key={person} chart={chart} id={person} canEdit={canEdit} seesWaiting={seesWaiting} onPerson={onPerson} onClose={() => go({ person: null })} acts={acts} />}

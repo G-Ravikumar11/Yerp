@@ -120,10 +120,10 @@ export function papersOf(kinds: ApprovalKind[], id: number): PersonPapers {
 /** What is still to be set for somebody: the chart needs a manager, a designation and a department. */
 export const missing = (p: OrgPerson) => p.flags.length > 0
 
-/** The people a filter keeps: a department ('none' for those in none) and a site they are put on. */
+/** The people a filter keeps: a department ('none' for those in none, 'ho' and 'site' for head office and the rest) and a site they are put on. */
 export function keep(chart: OrgChart, dept: string, site: string): Set<number> | undefined {
   if (!dept && !site) return undefined
-  return new Set(chart.people.filter((p) => (!dept || (dept === 'none' ? !p.department_id : String(p.department_id) === dept)) && (!site || p.site_ids.includes(Number(site)))).map((p) => p.id))
+  return new Set(chart.people.filter((p) => (!dept || (dept === 'none' ? !p.department_id : dept === 'ho' ? !!p.head_office : dept === 'site' ? !p.head_office : String(p.department_id) === dept)) && (!site || p.site_ids.includes(Number(site)))).map((p) => p.id))
 }
 
 /** One person's place in the tree with everybody under them. */

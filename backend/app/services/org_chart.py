@@ -5,6 +5,7 @@ routes are worked out by the very functions that send a document for approval (a
 rest), asked "if this person sent one now, who would sign?". So a change on the Employees, Access or Approval rules
 screens shows here at once, and this chart cannot say something the approvals do not do.
 """
+import json
 from datetime import date
 
 from app import models
@@ -22,6 +23,7 @@ from app.core.permissions import (
     role_rank,
 )
 from app.core.queries import prime_staff
+from app.core.tenant_settings import put_setting, tenant_setting
 from app.services import approval_steps, budget_approval, payment_requests, site_cash
 from app.services.approvals import (
     APPROVE_RIGHT,
@@ -95,7 +97,7 @@ def chart(db, client):
     jobs = db.query(models.DBJob.id, models.DBJob.number, models.DBJob.name, models.DBJob.status, models.DBJob.manager_id).filter(
         models.DBJob.client_id == client.id).order_by(models.DBJob.number, models.DBJob.id).all()
     filled = {e.role for e in staff if e.role}
-    people = []
+    people, marks = [], _head_office_marks(db, client.id)
     for e in staff:
         role, access = ROLE.get(e.role or ""), ACCESS.get((e.permission_role or DEFAULT_PERMISSION_ROLE).lower())
         boss_role = role["reports_to"] if role else None
@@ -127,6 +129,7 @@ def chart(db, client):
             "reports_to": e.reports_to, "parent": line[e.id],
             # Where HR put them, and what they can open: somebody put on no site, or given every site, works on all of them.
             "site_ids": sorted(held["sites"].get(e.id, ())), "works_on": None if works_on is None else sorted(works_on),
+            "head_office": marks.get(e.id, _head_office_by_post(e)),
             "flags": flags, "suggested": suggested,
             # The post they would normally answer to, when it is empty.
             "vacant_boss": boss_role if "no_manager" in flags and boss_role and boss_role not in filled else "",
@@ -169,7 +172,32 @@ def _today(db, client):
 # What the chart calls a change: the audit log's actions about somebody's place, access or site.
 CHANGES = {"employee_place_changed": "", "employee_permissions_changed": "Access", "employee_department_changed": "Department",
            "employee_created": "Added", "employee_status_changed": "Status", "job_manager_changed": "",
-           "department_created": "Department added", "approval_rules_changed": "Approval rules"}
+           "department_created": "Department added", "approval_rules_changed": "Approval rules",
+           "approval_flow_changed": "Workflow", "head_office_changed": "", "ho_coordinator_chosen": "HO Coordinator"}
+
+HEAD_OFFICE_KEY = "head_office_people"
+
+
+def _head_office_marks(db, client_id):
+    """{person: True or False} for those somebody put in head office, or took out of it, by hand."""
+    try:
+        return {int(k): bool(v) for k, v in json.loads(tenant_setting(db, client_id, HEAD_OFFICE_KEY, "") or "{}").items()}
+    except (ValueError, AttributeError):
+        return {}
+
+
+def _head_office_by_post(emp):
+    role = ROLE.get(emp.role or "")
+    return bool(role and role["department"] in ("Head office", "Management", "HR")) or (emp.permission_role or "").lower() in ("ho_qs", "ho_coordinator", "md", "hr")
+
+
+def mark_head_office(db, client, emp, on):
+    """Put somebody in head office on the chart, or take them out. It changes neither their access nor what they sign."""
+    marks = _head_office_marks(db, client.id)
+    marks.pop(emp.id, None)
+    if on != _head_office_by_post(emp):
+        marks[emp.id] = on
+    put_setting(db, client.id, HEAD_OFFICE_KEY, json.dumps(marks))
 
 
 def recent_changes(db, client, limit=40):

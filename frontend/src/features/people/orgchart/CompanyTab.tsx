@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronsDownUp, ChevronsUpDown, Expand, List, Maximize, Network, Search, Shrink, ZoomIn, ZoomOut } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, Expand, List, Maximize, Network, Search, Shrink, Waypoints, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button, ConfirmDialog, Input, Select } from '@/components/ui'
 import type { OrgChart } from '@/api/orgChart'
 import { cn } from '@/lib/utils'
+import { HeadOffice } from './HeadOffice'
 import { OrgTree } from './OrgTree'
 import { below, buildTree, findNode, keep, openTo, pathsTo, search, siteName } from './tree'
 import { useCanvas } from './useCanvas'
@@ -23,10 +24,12 @@ interface Props {
   /** One person's team on its own; 0 for the whole company. */
   team: number
   onTeam: (id: number) => void
+  /** Opens the board where who signs is drawn. */
+  onWorkflow: () => void
 }
 
 /** The whole company, or one team, department or site of it: to read, to search, and to move people about. */
-export function CompanyTab({ chart, mode, wide, onMode, waiting, canEdit, onPerson, onPost, team, onTeam }: Props) {
+export function CompanyTab({ chart, mode, wide, onMode, waiting, canEdit, onPerson, onPost, team, onTeam, onWorkflow }: Props) {
   const [dept, setDept] = useState('')
   const [site, setSite] = useState('')
   const lead = team ? chart.people.find((p) => p.id === team) : undefined
@@ -91,7 +94,7 @@ export function CompanyTab({ chart, mode, wide, onMode, waiting, canEdit, onPers
   const next = () => found.length && setTurn((t) => (t + 1) % found.length)
   const icon = mode === 'chart'
   return (
-    <div className={cn('grid grid-cols-1 gap-3', full && 'fixed inset-0 z-40 grid-rows-[auto_auto_1fr] overflow-hidden bg-background p-4')}>
+    <div className={cn('grid grid-cols-1 gap-3', full && 'fixed inset-0 z-40 grid-rows-[auto_auto_auto_1fr] overflow-hidden bg-background p-4')}>
       <div className="flex flex-wrap items-center gap-2">
         <form role="search" className="relative w-full sm:w-72" onSubmit={(e) => { e.preventDefault(); next() }}>
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -101,6 +104,7 @@ export function CompanyTab({ chart, mode, wide, onMode, waiting, canEdit, onPers
         {found.length > 1 && <Button variant="ghost" size="sm" onClick={next}>Next</Button>}
         <div className="w-full sm:w-56"><Select aria-label="Show one site" value={site} onChange={(e) => narrow(dept, e.target.value)} placeholder="All sites" options={chart.sites.filter((s) => s.live).map((s) => ({ value: s.id, label: siteName(s) }))} /></div>
         <div className="flex flex-wrap items-center gap-1 sm:ml-auto">
+          <Button variant="outline" size="sm" onClick={onWorkflow}><Waypoints />Change workflow</Button>
           <Button variant="ghost" size="sm" onClick={() => setOpen(openTo(nodes, 99))}><ChevronsUpDown />Open all</Button>
           <Button variant="ghost" size="sm" onClick={() => setOpen(new Set())}><ChevronsDownUp />Close all</Button>
           {wide && <Button variant="ghost" size="sm" onClick={() => onMode(icon ? 'list' : 'chart')}>{icon ? <><List />List</> : <><Network />Chart</>}</Button>}
@@ -112,8 +116,9 @@ export function CompanyTab({ chart, mode, wide, onMode, waiting, canEdit, onPers
           </>}
         </div>
       </div>
+      {lead ? <span className="hidden" /> : <HeadOffice chart={chart} canEdit={canEdit} drags={!!drag && icon} waiting={waiting} onPerson={onPerson} />}
       <div className="flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap" role="group" aria-label="Show one department">
-        {[{ id: '', name: 'Everybody', color: '', n: chart.people.length }, ...chart.departments.map((d) => ({ id: String(d.id), name: d.name, color: d.color, n: sizes.get(d.id) ?? 0 })), { id: 'none', name: 'No department', color: '', n: sizes.get(null) ?? 0 }].filter((d) => d.n || d.id === dept).map((d) => (
+        {[{ id: '', name: 'Everybody', color: '', n: chart.people.length }, ...chart.departments.map((d) => ({ id: String(d.id), name: d.name, color: d.color, n: sizes.get(d.id) ?? 0 })), { id: 'none', name: 'No department', color: '', n: sizes.get(null) ?? 0 }, { id: 'ho', name: 'Head office', color: '', n: chart.people.filter((p) => p.head_office).length }, { id: 'site', name: 'Sites', color: '', n: chart.people.filter((p) => !p.head_office).length }].filter((d) => d.n || d.id === dept).map((d) => (
           <button key={d.id} type="button" aria-pressed={dept === d.id} onClick={() => narrow(dept === d.id ? '' : d.id, site)}
             className={cn('inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[13px] transition-colors', dept === d.id ? 'border-primary bg-primary-soft font-medium' : 'border-border text-muted-foreground hover:text-foreground')}>
             {d.color && <span className="size-2.5 rounded-full" style={{ background: d.color }} aria-hidden />}{d.name}<span className="tabular text-xs">{d.n}</span>

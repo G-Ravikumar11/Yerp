@@ -12,7 +12,7 @@ vi.mock('@/lib/session', async (real) => ({
 const calls: { method: string; path: string; body?: unknown }[] = []
 const base = { code: '', role: '', role_label: '', level: '', level_label: '', department_id: null, department: 'Projects', access: 'staff', access_label: 'Staff', status: 'active', can_sign_in: true, flags: [], suggested: null, vacant_boss: '', phone: '', email: '', today: '' }
 const PEOPLE = [
-  { ...base, id: 1, name: 'Asha Rao', title: 'Head', rank: 5, reports_to: null, parent: null, site_ids: [], works_on: null },
+  { ...base, id: 1, name: 'Asha Rao', title: 'Head', rank: 5, head_office: true, reports_to: null, parent: null, site_ids: [], works_on: null },
   { ...base, id: 2, name: 'Ben Das', title: 'Manager', rank: 3, reports_to: 1, parent: 1, site_ids: [7], works_on: [7], phone: '98480 12345', today: 'leave', department_id: 5 },
   { ...base, id: 3, name: 'Chitra Nair', title: '', rank: 1, reports_to: null, parent: null, site_ids: [], works_on: null, flags: ['no_manager'], suggested: 2, vacant_boss: 'lead' },
 ]
@@ -25,6 +25,7 @@ const answer = (path: string): unknown => {
   if (path.startsWith('/api/org-chart/approvals')) return { job_id: null, kinds: [{ kind: 'purchase_order', label: 'Purchase order', climbs: true, right: 'bills.approve', right_label: 'Approve costs', holders: [2], notes: [],
     routes: [{ raised_by: [3], steps: [{ people: [2], master: false, note: '' }, { people: [], master: true, note: '' }] }] }] }
   if (path === '/api/org-chart/waiting') return { counts: { 2: 4, 0: 1 }, oldest: { 2: '2020-01-01' } }
+  if (path === '/api/org-chart/flows') return { flows: [], standard: ['pm', 'ho_qs', 'ho_coordinator'], kinds: [{ kind: 'bill', label: 'Bill' }], posts: [{ code: 'pm', label: 'Site project manager', holder: null }, { code: 'ho_qs', label: 'HO QS', holder: 1 }, { code: 'ho_coordinator', label: 'HO Coordinator', holder: 2 }], saved: true, needs: [], message: 'Workflow saved.' }
   if (path === '/api/org-chart/changes') return { changes: [{ id: 1, at: '2027-01-02 10:30:00', by: 'Master', who: 'Ben Das', what: '', detail: 'Reports to Asha Rao, was nobody', person: 2 }] }
   if (path.startsWith('/api/org-chart/waiting')) return { items: [{ key: 'a', kind: 'step', kind_label: 'Purchase order', number: 'PO-9', party: 'Steel Co', project: '', amount: 500, raised_by: '', since: '' }] }
   if (path === '/api/hr/levels') return { portals: [], levels: [], areas: [], permissions: [{ key: 'bills.approve', group: '', label: 'Approve costs' }], permission_roles: [{ code: 'staff', label: 'Staff', rank: 1, description: 'L4 - Site work.', permissions: ['self.service'] }],
@@ -58,6 +59,27 @@ describe('The organization chart', () => {
     expect(within(screen.getByRole('button', { name: /Chitra Nair, no designation/ })).getByText('No manager set')).toBeTruthy()
     expect(await screen.findByText('4 waiting')).toBeTruthy()
     expect(screen.getByRole('img', { name: 'On leave today' })).toBeTruthy()
+  })
+
+  it('shows head office on its own, and puts somebody in it', async () => {
+    const user = userEvent.setup()
+    mount()
+    const ho = within(await screen.findByRole('region', { name: 'Head office' }))
+    expect(ho.getByRole('button', { name: /^AR.*Asha Rao|Asha Rao.*Head$/ })).toBeTruthy()
+    await user.selectOptions(ho.getByLabelText('Add somebody to head office'), '2')
+    await waitFor(() => expect(calls).toContainEqual({ method: 'put', path: '/api/org-chart/head-office', body: { employee_id: 2, on: true } }))
+  })
+
+  it('changes who signs by the boxes of the workflow, and saves the order drawn', async () => {
+    const user = userEvent.setup()
+    mount('/people/org-chart?tab=workflow')
+    await user.click(await screen.findByRole('button', { name: 'Take out Site project manager' }))
+    await user.click(screen.getByRole('button', { name: 'HO Coordinator earlier' }))
+    await user.click(screen.getByRole('button', { name: /Arrow from HO Coordinator/ }))
+    await user.selectOptions(await screen.findByLabelText('Post or person'), '3')
+    await user.click(screen.getByRole('button', { name: 'Put them next' }))
+    await user.click(screen.getByRole('button', { name: 'Save workflow' }))
+    await waitFor(() => expect(calls.at(-1)).toEqual({ method: 'put', path: '/api/org-chart/flows', body: { kind: '', sender: 0, steps: ['ho_coordinator', 3, 'ho_qs'], move_waiting: true, give_right: false } }))
   })
 
   it('folds a team away, and a search opens the way to them again', async () => {

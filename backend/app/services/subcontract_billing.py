@@ -663,7 +663,7 @@ def sub_bill_route_plan(db, client_id, submitter_id, job_id):
     rungs = []
     if submitter_id and not raised_by_owner(db, client_id, submitter_id):
         rungs = hierarchy_chain(db, client_id, submitter_id, "subcontracts.approve", job_id,
-                                owner_signs=sub_bill_owner_signs(db, client_id))
+                                owner_signs=sub_bill_owner_signs(db, client_id), kind="sub_bill")
     return rungs or [chain_rung(None, db, client_id)]
 
 

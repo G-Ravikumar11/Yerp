@@ -84,7 +84,7 @@ def route_plan(db, kind, client_id, submitter_id, job_id=None, barred=()):
     """Who signs one of these this person sends, first to last. The organization chart reads it too."""
     rungs = []
     if submitter_id and not raised_by_owner(db, client_id, submitter_id):
-        rungs = [r for r in hierarchy_chain(db, client_id, submitter_id, KINDS[kind].right, job_id, owner_signs=False)
+        rungs = [r for r in hierarchy_chain(db, client_id, submitter_id, KINDS[kind].right, job_id, owner_signs=False, kind=kind)
                  if r["employee_id"] not in barred]
     return rungs + [chain_rung(None, db, client_id)]
 

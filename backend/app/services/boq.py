@@ -748,7 +748,7 @@ def bv_route_plan(db, client_id, submitter_id, job_id):
     """Who signs a change to the BOQ this person sends, first to last. The organization chart reads it too."""
     rungs = []
     if submitter_id and not raised_by_owner(db, client_id, submitter_id):
-        rungs = hierarchy_chain(db, client_id, submitter_id, "subcontracts.approve", job_id, owner_signs=True)
+        rungs = hierarchy_chain(db, client_id, submitter_id, "subcontracts.approve", job_id, owner_signs=True, kind="boq_variation")
     return rungs or [chain_rung(None, db, client_id)]
 
 

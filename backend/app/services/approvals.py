@@ -218,7 +218,7 @@ def _to_finance(db, client_id, doc, entity_type, submitted_by, request, actor, w
     chain = []
     if not raised_by_owner(db, client_id, submitted_by):
         chain = hierarchy_chain(db, client_id, submitted_by, APPROVE_RIGHT.get(entity_type, "bills.approve"),
-                                getattr(doc, "job_id", None), owner_signs=False) or []
+                                getattr(doc, "job_id", None), owner_signs=False, kind=entity_type) or []
     purse = finance_approver_for(db, client_id, {step["employee_id"] for step in chain} | {submitted_by})
     if purse:
         chain.append(chain_rung(purse))
@@ -325,7 +325,7 @@ def approval_route(db, client_id, entity_type, submitted_by, job_id=None, total=
         # A work order climbs the whole hierarchy, as a subcontract order does:
         # the manager set for the raiser, each rank above, then the owner.
         chain = hierarchy_chain(db, client_id, submitted_by, APPROVE_RIGHT["work_order"],
-                                job_id, owner_signs=wo_owner_signs(db, client_id))
+                                job_id, owner_signs=wo_owner_signs(db, client_id), kind=entity_type)
         if not chain:
             return None
     else:
@@ -336,7 +336,7 @@ def approval_route(db, client_id, entity_type, submitted_by, job_id=None, total=
         if raised_by_owner(db, client_id, submitted_by):
             return None
         chain = hierarchy_chain(db, client_id, submitted_by, APPROVE_RIGHT.get(entity_type, "bills.approve"),
-                                job_id, owner_signs=False)
+                                job_id, owner_signs=False, kind=entity_type)
     if not chain:
         # Nobody set as this person's manager - which is most people, since
         # nobody fills that field in. Rather than wave the paper through, it
@@ -1175,8 +1175,9 @@ def at_head_office(people, post, bosses=(), nearness=lambda e: e.id):
                key=lambda e: (-holds_post(e, post), e.id not in line, nearness(e)), default=None)
 
 
-def hierarchy_chain(db, client_id, submitter_id, right, job_id=None, owner_signs=True):
-    """The approvers a paper passes through, first to last.
+def hierarchy_chain(db, client_id, submitter_id, right, job_id=None, owner_signs=True, kind=""):
+    """The approvers a paper passes through, first to last. A workflow the Master drew for this `kind` of paper or this
+    sender (services/approval_flows.py) says who they are; without one:
 
     With an HO QS on the staff, everything raised below them goes up to the project manager, from there to HO QS, and from
     HO QS to the HO Coordinator only - and then the Master, where the Master signs. What HO QS raises never goes down to a
@@ -1220,7 +1221,10 @@ def hierarchy_chain(db, client_id, submitter_id, right, job_id=None, owner_signs
     from_ho_qs = me is not None and holds_post(me, "ho_qs") > 0
     from_coordinator = me is not None and (me.id == chosen or holds_post(me, "ho_coordinator") > 0)
     ho_qs = None if from_ho_qs or from_coordinator or mine >= HO_QS_RANK else at_head_office(bosses + others, "ho_qs", bosses, nearness)
-    if from_ho_qs or ho_qs is not None:
+    flow = approval_flows.flow_for(db, client_id, kind, submitter_id)
+    if flow is not None:
+        chain = approval_flows.signers(db, client_id, flow, me, bosses + others, bosses, nearness)
+    elif from_ho_qs or ho_qs is not None:
         chain = []
         if ho_qs is not None:
             chain = [e for e in bosses if role_rank(e) < HO_QS_RANK and not of_head_office(e)]
@@ -1247,18 +1251,19 @@ def _right_for(kind):
     return "retention.certify" if kind == "retention_release" else APPROVE_RIGHT.get(kind, "subcontracts.approve")
 
 
-def redraw_waiting_routes(db, client_id, again=False):
+def redraw_waiting_routes(db, client_id, again=False, only=None):
     """Once for a company that has both an HO QS and an HO Coordinator: every paper still waiting for approval takes the
     order project manager, HO QS, HO Coordinator (what HO QS sent: the coordinator only). Signatures already given stay and
     are not asked for again; the Master's, the MD's and finance's steps stay last, as they were. Until the company has both
     people it is left alone, and looked at again at the next start. `again`: the Master has chosen another coordinator, so it
-    is done afresh. Returns how many papers changed."""
+    is done afresh. `only`: (kind, sender) of a workflow just drawn, "" and 0 for all of them - just its papers, whoever the
+    company has. Returns how many papers changed."""
     mark = {"n": HEAD_OFFICE_ORDER % client_id}
     done = db.execute(text("SELECT 1 FROM data_fixes WHERE name = :n"), mark).fetchone()
-    if done and not again:
+    if done and not again and only is None:
         return 0
     staff = holders_of(db, client_id, "subcontracts.approve")
-    if not (at_head_office(staff, "ho_qs") and coordinator_of(db, client_id, staff)):
+    if only is None and not (at_head_office(staff, "ho_qs") and coordinator_of(db, client_id, staff)):
         return 0
     C = models.DBApprovalChain
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -1275,8 +1280,10 @@ def redraw_waiting_routes(db, client_id, again=False):
             sender = wo_sender(db, doc, sender)
         elif sender is None:
             continue
+        if only is not None and ((only[0] and only[0] != kind) or (only[1] and only[1] != sender)):
+            continue
         right = _right_for(kind)
-        target = [step["employee_id"] for step in hierarchy_chain(db, client_id, sender, right, getattr(doc, "job_id", None), owner_signs=False)
+        target = [step["employee_id"] for step in hierarchy_chain(db, client_id, sender, right, getattr(doc, "job_id", None), owner_signs=False, kind=kind)
                   if step["employee_id"] not in barred]
         signed = [r.approver_id for r in rows if r.status == "approved" and r.approver_id]
         passed = max((target.index(a) + 1 for a in signed if a in target), default=0)
@@ -1295,7 +1302,7 @@ def redraw_waiting_routes(db, client_id, again=False):
             continue
         first_was = pending[0].approver_id
         for row in climbing[len(target):]:
-            row.status, row.notes, row.decided_at = "skipped", "Goes by HO QS and the HO Coordinator now", now
+            row.status, row.notes, row.decided_at = "skipped", "The approval order was changed", now
         # The steps are numbered afresh after the last one decided, so they still run in order.
         step = max([r.step or 0 for r in rows if r not in pending], default=0)
         first_step = step + 1
@@ -1318,7 +1325,7 @@ def redraw_waiting_routes(db, client_id, again=False):
             told[first] = told.get(first, 0) + 1
         changed += 1
     db.flush()
-    if not done:
+    if not done and only is None:
         db.execute(text("INSERT INTO data_fixes (name) VALUES (:n)"), mark)
     db.commit()
     for emp_id, n in told.items():
@@ -1355,6 +1362,7 @@ def redraw_waiting_routes_all():
 # Names this module only needs once it is running. They come from modules that in turn need this one,
 # so they are imported last, after everything above has been defined.
 from app.core.notifications import notify, notify_employee
+from app.services import approval_flows
 from app.services.boq import bv_current_step
 from app.services.hr import employee_name, employee_site_ids
 from app.services.projects import job_label_for

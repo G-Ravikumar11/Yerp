@@ -29,6 +29,8 @@ export interface OrgPerson {
   flags: PersonFlag[]
   phone: string
   email: string
+  /** One of head office's people: by their post or access, or put there by hand. */
+  head_office?: boolean
   /** At work now, gone home, or on leave today. '' says nothing: not everybody clocks in. */
   today: '' | 'in' | 'done' | 'leave'
   /** The manager the system would choose for somebody who has none. */
@@ -80,6 +82,16 @@ export const useOrgRoutes = (jobId: number, enabled = true) =>
 /** Papers waiting on each person, 0 being the Master. Only for those who see the whole business. */
 export const useWaitingCounts = (enabled: boolean) => useQuery({ queryKey: k('waiting', 'counts'), enabled, queryFn: () => get<Waiting>('/api/org-chart/waiting') })
 export const useWaitingOn = (id: number, enabled: boolean) => useQuery({ queryKey: k('waiting', id), enabled, queryFn: async () => (await get<{ items: WaitingItem[] }>(`/api/org-chart/waiting?employee_id=${id}`)).items })
+
+/** A post (whoever holds it) or one person's id. */
+export type FlowStep = string | number
+/** Who signs `kind` ('' for every paper) when `sender` (0 for everybody) sends it. */
+export interface Flow { kind: string; sender: number; steps: FlowStep[] }
+export interface Flows { flows: Flow[]; standard: FlowStep[]; posts: { code: string; label: string; holder: number | null }[]; kinds: { kind: string; label: string }[] }
+export const useFlows = () => useQuery({ queryKey: k('flows'), queryFn: () => get<Flows>('/api/org-chart/flows') })
+/** `needs`: who may not approve these yet. Nothing is saved until `give_right` says to let them. */
+export const saveFlow = (b: { kind: string; sender: number; steps: FlowStep[] | null; move_waiting: boolean; give_right: boolean }) => put<{ saved: boolean; needs: string[]; message: string }>('/api/org-chart/flows', b)
+export const setHeadOffice = (employee_id: number, on: boolean) => put<{ message: string }>('/api/org-chart/head-office', { employee_id, on })
 
 export interface OrgChange { id: number; at: string; by: string; who: string; what: string; detail: string; person: number | null }
 export const useOrgChanges = () => useQuery({ queryKey: k('changes'), queryFn: async () => (await get<{ changes: OrgChange[] }>('/api/org-chart/changes')).changes })
