@@ -546,15 +546,15 @@ PERMISSION_ROLES = [
     # HEAD OFFICE - its two people. They sign in at the same page as everybody
     # else and land on the HO portal rather than on a site's day. HO QS sits on
     # the approval ladder right after the project manager: what a site raises
-    # goes site -> project manager -> HO QS -> head projects -> the Master. The
-    # coordinator approves nothing; it follows up.
+    # goes site -> project manager -> HO QS -> HO Coordinator -> the Master, and
+    # what HO QS raises goes to the coordinator, never down to a project manager.
     {
         "code": "ho_qs", "label": "HO QS", "rank": 4, "head_office": True,
         "description": "Head office quantity surveyor. The only one who opens vendor "
                        "codes, work orders (the client's and the sub contractors') and "
                        "BOQs. Sees every order, BOQ and bill on every site and approves "
-                       "what the project manager has approved, before head projects "
-                       "and the Master.",
+                       "what the project manager has approved, then sends it to the "
+                       "HO Coordinator.",
         "permissions": _HEAD_OFFICE + ["items.manage", "bills.approve",
                                        "subcontracts.approve", "vendors.create",
                                        "workorders.create", "boq.create", "siteprices.view",
@@ -564,8 +564,7 @@ PERMISSION_ROLES = [
         "code": "ho_coordinator", "label": "HO Coordinator", "rank": 4, "head_office": True,
         "description": "Head office coordinator - the middleman between the sites and the heads. Sees every "
                        "vendor, work order, BOQ and bill on every site, follows up whatever is waiting, keeps "
-                       "drafts up to date, and signs work orders and bills on their way up when somebody reports "
-                       "to them. Checks each project's budget first, before the Master. Creates projects, but starts nothing else new: no vendor codes, work orders, "
+                       "drafts up to date, and signs work orders and bills after HO QS, before the Master. Checks each project's budget first, before the Master. Creates projects, but starts nothing else new: no vendor codes, work orders, "
                        "BOQs, tenders, bills or variations.",
         "permissions": list(_HEAD_OFFICE) + ["subcontracts.approve", "bills.approve", "boq.prices", "budgets.check"],
     },
@@ -778,7 +777,7 @@ SUBCONTRACTOR_RIGHTS = {
     "compliance.manage": _SUB_PREPARE | {"jr_qs", "manager", "finance"},
     "backcharges.manage": _SUB_PREPARE | {"manager", "finance"},
     "retention.prepare": _SUB_PREPARE | {"manager", "finance"},
-    "retention.certify": _SUB_DECIDE,
+    "retention.certify": _SUB_DECIDE | {"ho_coordinator"},       # signed after HO QS, like the rest
     # Taking a measurement back: the one who signs site work off, not everybody who writes it.
     "mb.delete": {"site_director", "construction", "site_engineer", "deputy_manager_qs", "project_manager",
                   "construction_manager", "head_projects", "hod", "ho_qs", "supervisor", "manager"},
@@ -1026,15 +1025,9 @@ def is_head_office(emp) -> bool:
     return (getattr(emp, "permission_role", "") or "").lower() in HEAD_OFFICE_ROLES
 
 
-# HO QS approves at rank 4, above the project manager - but the paper HO QS raises (the work orders it
-# opens) is prepared like a department's: it climbs from the bottom, through the project manager.
-RAISING_RANK = {"ho_qs": 2}
-
-
-def raising_rank(emp):
-    """Where a document climbs from when this person raised it."""
-    role = (getattr(emp, "permission_role", "") or DEFAULT_PERMISSION_ROLE).lower()
-    return RAISING_RANK.get(role, ROLE_RANK.get(role, 1))
+# Where HO QS stands. What is raised below goes project manager, HO QS, HO Coordinator; what HO QS raises goes to the HO
+# Coordinator only (services/approvals.hierarchy_chain).
+HO_QS_RANK = ROLE_RANK["ho_qs"]
 
 
 def role_rank(emp):

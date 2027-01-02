@@ -19,11 +19,12 @@ FORM = {"pan": "AAAPB1234C", "bank_name": "SBI", "bank_account": "12345678", "ba
 def people(tenant, **reports):
     """HO QS, a project manager, a head and others, reporting as asked and to nobody otherwise."""
     roles = {"qs": "ho_qs", "pm": "project_manager", "head": "head_projects", "plan": "planning_billing", "buyer": "purchase",
-             "dmqs": "deputy_manager_qs", "acc": "accounts"}
+             "dmqs": "deputy_manager_qs", "acc": "accounts", "co": "ho_coordinator"}
     out = {k: staff(tenant, r) for k, r in roles.items()}
     with database.SessionLocal() as db:
         for k, e in out.items():
             db.get(models.DBEmployee, e["id"]).reports_to = out[reports[k]]["id"] if k in reports else None
+        db.get(models.DBEmployee, out["plan"]["id"]).extra_permissions = "contractors.register,contractors.edit"
         db.commit()
     return out
 
@@ -82,33 +83,33 @@ def status_of(cid):
         return c.registration_status, c.approved_by_name
 
 
-def climb(tenant, team, kind, id_):
-    """It waits with the project manager, then the head, then the Master, each told at their turn and none before."""
+def climb(tenant, team, kind, id_, line=("pm", "qs", "co")):
+    """It waits with the project manager, then HO QS, then the HO Coordinator, then the Master, each told at their turn and
+    none before - and never with the head of projects."""
     mine = lambda: [i for i in tenant.get("/api/approvals/inbox").json()["items"] if i["kind"] == kind][0]
-    assert seen_by(team, kind) == ["pm"] and not mine()["mine"] and team["pm"]["first_name"] in mine()["waiting_on"]
-    with As(team["head"]) as c:
-        res = decide(c, kind, id_)
-        assert res.status_code == 403 and "comes to you after that" in res.json()["detail"]
-    with As(team["pm"]) as c:
-        res = decide(c, kind, id_)
-        assert res.status_code == 200 and "now waits with" in res.json()["message"], res.text
-        assert decide(c, kind, id_).status_code == 403, "signed once, not twice"
-    assert seen_by(team, kind) == ["head"] and not mine()["mine"]
-    with As(team["head"]) as c:
-        assert decide(c, kind, id_).status_code == 200
+    for n, who in enumerate(line):
+        assert seen_by(team, kind) == [who] and not mine()["mine"] and team[who]["first_name"] in mine()["waiting_on"]
+        if n + 1 < len(line):
+            with As(team[line[n + 1]]) as c:
+                res = decide(c, kind, id_)
+                assert res.status_code == 403 and "comes to you after that" in res.json()["detail"]
+        with As(team[who]) as c:
+            res = decide(c, kind, id_)
+            assert res.status_code == 200 and "now waits with" in res.json()["message"], res.text
+            assert decide(c, kind, id_).status_code == 403, "signed once, not twice"
     assert seen_by(team, kind) == [] and mine()["mine"], "and now it is the Master's"
 
 
 # --- the four that had no steps --------------------------------------------------------------------------------------------
 
 def test_a_registration_climbs_to_the_master_and_is_approved_only_by_the_last_signature(tenant, team):
-    with As(team["qs"]) as c:
+    with As(team["plan"]) as c:
         con = register(c)
     assert con["registration_status"] == "PENDING" and team["pm"]["first_name"] in con["message"]
-    assert any("Fresh Works" in t for t in bells(team["pm"])) and not bells(team["head"]) and not bells(team["dmqs"])
+    assert any("Fresh Works" in t for t in bells(team["pm"])) and not bells(team["qs"]) and not bells(team["dmqs"])
     assert not alerts(tenant, "contractor_registered"), "the Master's bell does not ring at somebody else's turn"
     climb(tenant, team, "contractor", con["id"])
-    assert any("Fresh Works" in t for t in bells(team["head"]))
+    assert any("Fresh Works" in t for t in bells(team["co"])) and not bells(team["head"])
     assert len(alerts(tenant, "contractor_registered")) == 1, "it rings at theirs"
     assert status_of(con["id"])[0] == "PENDING"
     assert decide(tenant, "contractor", con["id"]).status_code == 200
@@ -116,37 +117,37 @@ def test_a_registration_climbs_to_the_master_and_is_approved_only_by_the_last_si
 
 
 def test_the_list_offers_approve_only_to_whose_turn_it_is(tenant, team):
-    with As(team["qs"]) as c:
+    with As(team["plan"]) as c:
         register(c)
     row = lambda c: [v for v in c.get("/api/wo/contractors").json()["contractors"] if v["company_name"] == "Fresh Works"][0]
     with As(team["pm"]) as c:
         assert row(c)["my_turn"] and team["pm"]["first_name"] in row(c)["waiting_on"]
-    with As(team["head"]) as c:
+    with As(team["qs"]) as c:
         assert not row(c)["my_turn"]
     assert row(tenant)["my_turn"], "the Master may sign at any point"
 
 
 def test_the_master_signs_over_everybody_and_it_says_so(tenant, team):
-    with As(team["qs"]) as c:
+    with As(team["plan"]) as c:
         con = register(c)
     assert decide(tenant, "contractor", con["id"]).status_code == 200
     assert status_of(con["id"])[0] == "APPROVED"
     with database.SessionLocal() as db:
         got = [(r.approver_id is None, r.status) for r in approval_steps.chain_rows(db, "contractor", con["id"])]
-    assert got == [(False, "skipped"), (False, "skipped"), (True, "approved")]
+    assert got == [(False, "skipped")] * 3 + [(True, "approved")]
 
 
 def test_a_form_sent_back_and_put_right_starts_again_from_the_first_step(tenant, team):
-    with As(team["qs"]) as c:
+    with As(team["plan"]) as c:
         con = register(c)
     with As(team["pm"]) as c:
         assert decide(c, "contractor", con["id"]).status_code == 200
     with As(team["pm"]) as c:
         assert decide(c, "contractor", con["id"], "reject", "late thought").status_code == 403, "not their turn any more"
-    with As(team["head"]) as c:
+    with As(team["qs"]) as c:
         assert decide(c, "contractor", con["id"], "reject", "PAN is wrong").status_code == 200
     assert status_of(con["id"])[0] == "REJECTED" and seen_by(team, "contractor") == []
-    with As(team["qs"]) as c:
+    with As(team["plan"]) as c:
         assert c.put("/api/wo/contractors/%d" % con["id"], json={"company_name": "Fresh Works", **FORM}).status_code == 200
     assert status_of(con["id"])[0] == "PENDING"
     climb(tenant, team, "contractor", con["id"])
@@ -188,10 +189,10 @@ def test_a_variation_is_not_approved_by_whoever_raised_it_nor_sent_back_out_of_t
         assert c.post("/api/variations/%d/submit" % id_, json={}).status_code == 200
         res = c.post("/api/variations/%d/approve" % id_, json={})
         assert res.status_code == 403 and "somebody else" in res.json()["detail"]
-    assert seen_by(team, "variation") == ["head"]
+    assert seen_by(team, "variation") == ["qs"]
     with As(team["plan"]) as c:
         assert c.post("/api/variations/%d/reject" % id_, json={"comments": "no"}).status_code == 403, "billing's right is not the approver's"
-    with As(team["qs"]) as c:
+    with As(team["co"]) as c:
         assert c.post("/api/variations/%d/reject" % id_, json={"comments": "no"}).status_code == 403, "nor is it their turn"
 
 
@@ -206,7 +207,7 @@ def test_paper_the_master_sends_is_the_masters_alone(tenant, team):
 
 @pytest.mark.parametrize("who", ["dmqs", "pm", "head"])
 def test_whoever_changes_the_bank_account_of_a_waiting_form_does_not_sign_it(tenant, team, who):
-    with As(team["qs"]) as c:
+    with As(team["plan"]) as c:
         con = register(c)
     with As(team[who]) as c:
         res = c.put("/api/wo/contractors/%d" % con["id"], json={"company_name": "Fresh Works", **FORM, "bank_account": "99999999"})
@@ -231,7 +232,7 @@ def test_everybody_who_changed_them_stays_off_it_not_only_the_last(tenant, team)
 
 
 def test_a_signature_given_before_the_account_changed_does_not_count_after(tenant, team):
-    with As(team["qs"]) as c:
+    with As(team["plan"]) as c:
         con = register(c)
     with As(team["pm"]) as c:
         assert decide(c, "contractor", con["id"]).status_code == 200
@@ -333,10 +334,11 @@ def test_an_order_waiting_with_somebody_who_leaves_moves_to_the_next(tenant):
     assert seen_by(team, "step") == ["pm"]
     _leaves(team["pm"])
     rest = {k: v for k, v in team.items() if k != "pm"}
-    assert seen_by(rest, "step") == ["head"]
-    with As(team["head"]) as c:
-        step = [i for i in c.get("/api/approvals/inbox").json()["items"] if i["kind"] == "step"][0]
-        assert decide(c, "step", step["id"]).status_code == 200
+    assert seen_by(rest, "step") == ["qs"]
+    for who in ("qs", "co"):
+        with As(team[who]) as c:
+            step = [i for i in c.get("/api/approvals/inbox").json()["items"] if i["kind"] == "step"][0]
+            assert decide(c, "step", step["id"]).status_code == 200
     with database.SessionLocal() as db:
         assert db.get(models.DBPurchaseOrder, po).approval_status == "approved"
 
@@ -344,8 +346,8 @@ def test_an_order_waiting_with_somebody_who_leaves_moves_to_the_next(tenant):
 def test_when_nobody_is_left_to_sign_it_comes_to_the_master_and_is_never_waved_through(tenant):
     team = people(tenant, buyer="pm", pm="head")
     po = _po(team)
-    _leaves(team["pm"])
-    _leaves(team["head"])
+    for who in ("pm", "qs", "co"):
+        _leaves(team[who])
     item = [i for i in tenant.get("/api/approvals/inbox").json()["items"] if i["kind"] == "step"][0]
     assert item["mine"]
     with database.SessionLocal() as db:
@@ -354,10 +356,10 @@ def test_when_nobody_is_left_to_sign_it_comes_to_the_master_and_is_never_waved_t
 
 
 def test_a_registration_waiting_with_somebody_who_leaves_moves_on(tenant, team):
-    with As(team["qs"]) as c:
+    with As(team["plan"]) as c:
         register(c)
     _leaves(team["pm"])
-    assert seen_by({k: v for k, v in team.items() if k != "pm"}, "contractor") == ["head"]
+    assert seen_by({k: v for k, v in team.items() if k != "pm"}, "contractor") == ["qs"]
 
 
 def test_each_sites_paper_goes_to_its_own_project_manager(tenant):
@@ -380,26 +382,25 @@ def test_the_masters_bell_rings_for_a_work_order_only_when_it_reaches_the_master
     order = priced(tenant)
     with As(team["qs"]) as c:
         assert c.post("/api/wo/orders/%d/submit" % order["id"], json={}).status_code == 200
-    assert bells(team["pm"]) and not alerts(tenant, "subcontract_submitted")
-    for who in ("pm", "head"):
-        with As(team[who]) as c:
-            assert c.post("/api/wo/orders/%d/approve" % order["id"], json={}).status_code == 200
+    assert bells(team["co"]) and not bells(team["pm"]) and not alerts(tenant, "subcontract_submitted")
+    with As(team["co"]) as c:
+        assert c.post("/api/wo/orders/%d/approve" % order["id"], json={}).status_code == 200
     assert len(alerts(tenant, "subcontract_submitted")) == 1
 
 
 def test_the_morning_email_lists_what_is_waiting_on_that_person(tenant, team):
     from datetime import date
     from app.services import daily_email
-    with As(team["qs"]) as c:
+    with As(team["plan"]) as c:
         register(c)
     with database.SessionLocal() as db:
         items = lambda k: str(daily_email.employee_items(db, db.get(models.DBClient, db.get(models.DBEmployee, team[k]["id"]).client_id),
                                                          db.get(models.DBEmployee, team[k]["id"]), date(2026, 11, 30)))
-        assert "Fresh Works" in items("pm") and "Fresh Works" not in items("head")
+        assert "Fresh Works" in items("pm") and "Fresh Works" not in items("qs")
 
 
 def test_whoever_sent_it_can_see_where_it_is(tenant, team):
-    with As(team["qs"]) as c:
+    with As(team["plan"]) as c:
         register(c)
         row = [r for r in c.get("/api/approvals/sent").json()["items"] if r["number"] == "Fresh Works"][0]
         assert row["status"] == "pending" and team["pm"]["first_name"] in row["waiting_on"]
@@ -458,7 +459,7 @@ def test_a_colleague_takes_none_of_the_stores_master_decisions():
 
 
 def test_a_deleted_contractors_route_goes_with_them(tenant, team):
-    with As(team["qs"]) as c:
+    with As(team["plan"]) as c:
         con = register(c)
     assert tenant.delete("/api/wo/contractors/%d" % con["id"]).status_code == 200
     with database.SessionLocal() as db:
@@ -487,5 +488,5 @@ def test_contractors_staff_import_from_excel_are_not_approved_by_being_imported(
         cid = db.get(models.DBEmployee, team["qs"]["id"]).client_id
         con = db.query(models.DBContractor).filter_by(client_id=cid, company_name="Imported By QS").one()
         assert con.registration_status == "PENDING"
-    assert seen_by(team, "contractor") == ["pm"]
-    assert len([t for t in bells(team["pm"]) if "registration" in t]) == 1, "told once, however many came in"
+    assert seen_by(team, "contractor") == ["co"]
+    assert len([t for t in bells(team["co"]) if "registration" in t]) == 1, "told once, however many came in"

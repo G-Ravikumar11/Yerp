@@ -26,7 +26,7 @@ export function RoutesTab({ chart, site, onSite, canEdit, onPerson }: { chart: O
         </Field>
         {masterOr('settings.approvals') && <Button variant="outline" onClick={() => setRules(true)}><SlidersHorizontal />Limits and rules</Button>}
       </div>
-      <p className="max-w-prose text-sm text-muted-foreground">Paper goes first to the sender's own manager, then to one person at each access level above who may approve it. Where the Master signs last, the route says so; the Master may also sign at any point. To change a route, change the sender's manager, who may approve, the site's project manager, or the limits. Paper already sent keeps the route it was sent on.</p>
+      <p className="max-w-prose text-sm text-muted-foreground">Paper goes up to the project manager, then to HO QS, then to the HO Coordinator. What HO QS sends goes to the HO Coordinator only. With no HO QS, it goes to the sender's own manager, then to one person at each access level above. Where the Master signs last, the route says so; the Master may also sign at any point. To change a route, change the sender's manager, who may approve, the site's project manager, or the limits. Paper already sent keeps the route it was sent on.</p>
       <Finder chart={chart} site={site} onPerson={onPerson} />
       <KindList chart={chart} site={site} canEdit={canEdit} onPerson={onPerson} />
       <Modal open={rules} onOpenChange={setRules} size="lg" title="Limits and rules" description="The same settings as in Settings." footer={<Button variant="ghost" onClick={() => setRules(false)}>Close</Button>}>

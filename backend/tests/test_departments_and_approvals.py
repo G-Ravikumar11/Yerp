@@ -208,19 +208,19 @@ def priced_order(client):
     return fund_order(client, res.json()["order"])
 
 
-def test_a_work_order_reaches_the_project_manager_and_is_approved_from_the_inbox(tenant, portal):
-    pm = person(tenant, "project_manager")
+def test_a_work_order_from_ho_qs_reaches_the_coordinator_and_is_approved_from_the_inbox(tenant, portal):
+    co = person(tenant, "ho_coordinator")
     qs = person(tenant, "ho_qs")
     sign_in(portal, qs)
     order = priced_order(portal)
     res = portal.post("/api/wo/orders/%d/submit" % order["id"], json={})
     assert res.status_code == 200, res.text
-    assert pm["first_name"] in " ".join(res.json()["order"]["pending_with"])
+    assert co["first_name"] in " ".join(res.json()["order"]["pending_with"])
     # HO QS drafts; HO QS does not approve.
     assert portal.post("/api/wo/orders/%d/approve" % order["id"], json={}).status_code == 403
     assert not [i for i in inbox(portal) if i["kind"] == "subcontract_order"]
 
-    sign_in(portal, pm)
+    sign_in(portal, co)
     notes = portal.get("/api/employee/notifications").json()
     notes = notes.get("notifications", notes) if isinstance(notes, dict) else notes
     assert any(order["wo_number"] in (n.get("message") or "") for n in notes)
@@ -229,7 +229,7 @@ def test_a_work_order_reaches_the_project_manager_and_is_approved_from_the_inbox
     assert "Step 1 of 2" in item["what"]
     res = decide(portal, item, note="")
     assert res.status_code == 200, res.text
-    # Signed by the project manager, it goes up to the owner.
+    # Signed by the coordinator, it goes up to the owner.
     assert res.json()["order"]["status"] == "PROVISIONAL"
     assert not [i for i in inbox(portal) if i["kind"] == "subcontract_order"]
     item = [i for i in inbox(tenant) if i["kind"] == "subcontract_order"][0]

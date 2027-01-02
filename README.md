@@ -157,9 +157,9 @@ follows it up and keeps drafts up to date, and can create a project but starts n
 for HO QS to draw up its work order.
 
 HO QS also sits on the approval ladder, right after the project manager: what a site raises goes to
-the project manager, then HO QS, then head projects, then the Master. The coordinator approves nothing.
-What HO QS raises itself (the work orders it opens) is prepared like any department's and climbs from
-the project manager. Head office are staff logins like everyone else - the Master makes the two
+the project manager, then HO QS, then the HO Coordinator, then the Master where the Master signs. What HO QS
+raises itself (the work orders it opens, bills) goes straight to the HO Coordinator, never down to a project
+manager. With no coordinator on the staff, head projects signs in their place. Head office are staff logins like everyone else - the Master makes the two
 accounts in People and does not carry the HO portal in the Master's own menu.
 
 ## Running it

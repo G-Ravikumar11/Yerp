@@ -232,13 +232,16 @@ def test_the_route_shown_is_the_route_a_paper_takes(tenant, team, kind):
     assert took and shown_route(tenant, kind, team[who]["id"], job_id) == took
 
 
-def test_changing_a_manager_changes_the_route_shown_and_the_route_taken(tenant, team):
-    before = shown_route(tenant, "contractor", team["qs"]["id"])
+def test_changing_a_manager_changes_the_route_shown_and_ho_qs_keeps_its_own(tenant, team):
+    other = person(tenant, "project_manager")
+    before = shown_route(tenant, "ra_bill", team["plan"]["id"])
     assert before[0] == team["pm"]["id"]
-    assert tenant.put("/api/employees/%d" % team["qs"]["id"], json={"reports_to": team["head"]["id"]}).status_code == 200
-    after = shown_route(tenant, "contractor", team["qs"]["id"])
-    assert after != before and after[0] == team["head"]["id"]
-    assert real_route("contractor", _contractor(tenant, team)[1]) == after
+    assert tenant.put("/api/employees/%d" % team["plan"]["id"], json={"reports_to": other["id"]}).status_code == 200
+    after = shown_route(tenant, "ra_bill", team["plan"]["id"])
+    assert after[0] == other["id"] and after[1:] == before[1:]
+    shown = shown_route(tenant, "contractor", team["qs"]["id"])
+    assert team["pm"]["id"] not in shown, "HO QS reports to the project manager, who still signs nothing of theirs"
+    assert real_route("contractor", _contractor(tenant, team)[1]) == shown
 
 
 def test_a_site_has_its_own_approver(tenant, team):

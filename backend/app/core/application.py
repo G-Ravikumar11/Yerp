@@ -60,6 +60,8 @@ async def lifespan(app: FastAPI):
         from app.services.hr import apply_india_onboarding_all
         _boot_step("onboarding documents", apply_india_onboarding_all)
         _boot_step("the website's first content", _seed_website)
+        from app.services.approvals import move_ho_qs_papers_all
+        _boot_step("HO QS's waiting papers to the HO Coordinator", move_ho_qs_papers_all)
     DB_READY["ok"] = ok
     if ok:
         # Reading the schema's foreign keys is what the first delete after a restart used to wait for.

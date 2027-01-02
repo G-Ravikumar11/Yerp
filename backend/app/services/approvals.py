@@ -2,7 +2,7 @@
 from datetime import datetime
 
 from fastapi import HTTPException
-from sqlalchemy import or_
+from sqlalchemy import or_, text
 
 from app import models
 
@@ -28,7 +28,7 @@ from app.constants.approvals import (
 )
 from app.core.audit import log_audit
 from app.core.currency import formatted_money, inr, money, qty3
-from app.core.permissions import employee_can, raising_rank, role_rank
+from app.core.permissions import HO_QS_RANK, employee_can, role_rank
 from app.core.auth import refuse_colleague
 from app.core.queries import by_id, chain_rows, prime, prime_chains, primed_staff
 from app.core.tenant_settings import tenant_setting
@@ -592,8 +592,8 @@ def sub_bill_owner_signs(db, client_id):
     return (tenant_setting(db, client_id, SUB_BILL_OWNER_SIGNS_KEY, "1") or "1") != "0"
 
 
-# The HO Coordinator signs on the way up only where the Master has put them in somebody's reporting line - never picked by
-# rank for a route nobody drew through them.
+# The HO Coordinator signs right after HO QS (hierarchy_chain), or where the Master has put them in somebody's reporting
+# line - never picked by rank alone.
 def by_reporting_line_only(emp):
     return (getattr(emp, "permission_role", "") or "").lower() == "ho_coordinator"
 
@@ -638,7 +638,7 @@ def ladder_approver(db, client_id, submitted_by, entity_type, job_id=None):
     """
     right = APPROVE_RIGHT.get(entity_type, "bills.approve")
     me = _employee(db, client_id, submitted_by)
-    mine = raising_rank(me) if me else 0
+    mine = role_rank(me) if me else 0
     my_sites = (employee_site_ids(db, me) if me else None) or set()
     if job_id:
         my_sites = set(my_sites) | {job_id}
@@ -1140,39 +1140,126 @@ def wo_owner_signs(db, client_id):
     return (tenant_setting(db, client_id, WO_OWNER_SIGNS_KEY, "1") or "1") != "0"
 
 
+def _access(emp):
+    return (getattr(emp, "permission_role", "") or "").lower()
+
+
 def hierarchy_chain(db, client_id, submitter_id, right, job_id=None, owner_signs=True):
-    """The approvers a work order passes through, lowest rank first."""
+    """The approvers a paper passes through, first to last.
+
+    With an HO QS on the staff, everything raised below them goes up to the project manager, from there to HO QS, and from
+    HO QS to the HO Coordinator only - and then the Master, where the Master signs. What HO QS raises never goes down to a
+    project manager: it goes straight to the HO Coordinator. With no coordinator, the ranks above HO QS sign instead.
+    Anybody else's paper (raised above HO QS, or in a company with none) goes to their own manager, then one person at
+    each rank above."""
     me = _employee(db, client_id, submitter_id)
-    chain, seen = [], {submitter_id} if submitter_id else set()
+    bosses, seen = [], {submitter_id} if submitter_id else set()
     if me:
         for rung in build_approval_chain(me.id, client_id, db):
             boss = _employee(db, client_id, rung["employee_id"])
             if boss and boss.id not in seen and employee_can(boss, right):
-                chain.append(boss)
+                bosses.append(boss)
                 seen.add(boss.id)
-    # The HO Coordinator signs because somebody reports to them, not as a rung of the ladder: their rank does not
-    # lift the floor, or the project manager and HO QS the paper still has to climb through would be passed over.
-    floor = max([raising_rank(me) if me else 0] + [role_rank(e) for e in chain if not by_reporting_line_only(e)])
     sites = (employee_site_ids(db, me) if me else None) or set()
     if job_id:
         sites = set(sites) | {job_id}
-    by_rank = {}
     job = by_id(db, models.DBJob, job_id) if job_id else None
-    for emp in holders_of(db, client_id, right, exclude=seen):
-        rank = role_rank(emp)
-        if rank <= floor or by_reporting_line_only(emp):
-            continue
+    others = holders_of(db, client_id, right, exclude=seen)
+
+    def nearness(emp):
         theirs = employee_site_ids(db, emp)
         same = theirs is None or not sites or bool(theirs & sites)
         # The project's own manager first, then somebody put on this site by name, then somebody on every site.
-        key = (0 if job is not None and job.manager_id == emp.id else 1 if theirs and job_id in theirs else 2 if same else 3, emp.id)
-        if rank not in by_rank or key < by_rank[rank][0]:
-            by_rank[rank] = (key, emp)
-    chain += [by_rank[r][1] for r in sorted(by_rank)]
+        return (0 if job is not None and job.manager_id == emp.id else 1 if theirs and job_id in theirs else 2 if same else 3, emp.id)
+
+    def one_at_each_rank(above, below=None):
+        ranks = {}
+        for emp in others:
+            rank = role_rank(emp)
+            if rank > above and (below is None or rank < below) and not by_reporting_line_only(emp):
+                ranks.setdefault(rank, []).append(emp)
+        return [min(ranks[r], key=nearness) for r in sorted(ranks)]
+
+    def at_head_office(code):
+        """Whoever holds this post: the one in the reporting line, else the nearest to the site."""
+        named = [e for e in bosses if _access(e) == code]
+        return named[0] if named else min((e for e in others if _access(e) == code), key=nearness, default=None)
+
+    mine = role_rank(me) if me else 0
+    from_ho_qs = me is not None and _access(me) == "ho_qs"
+    ho_qs = None if from_ho_qs or mine >= HO_QS_RANK else at_head_office("ho_qs")
+    if from_ho_qs or ho_qs is not None:
+        chain = []
+        if ho_qs is not None:
+            chain = [e for e in bosses if role_rank(e) < HO_QS_RANK]
+            chain += one_at_each_rank(max([mine] + [role_rank(e) for e in chain]), HO_QS_RANK) + [ho_qs]
+        coordinator = at_head_office("ho_coordinator")
+        if coordinator is not None:
+            chain.append(coordinator)
+        else:
+            over = [e for e in bosses if role_rank(e) > HO_QS_RANK]
+            chain += over + one_at_each_rank(max([HO_QS_RANK] + [role_rank(e) for e in over]))
+    else:
+        # A coordinator signs here only because somebody reports to them: their rank does not lift the floor.
+        chain = bosses + one_at_each_rank(max([mine] + [role_rank(e) for e in bosses if not by_reporting_line_only(e)]))
     rungs = [chain_rung(e) for e in chain]
     if owner_signs and not (submitter_id and raised_by_owner(db, client_id, submitter_id)):
         rungs.append(chain_rung(None, db, client_id))
     return rungs
+
+
+HO_QS_FIX = "ho_qs_papers_to_the_coordinator"
+
+
+def move_ho_qs_papers_to_coordinator(db):
+    """Once: what HO QS had already sent and is still waiting with a project manager or a head moves to the HO Coordinator.
+    Signatures already given stay as they are, and the Master's, finance's and the MD's steps are left alone. A company
+    with no coordinator is left as it was. Returns how many moved."""
+    db.execute(text("CREATE TABLE IF NOT EXISTS data_fixes (name VARCHAR PRIMARY KEY)"))
+    if db.execute(text("SELECT 1 FROM data_fixes WHERE name = :n"), {"n": HO_QS_FIX}).fetchone():
+        return 0
+    moved = 0
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    senders = db.query(models.DBEmployee).filter(models.DBEmployee.permission_role == "ho_qs").all()
+    for sender in senders:
+        papers = {}
+        for row in db.query(models.DBApprovalChain).filter(
+                models.DBApprovalChain.client_id == sender.client_id, models.DBApprovalChain.employee_id == sender.id,
+                models.DBApprovalChain.status == "pending", models.DBApprovalChain.entity_type != "project_budget").order_by(
+                models.DBApprovalChain.step).all():
+            papers.setdefault((row.entity_type, row.entity_id), []).append(row)
+        told = {}
+        for (kind, paper_id), rows in papers.items():
+            right = "retention.certify" if kind == "retention_release" else APPROVE_RIGHT.get(kind, "subcontracts.approve")
+            coordinator = next((e for e in holders_of(db, sender.client_id, right) if _access(e) == "ho_coordinator"), None)
+            if coordinator is None or any(r.approver_id == coordinator.id for r in rows):
+                continue
+            stale = []
+            for row in rows:
+                emp = by_id(db, models.DBEmployee, row.approver_id) if row.approver_id else None
+                if emp is not None and employee_can(emp, right) and not employee_can(emp, "bills.pay") and _access(emp) != "ho_qs":
+                    stale.append(row)
+            if not stale or stale[0] is not rows[0]:
+                continue
+            # The step it waits at becomes the coordinator's, so the paper's own note of where it is stays right.
+            stale[0].approver_id, stale[0].level = coordinator.id, coordinator.level or ""
+            for row in stale[1:]:
+                row.status, row.notes, row.decided_at = "skipped", "HO QS's papers go to the HO Coordinator only", now
+            told[coordinator.id] = told.get(coordinator.id, 0) + 1
+            moved += 1
+        for emp_id, n in told.items():
+            notify_employee(db, sender.client_id, emp_id, "Approval needed",
+                            "%d paper%s from HO QS now wait%s for your approval." % (n, "" if n == 1 else "s", "s" if n == 1 else ""),
+                            link="/next/approvals")
+    db.execute(text("INSERT INTO data_fixes (name) VALUES (:n)"), {"n": HO_QS_FIX})
+    db.commit()
+    return moved
+
+
+def move_ho_qs_papers_all():
+    from app.db import SessionLocal
+    with SessionLocal() as db:
+        move_ho_qs_papers_to_coordinator(db)
 
 
 # Names this module only needs once it is running. They come from modules that in turn need this one,

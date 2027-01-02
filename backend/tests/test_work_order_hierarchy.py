@@ -1,5 +1,5 @@
-"""Every work order climbs the hierarchy: the manager set for the person who
-raised it, then one approver at each rank above them, then the owner - each
+"""Every work order climbs the hierarchy: the project manager, then HO QS, then the HO
+Coordinator, then the owner (what HO QS raises starts at the coordinator) - each
 in turn, and each seeing it only when it is their turn."""
 from conftest import make_employee
 from test_departments_and_approvals import person, sign_in, inbox, decide, priced_order
@@ -9,55 +9,104 @@ def route(client, order_id):
     return client.get("/api/wo/orders/%d" % order_id).json()["order"]["approval_route"]
 
 
-def test_the_route_climbs_every_rank_to_the_owner(tenant, portal):
+def test_what_ho_qs_raises_goes_to_the_coordinator_only_then_the_master(tenant, portal):
     pm = person(tenant, "project_manager")
     head = person(tenant, "head_projects")
-    qs = person(tenant, "ho_qs")
+    co = person(tenant, "ho_coordinator")
+    qs = make_employee(tenant, permission_role="ho_qs", password="Crew1234", reports_to=pm["id"])   # even reporting to the PM
+    tenant.put("/api/employees/%d" % qs["id"], json={"status": "active"})
     sign_in(portal, qs)
-    order = priced_order(portal)          # raised by HO QS, as every order is
+    order = priced_order(portal)
     assert portal.post("/api/wo/orders/%d/submit" % order["id"], json={}).status_code == 200
     steps = route(tenant, order["id"])
-    assert [s["name"].split()[0] for s in steps[:2]] == [pm["first_name"], head["first_name"]]
-    assert steps[2]["owner"] is True and steps[0]["status"] == "waiting"
-
-    # Out of turn is refused, and says whose desk it is on.
-    sign_in(portal, head)
-    res = portal.post("/api/wo/orders/%d/approve" % order["id"], json={})
-    assert res.status_code == 403 and pm["first_name"] in res.json()["detail"]
-    assert "comes to you after" in res.json()["detail"]
-    assert not [i for i in inbox(portal) if i["kind"] == "subcontract_order"]
-
-    sign_in(portal, pm)
-    res = portal.post("/api/wo/orders/%d/approve" % order["id"], json={"comments": "Rates fine"})
-    assert res.json()["order"]["status"] == "PROVISIONAL" and "passed to" in res.json()["message"]
-    sign_in(portal, head)
+    assert len(steps) == 2 and co["last_name"] in steps[0]["name"] and steps[0]["status"] == "waiting" and steps[1]["owner"]
+    for who in (pm, head):
+        sign_in(portal, who)
+        assert portal.post("/api/wo/orders/%d/approve" % order["id"], json={}).status_code in (403, 404)
+        assert not [i for i in inbox(portal) if i["kind"] == "subcontract_order"]
+    sign_in(portal, co)
     notes = portal.get("/api/employee/notifications").json()["notifications"]
     assert any(order["wo_number"] in n["message"] for n in notes)
     item = [i for i in inbox(portal) if i["kind"] == "subcontract_order"][0]
-    assert "Step 2 of 3" in item["what"]
-    assert decide(portal, item, note="").json()["order"]["status"] == "PROVISIONAL"
-
+    assert "Step 1 of 2" in item["what"]
+    res = portal.post("/api/wo/orders/%d/approve" % order["id"], json={"comments": "Rates fine"})
+    assert res.json()["order"]["status"] == "PROVISIONAL" and "passed to" in res.json()["message"]
     item = [i for i in inbox(tenant) if i["kind"] == "subcontract_order"][0]
     assert item["mine"] is True
     assert decide(tenant, item, note="Authorised").json()["order"]["status"] == "APPROVED"
-    assert [s["status"] for s in route(tenant, order["id"])] == ["approved", "approved", "approved"]
+    assert [s["status"] for s in route(tenant, order["id"])] == ["approved", "approved"]
+
+
+def test_a_bill_ho_qs_raises_goes_to_the_coordinator_and_no_project_manager(tenant, portal):
+    person(tenant, "project_manager")
+    person(tenant, "head_projects")
+    co = person(tenant, "ho_coordinator")
+    sign_in(portal, person(tenant, "ho_qs"))
+    res = portal.post("/api/employee/bills", json={"vendor_name": "Hardware shop", "amount": 5000.0}).json()
+    assert res["chain_length"] == 1 and co["last_name"] in res["next_approver"], res
+    sign_in(portal, co)
+    item = [i for i in inbox(portal) if i["kind"] == "step"][0]
+    assert decide(portal, item).json()["status"] == "approved"
+
+
+def test_what_ho_qs_had_already_sent_to_a_project_manager_moves_to_the_coordinator_once(tenant, portal):
+    from app import db as database, models
+    from app.services import approvals
+    from sqlalchemy import text
+    pm = person(tenant, "project_manager")
+    head = person(tenant, "head_projects")
+    co = person(tenant, "ho_coordinator")
+    qs = person(tenant, "ho_qs")
+    hand = person(tenant, "staff")
+    sign_in(portal, qs)
+    order = priced_order(portal)
+    assert portal.post("/api/wo/orders/%d/submit" % order["id"], json={}).status_code == 200
+    portal.post("/api/employee/bills", json={"vendor_name": "Hardware shop", "amount": 5000.0})
+    sign_in(portal, hand)
+    portal.post("/api/employee/bills", json={"vendor_name": "Site shop", "amount": 700.0})
+    with database.SessionLocal() as db:
+        # As they were sent before: to the project manager, then the head of projects.
+        C = models.DBApprovalChain
+        rows = db.query(C).filter(C.employee_id == qs["id"], C.approver_id == co["id"]).all()
+        assert len(rows) == 3, 'the order, the bill and the contractor registered for the order'
+        for r in rows:
+            for later in db.query(C).filter(C.entity_type == r.entity_type, C.entity_id == r.entity_id, C.step > r.step):
+                later.step += 1
+            r.approver_id = pm["id"]
+            db.add(C(client_id=r.client_id, entity_type=r.entity_type, entity_id=r.entity_id, employee_id=qs["id"],
+                     approver_id=head["id"], step=r.step + 1, status="pending"))
+        db.execute(text("CREATE TABLE IF NOT EXISTS data_fixes (name VARCHAR PRIMARY KEY)"))
+        db.execute(text("DELETE FROM data_fixes WHERE name = :n"), {"n": approvals.HO_QS_FIX})
+        db.commit()
+        assert approvals.move_ho_qs_papers_to_coordinator(db) == 3
+        assert approvals.move_ho_qs_papers_to_coordinator(db) == 0
+    steps = route(tenant, order["id"])
+    assert co["last_name"] in steps[0]["name"] and [s["status"] for s in steps] == ["waiting", "skipped", "pending"]
+    sign_in(portal, pm)
+    assert [i["kind"] for i in inbox(portal)] == ["step"], "the site's own bill stays with the project manager"
+    sign_in(portal, co)
+    item = [i for i in inbox(portal) if i["kind"] == "step"][0]
+    assert decide(portal, item).json()["status"] == "approved"
+    assert portal.post("/api/wo/orders/%d/approve" % order["id"], json={}).status_code == 200
+    assert route(tenant, order["id"])[2]["status"] == "waiting"
 
 
 def test_sent_back_midway_it_returns_to_draft_and_the_route_closes(tenant, portal):
-    pm = person(tenant, "project_manager")
+    co = person(tenant, "ho_coordinator")
     person(tenant, "head_projects")
     qs = person(tenant, "ho_qs")
     sign_in(portal, qs)
     order = priced_order(portal)          # raised by HO QS, as every order is
     portal.post("/api/wo/orders/%d/submit" % order["id"], json={})
-    sign_in(portal, pm)
+    sign_in(portal, co)
     res = portal.post("/api/wo/orders/%d/reject" % order["id"], json={"comments": "Rate for shuttering too high"})
     assert res.status_code == 200 and res.json()["order"]["status"] == "DRAFT"
-    assert [s["status"] for s in route(tenant, order["id"])] == ["rejected", "cancelled", "cancelled"]
+    assert [s["status"] for s in route(tenant, order["id"])] == ["rejected", "cancelled"]
 
 
 def test_the_owner_may_sign_at_any_point_and_it_is_the_last_word(tenant, portal):
     person(tenant, "project_manager")
+    person(tenant, "ho_coordinator")
     qs = person(tenant, "ho_qs")
     sign_in(portal, qs)
     order = priced_order(portal)          # raised by HO QS, as every order is
@@ -68,27 +117,26 @@ def test_the_owner_may_sign_at_any_point_and_it_is_the_last_word(tenant, portal)
 
 
 def test_somebody_who_has_left_is_passed_over(tenant, portal):
-    pm = person(tenant, "project_manager")
-    head = person(tenant, "head_projects")
+    co = person(tenant, "ho_coordinator")
     qs = person(tenant, "ho_qs")
     sign_in(portal, qs)
     order = priced_order(portal)          # raised by HO QS, as every order is
     portal.post("/api/wo/orders/%d/submit" % order["id"], json={})
-    tenant.put("/api/employees/%d" % pm["id"], json={"status": "terminated"})
+    tenant.put("/api/employees/%d" % co["id"], json={"status": "terminated"})
     pending = tenant.get("/api/wo/orders/%d" % order["id"]).json()["order"]["pending_with"]
-    assert head["first_name"] in pending[0]
+    assert "Master" in pending[0]
 
 
 def test_the_owner_can_leave_the_last_signature_to_the_heads(tenant, portal):
     assert tenant.put("/api/approval-rules", json={"owner_signs_work_orders": False}).status_code == 200
     assert tenant.get("/api/approval-rules").json()["owner_signs_work_orders"] is False
-    pm = person(tenant, "project_manager")
+    co = person(tenant, "ho_coordinator")
     qs = person(tenant, "ho_qs")
     sign_in(portal, qs)
     order = priced_order(portal)          # raised by HO QS, as every order is
     portal.post("/api/wo/orders/%d/submit" % order["id"], json={})
     assert len(route(tenant, order["id"])) == 1
-    sign_in(portal, pm)
+    sign_in(portal, co)
     assert portal.post("/api/wo/orders/%d/approve" % order["id"], json={}).json()["order"]["status"] == "APPROVED"
 
 
@@ -190,18 +238,17 @@ def test_a_bill_climbs_every_rank_before_it_is_approved(tenant, portal):
 
 def test_the_manager_the_owner_set_is_asked_first_even_while_still_onboarding(tenant, portal):
     """People the owner adds with a login are 'onboarding' until somebody moves them on.
-    The manager set for them is still their manager: the order goes to that person, not to
+    The manager set for them is still their manager: the paper goes to that person, not to
     whoever happens to hold the right first."""
     earlier = person(tenant, "project_manager")                  # created first, holds the right
     chosen = make_employee(tenant, permission_role="project_manager", password="Crew1234")
     tenant.put("/api/employees/%d" % chosen["id"], json={"status": "onboarding"})
-    qs = make_employee(tenant, permission_role="ho_qs", password="Crew1234", reports_to=chosen["id"])
-    tenant.put("/api/employees/%d" % qs["id"], json={"status": "onboarding"})
-    sign_in(portal, qs)
-    order = priced_order(portal)
-    assert portal.post("/api/wo/orders/%d/submit" % order["id"], json={}).status_code == 200
-    first = route(tenant, order["id"])[0]
-    assert chosen["last_name"] in first["name"] and first["status"] == "waiting"
+    hand = make_employee(tenant, permission_role="staff", password="Crew1234", reports_to=chosen["id"])
+    tenant.put("/api/employees/%d" % hand["id"], json={"status": "onboarding"})
+    person(tenant, "ho_qs")
+    sign_in(portal, hand)
+    res = portal.post("/api/employee/bills", json={"vendor_name": "Hardware shop", "amount": 5000.0}).json()
+    assert chosen["last_name"] in res["next_approver"] and res["chain_length"] == 2
 
 
 def test_a_revision_goes_up_the_same_line_and_the_owner_may_decide_it(tenant, portal):

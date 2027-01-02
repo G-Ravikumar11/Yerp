@@ -294,29 +294,45 @@ def _route(tenant, raiser):
         db.close()
 
 
-def test_what_a_site_raises_goes_project_manager_then_ho_qs_then_head_projects_then_the_master(tenant):
+def _names(*people):
+    return ["%s %s" % (e["first_name"], e["last_name"]) for e in people]
+
+
+def test_what_a_site_raises_goes_project_manager_ho_qs_coordinator_master(tenant):
     site = person(tenant, "construction")
-    pm = person(tenant, "project_manager")
-    qs = person(tenant, "ho_qs")
+    pm, qs = person(tenant, "project_manager"), person(tenant, "ho_qs")
     head = person(tenant, "head_projects")
-    person(tenant, "ho_coordinator")
+    co = person(tenant, "ho_coordinator")
     names = _route(tenant, site)
-    first = lambda e: "%s %s" % (e["first_name"], e["last_name"])
-    assert names[:4] == [first(pm), first(qs), first(head), names[3]]
-    assert names[3].endswith("(Master)") or names[3] == "the Master"
-    assert len(names) == 4
+    assert names[:-1] == _names(pm, qs, co) and "Master" in names[-1]
+    # A project manager's goes to HO QS, whoever they report to.
+    for boss in (head, co):
+        assert tenant.put("/api/employees/%d" % pm["id"], json={"reports_to": boss["id"]}).status_code == 200
+        assert _route(tenant, pm)[:-1] == _names(qs, co)
+        assert _route(tenant, site)[:-1] == _names(pm, qs, co)
 
 
-def test_the_coordinator_is_never_on_the_route(tenant):
+def test_with_no_coordinator_the_head_of_projects_signs_after_ho_qs(tenant):
+    site = person(tenant, "construction")
+    pm, qs, head = person(tenant, "project_manager"), person(tenant, "ho_qs"), person(tenant, "head_projects")
+    assert _route(tenant, site)[:-1] == _names(pm, qs, head)
+    assert _route(tenant, qs)[:-1] == _names(head)
+
+
+def test_with_no_ho_qs_the_coordinator_is_not_put_on_the_route(tenant):
     site = person(tenant, "construction")
     co = person(tenant, "ho_coordinator")
-    assert "%s %s" % (co["first_name"], co["last_name"]) not in _route(tenant, site)
+    assert _names(co)[0] not in _route(tenant, site)
 
 
-def test_the_order_ho_qs_raises_still_goes_to_the_project_manager_first(tenant):
-    qs = person(tenant, "ho_qs")
+def test_what_ho_qs_raises_goes_to_the_coordinator_only(tenant):
     pm = person(tenant, "project_manager")
-    assert _route(tenant, qs)[0] == "%s %s" % (pm["first_name"], pm["last_name"])
+    qs = make_employee(tenant, permission_role="ho_qs", reports_to=pm["id"])
+    person(tenant, "head_projects")
+    assert all("Master" in n for n in _route(tenant, qs)[1:])
+    co = person(tenant, "ho_coordinator")
+    names = _route(tenant, qs)
+    assert names[:-1] == _names(co) and "Master" in names[-1]
 
 
 # --- The coordinator follows up; it creates projects and starts nothing else ----------------
