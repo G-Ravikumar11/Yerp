@@ -10,6 +10,8 @@ from app.constants.approvals import (
     AUTO_BELOW_KEY,
     CHAIN_KIND,
     FINANCE_ABOVE_KEY,
+    GONE_STATUSES,
+    HO_COORDINATOR_KEY,
     SUB_BILL_OWNER_SIGNS_KEY,
     WO_OWNER_SIGNS_KEY,
 )
@@ -20,7 +22,7 @@ from app.core.auth import get_client_user, session_person
 from app.core.auth import is_colleague, refuse_colleague
 from app.core.auth import require_items_access
 from app.core.currency import DEFAULT_CURRENCY, money
-from app.core.permissions import PERMISSION_ROLES, employee_can, role_rank
+from app.core.permissions import PERMISSION_ROLES, ROLE_LEVEL, employee_can, permission_list, role_rank
 from app.core.tenant_settings import put_setting, tenant_setting
 from app.services.subcontract_rules import COMPLIANCE_BLOCKS_KEY
 from app.routers.boq import act_on_boq_variation
@@ -37,6 +39,8 @@ from app.services.approvals import (
     approval_inbox,
     approval_thresholds,
     build_approval_chain,
+    coordinator_of,
+    redraw_waiting_routes,
     decide_approval_step,
     finance_approver_for,
     get_approval_chain_history,
@@ -293,7 +297,47 @@ def get_approval_rules(request: Request, db: Session = Depends(get_read_db)):
         # something that quietly does nothing because nobody holds the access.
         "finance_approver": employee_name(purse),
         "has_finance_approver": bool(purse),
+        **_coordinator_choice(request, db, client.id),
     }
+
+
+def _may_choose(emp):
+    return (emp.status or "active") not in GONE_STATUSES and (emp.permission_role or "").lower() != "owner" and not emp.is_master
+
+
+def _coordinator_choice(request, db, client_id):
+    """Who signs after HO QS now, and - for the Master, who chooses - everybody who could."""
+    now = coordinator_of(db, client_id, holders_of(db, client_id, "subcontracts.approve"))
+    master = bool(request.session.get("client_id")) and not is_colleague(request)
+    people = db.query(models.DBEmployee).filter(models.DBEmployee.client_id == client_id).order_by(
+        models.DBEmployee.first_name, models.DBEmployee.last_name).all() if master else []
+    return {"ho_coordinator_id": now.id if now else None, "ho_coordinator": employee_name(now) if now else "",
+            "ho_coordinator_choices": [{"id": e.id, "name": employee_name(e), "job_title": e.job_title or ""} for e in people if _may_choose(e)]}
+
+
+@router.put("/api/approval-rules/ho-coordinator")
+def choose_ho_coordinator(request: Request, body: dict = None, db: Session = Depends(get_db)):
+    """The Master names the HO Coordinator: they sign after HO QS from now on, get the access and the designation that go
+    with it, and what is already waiting with staff moves to the new order."""
+    client = get_client_user(request, db)
+    refuse_colleague(request)
+    emp = by_id(db, models.DBEmployee, (body or {}).get("employee_id"))
+    if emp is None or emp.client_id != client.id or not _may_choose(emp):
+        raise HTTPException(400, "Choose somebody who is on the staff.")
+    if (emp.permission_role or "").lower() == "ho_qs":
+        raise HTTPException(400, "%s is HO QS. The coordinator signs after HO QS, so it has to be somebody else." % employee_name(emp))
+    was = "%s, %s" % (emp.permission_role or "staff", emp.role or "no designation")
+    emp.permission_role, emp.role = "ho_coordinator", "coordinator"
+    emp.level = ROLE_LEVEL["coordinator"]
+    signs = {"bills.approve", "subcontracts.approve", "retention.certify", "budgets.check"}
+    emp.denied_permissions = ",".join(sorted(permission_list(emp.denied_permissions) - signs))
+    put_setting(db, client.id, HO_COORDINATOR_KEY, str(emp.id))
+    log_audit(db, client.id, "ho_coordinator_chosen", "employee", emp.id, employee_name(emp),
+              "Signs after HO QS. Was: %s. Now: ho_coordinator, coordinator." % was, request, user_name="Master")
+    db.commit()
+    moved = redraw_waiting_routes(db, client.id, again=True)
+    return {"ok": True, "moved": moved, "message": "%s is the HO Coordinator and signs after HO QS.%s" % (
+        employee_name(emp), " %d waiting paper%s moved to the new order." % (moved, "" if moved == 1 else "s") if moved else "")}
 
 
 @router.put("/api/approval-rules")

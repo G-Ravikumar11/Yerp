@@ -17,6 +17,7 @@ from app.constants.approvals import (
     CHAIN_KIND,
     FINANCE_ABOVE_KEY,
     GONE_STATUSES,
+    HO_COORDINATOR_KEY,
     PO_APPROVED,
     PO_AWAITING_APPROVAL,
     PO_REJECTED,
@@ -1155,6 +1156,18 @@ def holds_post(emp, post):
     return 1 if _access(emp) == post else 0
 
 
+def chosen_coordinator(db, client_id):
+    """The id of the HO Coordinator the Master chose, or None."""
+    value = tenant_setting(db, client_id, HO_COORDINATOR_KEY, "") or ""
+    return int(value) if str(value).isdigit() else None
+
+
+def coordinator_of(db, client_id, people, bosses=(), nearness=lambda e: e.id):
+    """Who signs after HO QS: the one the Master chose while they can sign, else whoever holds the post."""
+    chosen = chosen_coordinator(db, client_id)
+    return next((e for e in people if e.id == chosen), None) or at_head_office(people, "ho_coordinator", bosses, nearness)
+
+
 def at_head_office(people, post, bosses=(), nearness=lambda e: e.id):
     """Whoever holds this post: by designation first, then the sender's own manager, then the nearest to the site."""
     line = [e.id for e in bosses]
@@ -1190,8 +1203,10 @@ def hierarchy_chain(db, client_id, submitter_id, right, job_id=None, owner_signs
         # The project's own manager first, then somebody put on this site by name, then somebody on every site.
         return (0 if job is not None and job.manager_id == emp.id else 1 if theirs and job_id in theirs else 2 if same else 3, emp.id)
 
+    chosen = chosen_coordinator(db, client_id)
+
     def of_head_office(emp):
-        return holds_post(emp, "ho_qs") or holds_post(emp, "ho_coordinator")
+        return holds_post(emp, "ho_qs") or holds_post(emp, "ho_coordinator") or emp.id == chosen
 
     def one_at_each_rank(above, below=None):
         ranks = {}
@@ -1203,14 +1218,14 @@ def hierarchy_chain(db, client_id, submitter_id, right, job_id=None, owner_signs
 
     mine = role_rank(me) if me else 0
     from_ho_qs = me is not None and holds_post(me, "ho_qs") > 0
-    from_coordinator = me is not None and holds_post(me, "ho_coordinator") > 0
+    from_coordinator = me is not None and (me.id == chosen or holds_post(me, "ho_coordinator") > 0)
     ho_qs = None if from_ho_qs or from_coordinator or mine >= HO_QS_RANK else at_head_office(bosses + others, "ho_qs", bosses, nearness)
     if from_ho_qs or ho_qs is not None:
         chain = []
         if ho_qs is not None:
             chain = [e for e in bosses if role_rank(e) < HO_QS_RANK and not of_head_office(e)]
             chain += one_at_each_rank(max([mine] + [role_rank(e) for e in chain]), HO_QS_RANK) + [ho_qs]
-        coordinator = at_head_office([e for e in bosses + others if e is not ho_qs], "ho_coordinator", bosses, nearness)
+        coordinator = coordinator_of(db, client_id, [e for e in bosses + others if e is not ho_qs], bosses, nearness)
         if coordinator is not None:
             chain.append(coordinator)
         else:
@@ -1232,16 +1247,18 @@ def _right_for(kind):
     return "retention.certify" if kind == "retention_release" else APPROVE_RIGHT.get(kind, "subcontracts.approve")
 
 
-def redraw_waiting_routes(db, client_id):
+def redraw_waiting_routes(db, client_id, again=False):
     """Once for a company that has both an HO QS and an HO Coordinator: every paper still waiting for approval takes the
     order project manager, HO QS, HO Coordinator (what HO QS sent: the coordinator only). Signatures already given stay and
     are not asked for again; the Master's, the MD's and finance's steps stay last, as they were. Until the company has both
-    people it is left alone, and looked at again at the next start. Returns how many papers changed."""
+    people it is left alone, and looked at again at the next start. `again`: the Master has chosen another coordinator, so it
+    is done afresh. Returns how many papers changed."""
     mark = {"n": HEAD_OFFICE_ORDER % client_id}
-    if db.execute(text("SELECT 1 FROM data_fixes WHERE name = :n"), mark).fetchone():
+    done = db.execute(text("SELECT 1 FROM data_fixes WHERE name = :n"), mark).fetchone()
+    if done and not again:
         return 0
     staff = holders_of(db, client_id, "subcontracts.approve")
-    if not (at_head_office(staff, "ho_qs") and at_head_office(staff, "ho_coordinator")):
+    if not (at_head_office(staff, "ho_qs") and coordinator_of(db, client_id, staff)):
         return 0
     C = models.DBApprovalChain
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -1301,7 +1318,8 @@ def redraw_waiting_routes(db, client_id):
             told[first] = told.get(first, 0) + 1
         changed += 1
     db.flush()
-    db.execute(text("INSERT INTO data_fixes (name) VALUES (:n)"), mark)
+    if not done:
+        db.execute(text("INSERT INTO data_fixes (name) VALUES (:n)"), mark)
     db.commit()
     for emp_id, n in told.items():
         notify_employee(db, client_id, emp_id, "Approval needed",

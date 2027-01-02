@@ -74,7 +74,13 @@ export interface ApprovalRules {
   currency: string
   finance_approver: string
   has_finance_approver: boolean
+  /** Who signs after HO QS now. */
+  ho_coordinator_id?: number | null
+  ho_coordinator?: string
+  /** Who the Master may choose; empty for anybody else. */
+  ho_coordinator_choices?: { id: number; name: string; job_title: string }[]
 }
+export const chooseHoCoordinator = (id: number) => put<{ message: string }>('/api/approval-rules/ho-coordinator', { employee_id: id })
 export const useApprovalRules = () => useQuery({ queryKey: k('rules'), queryFn: () => get<ApprovalRules>('/api/approval-rules') })
 export const saveApprovalRules = (b: { auto_below: number; finance_above: number; owner_signs_work_orders: boolean; owner_signs_sub_bills: boolean; compliance_blocks_payment?: boolean }) => put<{ message?: string }>('/api/approval-rules', b)
 

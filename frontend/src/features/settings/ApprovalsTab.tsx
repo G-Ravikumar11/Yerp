@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Badge, Button, Field, Input, NumField, Skeleton } from '@/components/ui'
+import { Badge, Button, Field, Input, NumField, Select, Skeleton } from '@/components/ui'
 import { useAction } from '@/lib/mutate'
 import { orgKeys } from '@/api/orgChart'
-import { saveApprovalRules, saveOrgDomain, settingsKeys, useApprovalRules, useOrgDomain, useWhoApproves } from '@/api/settings'
+import { chooseHoCoordinator, saveApprovalRules, saveOrgDomain, settingsKeys, useApprovalRules, useOrgDomain, useWhoApproves } from '@/api/settings'
 import { Section } from './Section'
 
 export function Rules() {
@@ -33,6 +33,29 @@ export function Rules() {
       <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={ownerSignsBills} onChange={(e) => setOwnerSignsBills(e.target.checked)} /><span>The Master signs every RA bill last<span className="block text-xs text-muted-foreground">Even when the managers have all certified it, it waits for the Master. Bills already sent keep the route they were sent with.</span></span></label>
       <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={papers} onChange={(e) => setPapers(e.target.checked)} /><span>A contractor is paid only while their papers are in order<span className="block text-xs text-muted-foreground">No order is approved, no bill certified and nothing paid while their labour licence, PF, ESI or workmen&apos;s compensation policy is missing or lapsed. The Master can still go ahead, giving the reason.</span></span></label>
       <Button className="mt-4" loading={save.isPending} onClick={() => save.mutate()}>Save approval rules</Button>
+    </Section>
+  )
+}
+
+/** Who signs after HO QS: chosen by the Master, for the whole company. */
+export function Coordinator() {
+  const q = useApprovalRules()
+  const [chosen, setChosen] = useState<string | null>(null)
+  const save = useAction((id: number) => chooseHoCoordinator(id), { invalidate: [settingsKeys.all, ['approvals'], orgKeys.all, ['people']], success: (r) => r.message, onSuccess: () => setChosen(null) })
+  if (!q.data) return null
+  const choices = q.data.ho_coordinator_choices ?? []
+  const who = chosen ?? String(q.data.ho_coordinator_id ?? '')
+  return (
+    <Section title="HO Coordinator" description="Papers go project manager, then HO QS, then this person. What HO QS raises comes straight to them.">
+      <p className="text-sm">Signs now: {q.data.ho_coordinator ? <strong>{q.data.ho_coordinator}</strong> : <span className="text-warning">nobody yet</span>}</p>
+      {choices.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <Field label="Choose the HO Coordinator" htmlFor="ar-co" className="w-full max-w-sm" hint="Gives them the HO Coordinator access and designation in place of what they have, and moves the papers already waiting.">
+            <Select search id="ar-co" value={who} placeholder="Choose a person" onChange={(e) => setChosen(e.target.value)} options={choices.map((c) => ({ value: c.id, label: c.job_title ? `${c.name} - ${c.job_title}` : c.name }))} />
+          </Field>
+          <Button disabled={!who} loading={save.isPending} onClick={() => save.mutate(Number(who))}>Save HO Coordinator</Button>
+        </div>
+      )}
     </Section>
   )
 }
@@ -78,6 +101,7 @@ function Domain() {
 export default function ApprovalsTab() {
   return (
     <>
+      <Coordinator />
       <Rules />
       <Routes />
       <Domain />

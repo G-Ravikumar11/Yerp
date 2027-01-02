@@ -52,8 +52,9 @@ def _holder(db, client_id, right, job_id, skip=()):
             continue
         found.append(e)
     if right == CHECK_RIGHT:
-        # The Coordinator first, then others at the HO Coordinator level (the HO Planning Head), then whoever was given it.
-        found.sort(key=lambda e: ((e.role or "") != "coordinator", (e.permission_role or "").lower() != "ho_coordinator", e.id))
+        # The one the Master chose (Settings > Approval rules), then the Coordinator, then others at the HO Coordinator level (the HO Planning Head), then whoever was given it.
+        chosen = chosen_coordinator(db, client_id)
+        found.sort(key=lambda e: (e.id != chosen, (e.role or "") != "coordinator", (e.permission_role or "").lower() != "ho_coordinator", e.id))
     return found[0] if found else None
 
 
@@ -292,7 +293,7 @@ def inbox_rows(db, client, emp, row, turn):
 from app.core.notifications import notify, notify_employee
 from app.core.queries import by_id, chain_rows, prime, prime_chains
 from app.services import approval_steps
-from app.services.approvals import chain_rung, holders_of, owner_label, raised_by_owner
+from app.services.approvals import chain_rung, chosen_coordinator, holders_of, owner_label, raised_by_owner
 from app.services.boq import boq_lines_of_job
 from app.services.budget_control import lock_project
 from app.services.budgeting import boq_money_by_job

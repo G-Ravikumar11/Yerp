@@ -72,3 +72,5 @@ CHAIN_KIND = {"bill": ("Bill", "bills-view"), "purchase_order": ("Purchase order
 # first, then one person at each rank above (someone on the same site first),
 # and the owner last unless the owner has chosen not to sign every order.
 WO_OWNER_SIGNS_KEY = "wo_owner_signs"
+# The member of staff the Master chose to sign right after HO QS (Settings > Approval rules); unset, it is found by post.
+HO_COORDINATOR_KEY = "ho_coordinator_id"

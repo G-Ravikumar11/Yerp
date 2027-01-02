@@ -402,3 +402,27 @@ def test_the_master_changes_a_vendor_code(tenant):
     assert res.status_code == 200, res.text
     listed = [c for c in tenant.get("/api/wo/contractors").json()["contractors"] if c["id"] == con["id"]]
     assert listed and listed[0]["vendor_code"] == "MASTER-7"
+
+
+def test_the_master_chooses_the_ho_coordinator_and_waiting_papers_move_to_them(tenant, portal):
+    other = person(tenant, "ho_coordinator")
+    person(tenant, "project_manager")
+    qs = person(tenant, "ho_qs")
+    chosen = person(tenant, "staff", first_name="Chosen")
+    sign_in(portal, qs)
+    bill = portal.post("/api/employee/bills", json={"vendor_name": "Shop", "amount": 900.0}).json()
+    assert other["last_name"] in bill["next_approver"]
+    assert portal.put("/api/approval-rules/ho-coordinator", json={"employee_id": qs["id"]}).status_code in (401, 403)
+
+    as_owner(tenant)
+    assert tenant.put("/api/approval-rules/ho-coordinator", json={"employee_id": qs["id"]}).status_code == 400
+    assert tenant.put("/api/approval-rules/ho-coordinator", json={"employee_id": 999999}).status_code == 400
+    res = tenant.put("/api/approval-rules/ho-coordinator", json={"employee_id": chosen["id"]})
+    assert res.status_code == 200 and res.json()["moved"] >= 1, res.text
+    rules = tenant.get("/api/approval-rules").json()
+    assert rules["ho_coordinator_id"] == chosen["id"] and chosen["id"] in [p["id"] for p in rules["ho_coordinator_choices"]]
+    now = tenant.get("/api/employees/%d" % chosen["id"]).json()
+    assert now["permission_role"] == "ho_coordinator" and now["role"] == "coordinator"
+    assert _route(tenant, qs)[0] == _names(chosen)[0]
+    kinds = lambda who: [i["kind"] for i in sign_in(portal, who).get("/api/approvals/inbox").json()["items"]]
+    assert "step" in kinds(chosen) and "step" not in kinds(other)
