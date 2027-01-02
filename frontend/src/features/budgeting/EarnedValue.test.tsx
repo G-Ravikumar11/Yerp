@@ -50,6 +50,19 @@ describe('Budgeting: against actual', () => {
     expect(screen.getByText('over budget by ₹1.34 Cr')).toBeInTheDocument()
   })
 
+  it('opens only the main headings over budget from their card, each with what is under it', async () => {
+    const user = userEvent.setup()
+    data = { ...data, total: { ...total, ac: 900, overruns: 1 }, headings: data.headings.map((h) => (h.key === 'rcc' || h.key === 'shr' ? { ...h, overrun: true } : h)) }
+    render(<EarnedValueView job={1} />)
+    await user.click(screen.getByRole('button', { name: /^Headings over budget/ }))
+    expect(screen.queryByText('PLAIN CEMENT CONCRETE')).not.toBeInTheDocument()
+    expect(screen.queryByText('Whole project')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'REINFORCED CEMENT CONCRETE' }))
+    expect(screen.getByText('SHR-01')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Show the whole project' }))
+    expect(screen.getByText('PLAIN CEMENT CONCRETE')).toBeInTheDocument()
+  })
+
   it('does not call a project cheap when hardly any cost is entered', () => {
     data = { ...data, total: { ...total, ac: 1000, cpi: 1435.48, eac: 24073, vac: 34532299 }, not_against_a_line: { total: 1000, kinds: [{ key: 'site_expenses', label: 'Site expenses', amount: 1000 }] } }
     render(<EarnedValueView job={1} />)

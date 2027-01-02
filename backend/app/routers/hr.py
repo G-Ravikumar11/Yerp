@@ -25,6 +25,7 @@ from app.core.permissions import (
     DEFAULT_PERMISSION_ROLE,
     EMPLOYEE_LEVELS,
     ASSIGNABLE_ROLES,
+    EMPLOYEE_ROLES,
     PERMISSION_KEYS,
     PERMISSION_ROLES,
     PORTAL_PERMISSIONS,
@@ -807,6 +808,20 @@ def _staff_name(request, db):
     return ("%s %s" % (me.first_name or "", me.last_name or "")).strip() if me else ""
 
 
+def _place_change(db, emp, body):
+    """What a save does to somebody's place in the organization, in words, for the audit log: a manager by name, not by number."""
+    said = []
+    if "reports_to" in body and body["reports_to"] != emp.reports_to:
+        ids = [i for i in (emp.reports_to, body["reports_to"]) if i]
+        names = {e.id: ("%s %s" % (e.first_name or "", e.last_name or "")).strip() for e in db.query(models.DBEmployee).filter(
+            models.DBEmployee.id.in_(ids)).all()} if ids else {}
+        said.append("Reports to %s, was %s" % (names.get(body["reports_to"], "nobody"), names.get(emp.reports_to, "nobody")))
+    if "role" in body and body["role"] != (emp.role or ""):
+        label = {r["code"]: r["label"] for r in EMPLOYEE_ROLES}
+        said.append("Designation %s, was %s" % (label.get(body["role"], "none"), label.get(emp.role or "", "none")))
+    return "; ".join(said)
+
+
 @router.put("/api/employees/{emp_id}")
 def update_employee(emp_id: int, request: Request, body: dict = None, db: Session = Depends(get_db)):
     """Change somebody's details. The page sends every field back on each save, so what has not changed is not
@@ -898,6 +913,7 @@ def update_employee(emp_id: int, request: Request, body: dict = None, db: Sessio
                 body["reports_to"] = validate_manager(db, client.id, emp.id, auto, body.get("level") or emp.level or "")
             except HTTPException:
                 pass  # a loop or a lower level: keep the line as it was rather than refuse the save
+    place = _place_change(db, emp, body)
     site_ids = body.pop("site_ids", None)
     correction = bool(body.pop("salary_correction", False))
     if body.get("salary") is not None and money(body["salary"] or 0) != money(emp.salary or 0):
@@ -923,6 +939,9 @@ def update_employee(emp_id: int, request: Request, body: dict = None, db: Sessio
     if site_ids is not None or new_dept != dept_before:
         # Only when the department or the sites changed: a phone number saved alone has nothing to link.
         link_department_to_employee_sites(db, client.id, emp, sites)
+    if place:
+        log_audit(db, client.id, "employee_place_changed", "employee", emp.id, f"{emp.first_name} {emp.last_name}", place, request,
+                  user_name="Master" if is_master_session(request) else _staff_name(request, db) or "")
     log_audit(db, client.id, "employee_updated", "employee", emp.id, f"{emp.first_name} {emp.last_name}", f"Fields: {', '.join(body.keys()) if body else 'none'}", request)
     out = {**_hide_ids(request, db, _profile_after(db, client.id, before, sites)), "message": "Employee updated"}
     db.commit()
@@ -1082,7 +1101,8 @@ def set_employee_permissions(emp_id: int, request: Request, body: dict = None,
 
     after = sorted(permissions_for(emp))
     log_audit(db, client.id, "employee_permissions_changed", "employee", emp.id,
-              f"{emp.first_name} {emp.last_name}", _access_detail(old_role, new_role, before, after), request)
+              f"{emp.first_name} {emp.last_name}", _access_detail(old_role, new_role, before, after), request,
+              user_name="Master" if is_master_session(request) else _staff_name(request, db) or "")
     # The whole profile as saved, so the page shows it without asking again.
     out = {**_hide_ids(request, db, _profile_after(db, client.id, read, sites)), "message": "Access updated"}
     db.commit()

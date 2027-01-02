@@ -11,6 +11,7 @@ import { compactINR, formatINR } from '@/lib/utils'
 import { FilterBar, useListFilters } from '@/components/data/filters'
 import { CreditNoteModal } from '@/features/credit/CreditNoteModal'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
+import { useCardViews } from '@/components/data/cardViews'
 
 const TONE: Record<string, 'neutral' | 'warning' | 'success' | 'danger'> = { DRAFT: 'neutral', SUBMITTED: 'warning', CERTIFIED: 'success', PAID: 'success', CANCELLED: 'danger' }
 const link = 'text-primary underline-offset-2 hover:underline'
@@ -150,18 +151,26 @@ export function BillsPanel({ workOrderId }: { workOrderId: number }) {
     status: (b) => b.status,
     date: (b) => b.created_at ?? '',
   })
+  const cards = useCardViews({
+    claimed: { label: 'Claimed', test: (b: RaBill) => b.status !== 'CANCELLED' },
+    awaiting: { label: 'Awaiting certification', test: (b: RaBill) => b.status === 'SUBMITTED' },
+    unpaid: { label: 'Certified, unpaid', test: (b: RaBill) => b.status === 'CERTIFIED' },
+    retention: { label: 'Retention held', test: (b: RaBill) => b.status === 'CERTIFIED' || b.status === 'PAID' },
+    paid: { label: 'Paid', test: (b: RaBill) => b.status === 'PAID' },
+  }, filters.clear, 'bills')
   return (
     <section aria-label="Running account bills" className="mt-10">
       <h2 className="mb-3 text-lg font-semibold">Running account bills</h2>
       <StatGrid>
-        <Stat label="Claimed" value={compactINR(s?.claimed)} loading={q.isPending} />
-        <Stat label="Awaiting certification" value={s?.awaiting_certification ?? 0} loading={q.isPending} />
-        <Stat label="Certified, unpaid" value={compactINR(s?.certified_unpaid)} loading={q.isPending} />
-        <Stat label="Retention held" value={compactINR(s?.retention_held)} loading={q.isPending} />
-        <Stat label="Paid" value={compactINR(s?.paid)} loading={q.isPending} />
+        <Stat {...cards.card('claimed')} label="Claimed" value={compactINR(s?.claimed)} loading={q.isPending} />
+        <Stat {...cards.card('awaiting')} label="Awaiting certification" value={s?.awaiting_certification ?? 0} loading={q.isPending} />
+        <Stat {...cards.card('unpaid')} label="Certified, unpaid" value={compactINR(s?.certified_unpaid)} loading={q.isPending} />
+        <Stat {...cards.card('retention')} label="Retention held" value={compactINR(s?.retention_held)} loading={q.isPending} />
+        <Stat {...cards.card('paid')} label="Paid" value={compactINR(s?.paid)} loading={q.isPending} />
       </StatGrid>
       <FilterBar filters={filters} placeholder="Search by bill, status, amount..." />
-      <DataTable label="Running account bills" rows={filters.filtered} columns={columns} rowKey={(b) => b.id} loading={q.isPending} empty="No bills yet. Measure the work, then draw one up." />
+      {cards.note}
+      <DataTable label="Running account bills" rows={cards.of(filters.filtered)} columns={columns} rowKey={(b) => b.id} loading={q.isPending} empty="No bills yet. Measure the work, then draw one up." />
 
       <CreditNoteModal side="client" billId={crediting} onClose={() => setCrediting(null)} invalidate={[bookKeys.all, ['costs'], ['money']]} />
       <EInvoiceModal docType="ra_bill" docId={einvoice} onClose={() => setEinvoice(null)} />

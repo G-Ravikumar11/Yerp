@@ -69,6 +69,26 @@ describe('HO QS budget control - one project', () => {
     await user.click(screen.getByText('Brick masonry'))
     expect(onEdit).toHaveBeenCalledWith('mas')
   })
+
+  it('opens the lines each card counts, and goes back to what is left when it is pressed again', async () => {
+    const user = userEvent.setup()
+    wrap(<BudgetControlView job={1} />)
+    const card = (name: RegExp) => screen.getByRole('button', { name })
+    const shown = () => ['Excavation', 'Brick masonry', 'Shuttering'].filter((t) => screen.queryByText(t))
+    await user.click(card(/^Not budgeted/))
+    expect(shown()).toEqual(['Brick masonry'])
+    await user.click(card(/^Partly budgeted/))
+    expect(shown()).toEqual(['Shuttering'])
+    await user.click(card(/^Budget complete/))
+    expect(shown()).toEqual(['Excavation'])
+    await user.click(card(/^Budgeted value/))                                // the same lines, by another card: not closed
+    expect(shown()).toEqual(['Excavation'])
+    expect(card(/^Budgeted value/)).toHaveAttribute('aria-pressed', 'true')
+    await user.click(card(/^Approved value.*₹/))
+    expect(shown()).toHaveLength(3)
+    await user.click(card(/^Approved value.*₹/))
+    expect(shown()).toEqual(['Brick masonry', 'Shuttering'])
+  })
 })
 
 describe('A work order against the HO QS budget', () => {

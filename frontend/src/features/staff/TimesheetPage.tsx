@@ -5,6 +5,7 @@ import { DataTable, type TableColumn } from '@/components/data/DataTable'
 import { Badge, Stat, StatGrid } from '@/components/ui'
 import { useMyDashboard, type Attendance } from '@/api/staff'
 import { formatDate } from '@/lib/format'
+import { useCardViews } from '@/components/data/cardViews'
 
 const hours = (n: number | undefined) => (n && n > 0 ? n.toFixed(2) : '-')
 
@@ -18,6 +19,10 @@ export default function TimesheetPage() {
 function Timesheet() {
   const q = useMyDashboard()
   const s = q.data?.attendance_summary
+  const cards = useCardViews({
+    present: { label: 'Days present', test: (a: Attendance) => !['absent', 'leave', 'on_leave'].includes(a.status ?? '') },
+    hours: { label: 'Days with hours', test: (a: Attendance) => (a.total_hours ?? 0) > 0 },
+  })
   const columns: TableColumn<Attendance>[] = [
     { id: 'date', header: 'Date', sort: (a) => a.date, cell: (a) => formatDate(a.date) },
     { id: 'in', header: 'In', cell: (a) => a.clock_in?.slice(0, 5) || '-' },
@@ -32,11 +37,12 @@ function Timesheet() {
     <>
       <PageHeader eyebrow="My work" title="Timesheet" description="Your clock in and out for the last thirty days." />
       <StatGrid>
-        <Stat label="Days present" value={s?.days_present ?? 0} loading={q.isPending} />
-        <Stat label="Hours worked" value={s?.total_hours ?? 0} loading={q.isPending} />
-        <Stat label="Average a day" value={s?.avg_hours ?? 0} sub="hours" loading={q.isPending} />
+        <Stat {...cards.card('present')} label="Days present" value={s?.days_present ?? 0} loading={q.isPending} />
+        <Stat {...cards.card('hours')} label="Hours worked" value={s?.total_hours ?? 0} loading={q.isPending} />
+        <Stat {...cards.all()} label="Average a day" value={s?.avg_hours ?? 0} sub="hours" loading={q.isPending} />
       </StatGrid>
-      <DataTable label="Timesheet" rows={q.data?.attendance ?? []} columns={columns} rowKey={(a) => a.date} loading={q.isPending} empty="No days recorded yet. Clock in from My work and they appear here." />
+      {cards.note}
+      <DataTable label="Timesheet" rows={cards.of(q.data?.attendance ?? [])} columns={columns} rowKey={(a) => a.date} loading={q.isPending} empty="No days recorded yet. Clock in from My work and they appear here." />
     </>
   )
 }

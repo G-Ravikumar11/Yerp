@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 
@@ -32,7 +33,7 @@ vi.mock('@/lib/api', async (orig) => ({
 import { hoursMinutes, PersonDaysModal } from './PersonDays'
 import { TodayTab } from './TodayTab'
 
-const mount = (ui: ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>)
+const mount = (ui: ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>{ui}</MemoryRouter></QueryClientProvider>)
 const show = () => mount(<PersonDaysModal person={{ id: 7, name: 'Prasanth Kumar' }} onClose={() => {}} />)
 beforeEach(() => { asked.length = 0; answer = record() })
 

@@ -10,6 +10,7 @@ from app.core.auth import get_employee_user, is_master_session, owned_or_404, re
 from app.core.cache import cached_read
 from app.core.permissions import employee_can
 from app.core.queries import by_id
+from app.core.sheets import sheet_response
 from app.core.site_scope import scope_key
 from app.db import get_db, get_read_db
 from app.services import org_chart
@@ -32,6 +33,22 @@ def get_org_chart_approvals(request: Request, job_id: Optional[int] = None, db: 
     return org_chart.approvals(db, client, job)
 
 
+@router.get("/api/org-chart/changes")
+def get_org_chart_changes(request: Request, db: Session = Depends(get_read_db)):
+    """What was changed about the organization lately, and by whom."""
+    client = require_items_access(request, db, "people.manage")
+    return {"changes": org_chart.recent_changes(db, client)}
+
+
+@router.get("/api/org-chart.xlsx")
+def get_org_chart_sheet(request: Request, db: Session = Depends(get_read_db)):
+    """Everybody in the chart's order, for a file."""
+    client = require_items_access(request, db, "people.manage")
+    return sheet_response(("Step", "ID", "Name", "Designation", "Level", "Department", "Reports to", "Access", "Sites", "Phone"),
+                          org_chart.sheet_rows(org_chart.chart(db, client)), "organization_chart.xlsx",
+                          preamble=[(client.company_name or "",), ("ORGANIZATION CHART",), ()])
+
+
 def _sees_desks(request, db):
     """What waits on whom names amounts and parties, so it is for those who see the whole business: the Master, the MD
     and head office (who follow it up already), and whoever looks after the approval rules. Not everybody in HR."""
@@ -49,6 +66,6 @@ def get_org_chart_waiting(request: Request, employee_id: Optional[int] = None, d
         raise HTTPException(403, "What is waiting on each person is for the Master and head office.")
     if employee_id is None:
         counts = cached_read(("org-chart-waiting", client.id, scope_key(db)), lambda: org_chart.waiting_counts(db, client), ttl=30)
-        return {"counts": counts}
+        return {"counts": counts[0], "oldest": counts[1]}
     emp = by_id(db, models.DBEmployee, owned_or_404(db, models.DBEmployee, client.id, employee_id, "Employee"))
     return {"items": org_chart.waiting_on(db, client, emp)}

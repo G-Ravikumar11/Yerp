@@ -13,6 +13,7 @@ import { BulkBar, BulkDeleteDialog } from '@/components/data/BulkDelete'
 import { DeleteButton } from '@/features/deleteorder/DeleteButton'
 import { toast } from '@/stores/toast'
 import { VendorFormModal } from './VendorFormModal'
+import { useCardViews } from '@/components/data/cardViews'
 
 const REG: Record<Registration, { word: string; tone: 'success' | 'warning' | 'danger' }> = {
   APPROVED: { word: 'Registered', tone: 'success' },
@@ -34,6 +35,9 @@ export default function VendorsPage() {
     date: (v) => v.joining_date || v.created_at || '',
     facets: { project: { label: 'Projects', get: (v) => v.registered_project }, work: { label: 'Work', get: (v) => v.nature_of_work }, city: { label: 'Cities', get: (v) => v.city } },
   })
+  // Opened from the HO portal's card: the registered ones it counted.
+  const cards = useCardViews({ approved: { label: 'Registered', test: (v: Vendor) => (v.registration_status || 'APPROVED') === 'APPROVED' } }, filters.clear)
+  const shown = cards.of(filters.filtered)
   const [editing, setEditing] = useState<Vendor | null>(null)
   const [creating, setCreating] = useState(false)
   const [sendBack, setSendBack] = useState<Vendor | null>(null)
@@ -179,11 +183,12 @@ export default function VendorsPage() {
 
       <FilterBar filters={filters} placeholder="Search by name, vendor code, work, GSTIN..." />
 
-      {canDelete && <BulkBar count={picked.size} noun="vendor" shown={filters.filtered.length} onClear={() => setPicked(new Set())} onDelete={() => setClearing(true)} />}
+      {cards.note}
+      {canDelete && <BulkBar count={picked.size} noun="vendor" shown={shown.length} onClear={() => setPicked(new Set())} onDelete={() => setClearing(true)} />}
       <DataTable
         label="Sub contractors"
         selection={canDelete ? { selected: picked, onChange: setPicked } : undefined}
-        rows={filters.filtered}
+        rows={shown}
         columns={columns}
         rowKey={(v) => v.id}
         loading={vendors.isPending}

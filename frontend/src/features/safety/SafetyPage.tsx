@@ -11,7 +11,7 @@ import { closeIncident, closePermit, recordTalk, safetyKeys, useManHours, useSaf
 import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { FollowUp } from '@/components/data/FollowUp'
-import { formatDate } from '@/lib/format'
+import { today, formatDate } from '@/lib/format'
 import { IncidentModal } from './IncidentModal'
 import { PermitModal } from './PermitModal'
 import { SafeDays } from './SafeDays'
@@ -19,6 +19,7 @@ import { ChecksTab } from './ChecksTab'
 import { WorkersTab } from './WorkersTab'
 import { HseTab } from './HseTab'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
+import { useCardViews, useTabParam } from '@/components/data/cardViews'
 
 type Tab = 'incidents' | 'talks' | 'permits' | 'safe' | 'checks'
 type View = 'workers' | 'safety' | 'hse'
@@ -34,7 +35,7 @@ export default function SafetyPage() {
   const view: View = params.get('view') === 'safety' ? 'safety' : params.get('view') === 'hse' ? 'hse' : 'workers'
   const setView = (v: View) => setParams((p) => { const n = new URLSearchParams(p); n.set('view', v); return n }, { replace: true })
   const [job, setJob] = useState(0)
-  const [tab, setTab] = useState<Tab>('incidents')
+  const [tab, setTab] = useTabParam<Tab>(['incidents', 'talks', 'permits', 'checks', 'safe'], 'incidents')
   const q = useSafety(job)
   const hours = useManHours(job)
   const d = q.data
@@ -50,6 +51,14 @@ export default function SafetyPage() {
   const closeP = useAction((v: { p: Permit; note: string }) => closePermit(v.p.id, v.note), { ...refresh, success: (r) => `${r.permit.number} closed`, onSuccess: () => setClosingPermit(null) })
   const talk = useAction((v: Record<string, string>) => { const n = /^\s*\d+\s*$/.test(v.who) ? parseInt(v.who) : 0; return recordTalk({ job_id: job, topic: v.topic, attendees: n, attendee_names: n ? '' : v.who }) }, { ...refresh, success: 'Talk recorded', onSuccess: () => setTalking(false) })
   const signoff = can('site.signoff|safety.signoff')
+  // The server counts the month by its own day and the week as the last seven days.
+  const weekAgo = () => { const d = new Date(); d.setDate(d.getDate() - 7); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+  const seen = useCardViews({
+    month: { label: 'Incidents this month', test: (i: Incident) => i.happened_on.slice(0, 7) === today().slice(0, 7) },
+    nearmiss: { label: 'Near misses', test: (i: Incident) => i.kind === 'Near miss' },
+  })
+  const talked = useCardViews({ talkweek: { label: 'This week', test: (t: Talk) => t.held_on >= weekAgo() } })
+  const live = useCardViews({ live: { label: 'Live', test: (p: Permit) => p.status === 'ACTIVE' && !p.expired } })
   const add = () => (tab === 'talks' ? setTalking(true) : tab === 'permits' ? setPermitting(true) : setReporting(true))
 
   const incidents: TableColumn<Incident>[] = [
@@ -117,25 +126,26 @@ export default function SafetyPage() {
         <HseTab
           job={job}
           setJob={setJob}
-          onGo={(go) => { if (go === 'workers') setView('workers'); else { setTab(go); setView('safety') } }}
-          onNewPermit={() => { setTab('permits'); setView('safety'); if (job && signoff) setPermitting(true) }}
+          onGo={(go) => { if (go === 'workers') setView('workers'); else setParams((p) => { const n = new URLSearchParams(p); n.set('tab', go); n.set('view', 'safety'); return n }, { replace: true }) }}
+          onNewPermit={() => { setParams((p) => { const n = new URLSearchParams(p); n.set('tab', 'permits'); n.set('view', 'safety'); return n }, { replace: true }); if (job && signoff) setPermitting(true) }}
         />
       )}
       {view === 'safety' && (
         <>
       <div className="mb-6"><ProjectPicker value={job} onChange={setJob} id="sf-job" allowAll /></div>
       <StatGrid className="lg:grid-cols-3 xl:grid-cols-6">
-        <Stat label="Safe man-hours" value={hours.data ? hours.data.safe_hours.toLocaleString('en-IN') : 0} sub={s ? `${s.days_without_lti === null ? 'No' : s.days_without_lti} days without a lost-time injury` : undefined} loading={hours.isPending} />
-        <Stat label="Incidents so far" value={d?.incidents.length ?? 0} sub="all time, every kind" loading={q.isPending} />
-        <Stat label="Incidents this month" value={s?.incidents_this_month ?? 0} loading={q.isPending} />
-        <Stat label="Near misses reported" value={s?.near_misses ?? 0} loading={q.isPending} />
-        <Stat label="Toolbox talks this week" value={s?.talks_this_week ?? 0} loading={q.isPending} />
-        <Stat label="Permits live" value={s?.active_permits ?? 0} sub={s?.expired_open ? `${s.expired_open} run out` : undefined} tone={s?.expired_open ? 'danger' : undefined} loading={q.isPending} />
+        <Stat onClick={() => setTab('safe')} label="Safe man-hours" value={hours.data ? hours.data.safe_hours.toLocaleString('en-IN') : 0} sub={s ? `${s.days_without_lti === null ? 'No' : s.days_without_lti} days without a lost-time injury` : undefined} loading={hours.isPending} />
+        <Stat {...seen.all({ tab: '' })} label="Incidents so far" value={d?.incidents.length ?? 0} sub="all time, every kind" loading={q.isPending} />
+        <Stat {...seen.card('month', { tab: '' })} label="Incidents this month" value={s?.incidents_this_month ?? 0} loading={q.isPending} />
+        <Stat {...seen.card('nearmiss', { tab: '' })} label="Near misses reported" value={s?.near_misses ?? 0} loading={q.isPending} />
+        <Stat {...talked.card('talkweek', { tab: 'talks' })} label="Toolbox talks this week" value={s?.talks_this_week ?? 0} loading={q.isPending} />
+        <Stat {...live.card('live', { tab: 'permits' })} label="Permits live" value={s?.active_permits ?? 0} sub={s?.expired_open ? `${s.expired_open} run out` : undefined} tone={s?.expired_open ? 'danger' : undefined} loading={q.isPending} />
       </StatGrid>
       <div className="mb-4"><Tabs label="Safety" value={tab} onChange={setTab} items={[{ value: 'incidents', label: 'Incidents', info: 'Accidents, injuries and near misses. Log what happened; an incident closes only with its root cause and what stops it happening again.' }, { value: 'talks', label: 'Toolbox talks', info: 'The short safety talk before work: the topic and who stood through it.' }, { value: 'permits', label: 'Permits to work', info: 'Written permission for risky work - at height, hot work, excavation and the like - issued only once the precautions are in place, for one shift at most, and closed when the work stops.' }, { value: 'safe', label: 'Safe man-hours', info: 'Hours worked since the last lost-time injury, the injury rates per million man-hours, and what ended each safe run.' }, { value: 'checks', label: 'Equipment checks', info: 'Inspection checklists for grinders, breaking machines, hammer drills, fire extinguishers and electrical boards. Answer every item, add photos, get it signed; a fault is flagged and the next inspection date is tracked.' }]} /></div>
-      {tab === 'incidents' && <DataTable label="Incidents" rows={d?.incidents ?? []} columns={incidents} rowKey={(i) => i.id} loading={q.isPending} empty="Nothing reported. A near miss written down is the cheapest lesson there is." />}
-      {tab === 'talks' && <DataTable label="Toolbox talks" rows={d?.talks ?? []} columns={talks} rowKey={(t) => t.id} loading={q.isPending} empty="No talks recorded." />}
-      {tab === 'permits' && <DataTable label="Permits" rows={d?.permits ?? []} columns={permits} rowKey={(p) => p.id} loading={q.isPending} empty="No permits issued." />}
+      {seen.note}{talked.note}{live.note}
+      {tab === 'incidents' && <DataTable label="Incidents" rows={seen.of(d?.incidents ?? [])} columns={incidents} rowKey={(i) => i.id} loading={q.isPending} empty="Nothing reported. A near miss written down is the cheapest lesson there is." />}
+      {tab === 'talks' && <DataTable label="Toolbox talks" rows={talked.of(d?.talks ?? [])} columns={talks} rowKey={(t) => t.id} loading={q.isPending} empty="No talks recorded." />}
+      {tab === 'permits' && <DataTable label="Permits" rows={live.of(d?.permits ?? [])} columns={permits} rowKey={(p) => p.id} loading={q.isPending} empty="No permits issued." />}
       {tab === 'safe' && <SafeDays job={job} incidents={d?.incidents ?? []} loading={q.isPending} />}
       {tab === 'checks' && <ChecksTab job={job} />}
         </>

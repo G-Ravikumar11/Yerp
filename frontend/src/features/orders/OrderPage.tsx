@@ -317,10 +317,10 @@ function OrderEditor({ order, reseed }: { order: Order; reseed: () => void }) {
       ) : null}
 
       <StatGrid className="lg:grid-cols-4 xl:grid-cols-4">
-        <Stat label="Basic value" value={formatINR(order.gross_amount)} sub={`${order.item_count} lines`} />
-        <Stat label="GST" value={formatINR(order.gst_amount)} sub={`${order.gst_rate}%`} />
-        <Stat label="Retention held" value={formatINR(order.retention_amount)} sub={`${order.retention_percent}% of each bill`} />
-        <Stat label="Net order value" value={formatINR(order.net_order_value)} sub={order.approved_at ? `Approved ${formatDate(order.approved_at)}` : undefined} />
+        <Stat onClick={() => setTab('schedule')} label="Basic value" value={formatINR(order.gross_amount)} sub={`${order.item_count} lines`} />
+        <Stat onClick={() => setTab('schedule')} label="GST" value={formatINR(order.gst_amount)} sub={`${order.gst_rate}%`} />
+        <Stat onClick={() => setTab('details')} label="Retention held" value={formatINR(order.retention_amount)} sub={`${order.retention_percent}% of each bill`} />
+        <Stat onClick={() => setTab('schedule')} label="Net order value" value={formatINR(order.net_order_value)} sub={order.approved_at ? `Approved ${formatDate(order.approved_at)}` : undefined} />
       </StatGrid>
 
       <div className="mb-5">

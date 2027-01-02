@@ -12,6 +12,7 @@ import { formatDate } from '@/lib/format'
 import { formatINR } from '@/lib/utils'
 import { ProjectFormModal } from './ProjectFormModal'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
+import { jump } from '@/components/data/cardViews'
 
 function Docs({ title, rows, party }: { title: string; rows: ProjectDoc[]; party: (d: ProjectDoc) => string }) {
   if (!rows.length) return null
@@ -54,17 +55,18 @@ export default function ProjectPage() {
           )}
           {c.over_budget && <p role="alert" className="mb-4 rounded-lg border border-danger/30 bg-danger-soft p-3 text-sm font-semibold text-danger">Costs and open orders have passed the {formatINR(c.budget)} budget.</p>}
           <StatGrid className="lg:grid-cols-4 xl:grid-cols-4">
-            <Stat label="Quoted" value={formatINR(c.quoted)} />
-            <Stat label="Budget" value={formatINR(c.budget)} />
-            <Stat label="Used budget" value={formatINR(c.used)} />
-            <Stat label="Remaining budget" value={<span className={cls}>{c.budget ? formatINR(c.remaining) : '-'}</span>} />
-            <Stat label="Cost so far" value={formatINR(c.total_cost)} />
-            <Stat label="Labour" value={formatINR(c.labour_cost)} sub={`${c.labour_hours}h`} />
+            <Stat {...(p.quotes.length ? jump('project-quotes') : {})} label="Quoted" value={formatINR(c.quoted)} />
+            <Stat to={`/projects/costs/${id}`} label="Budget" value={formatINR(c.budget)} />
+            <Stat to={`/projects/costs/${id}`} label="Used budget" value={formatINR(c.used)} />
+            <Stat to={`/projects/costs/${id}`} label="Remaining budget" value={<span className={cls}>{c.budget ? formatINR(c.remaining) : '-'}</span>} />
+            <Stat to={`/projects/costs/${id}`} label="Cost so far" value={formatINR(c.total_cost)} />
+            <Stat to={`/projects/costs/${id}`} label="Labour" value={formatINR(c.labour_cost)} sub={`${c.labour_hours}h`} />
           </StatGrid>
           {none && <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm">Nothing filed against this project yet.</p>}
           <Docs title="Invoices" rows={p.invoices} party={(d) => d.to_contact ?? ''} />
           <Docs title="Purchase orders" rows={p.purchase_orders} party={(d) => d.supplier_name ?? ''} />
           <Docs title="Bills" rows={p.bills} party={(d) => d.vendor_name ?? ''} />
+          <div id="project-quotes" className="scroll-mt-28" />
           <Docs title="Quotes" rows={p.quotes} party={() => ''} />
           <ProjectFormModal project={p} open={editing} onClose={() => setEditing(false)} />
           <ConfirmDialog

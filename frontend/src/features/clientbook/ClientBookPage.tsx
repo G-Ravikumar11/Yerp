@@ -18,6 +18,7 @@ import { cn, compactINR, formatINR } from '@/lib/utils'
 import { BillsPanel } from './BillsPanel'
 import { Statement } from './Statement'
 import { VariationsPanel } from './VariationsPanel'
+import { useCardViews } from '@/components/data/cardViews'
 
 /** The picker reads a work order by these names; a client order says the same things in its own words. */
 const toPick = (o: ClientOrder) => ({ ...o, wo_number: o.number, project: o.job_name, contractor: o.customer_name, subject: o.reference })
@@ -76,6 +77,11 @@ export default function ClientBookPage() {
 
   const lines = book.data?.lines ?? []
   const mbLines = lines.map(asMbLine)
+  const cards = useCardViews({
+    measured: { label: 'Measured', test: (l: ClientBookLine) => l.measured_to_date > 0 },
+    unbilled: { label: 'Measured, not billed', test: (l: ClientBookLine) => l.unbilled > 0 },
+    over: { label: 'Lines over the order', test: (l: ClientBookLine) => l.over_measured > 0 },
+  })
   const byLine = new Map(lines.map((l) => [l.line_id, l]))
   const entries = book.data?.entries ?? []
   const filters = useListFilters(entries, {
@@ -235,14 +241,15 @@ export default function ClientBookPage() {
         <>
           <Statement workOrderId={chosen} />
           <StatGrid className="lg:grid-cols-4 xl:grid-cols-4">
-            <Stat label="Ordered" value={compactINR(s?.ordered_value)} loading={book.isPending} />
-            <Stat label="Measured" value={compactINR(s?.measured_value)} loading={book.isPending} />
-            <Stat label="Measured, not billed" value={compactINR(s?.unbilled_value)} loading={book.isPending} />
-            <Stat label="Lines over the order" value={s?.lines_over_measured ?? 0} tone={s?.lines_over_measured ? 'danger' : undefined} loading={book.isPending} />
+            <Stat {...cards.all()} label="Ordered" value={compactINR(s?.ordered_value)} loading={book.isPending} />
+            <Stat {...cards.card('measured')} label="Measured" value={compactINR(s?.measured_value)} loading={book.isPending} />
+            <Stat {...cards.card('unbilled')} label="Measured, not billed" value={compactINR(s?.unbilled_value)} loading={book.isPending} />
+            <Stat {...cards.card('over')} label="Lines over the order" value={s?.lines_over_measured ?? 0} tone={s?.lines_over_measured ? 'danger' : undefined} loading={book.isPending} />
           </StatGrid>
 
           <h2 className="mb-3 text-lg font-semibold">The measurement book</h2>
-          <DataTable label="Items on the order" rows={lines} columns={itemColumns} rowKey={(l) => l.line_id} loading={book.isPending} empty="This order has no lines." className="mb-8" />
+          {cards.note}
+          <DataTable label="Items on the order" rows={cards.of(lines)} columns={itemColumns} rowKey={(l) => l.line_id} loading={book.isPending} empty="This order has no lines." className="mb-8" />
 
           <h2 className="mb-3 text-lg font-semibold">Entries</h2>
           <FilterBar filters={filters} placeholder="Search entries..." />

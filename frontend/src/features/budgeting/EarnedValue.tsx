@@ -6,6 +6,7 @@ import { earnedValueFileUrl, useEarnedValue, type EvHeading, type EvLine } from 
 import { LoadError } from '@/features/equipment/plantParts'
 import { formatDate } from '@/lib/format'
 import { cn, compactINR, formatINR } from '@/lib/utils'
+import { jump } from '@/components/data/cardViews'
 
 type Extra = { key: string; description: string; item_no: ''; level: number; ac: number; budget?: number; pv?: number; ev?: number; planned_percent?: number; done_percent?: number; cpi?: number | null; spi?: number | null; overrun?: boolean }
 type Row = (EvHeading & { row: 'heading' }) | (EvLine & { row: 'line'; level: number }) | (Extra & { row: 'other' | 'total' })
@@ -29,6 +30,10 @@ export function EarnedValueView({ job }: { job: number }) {
   const t = v?.total
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const heads = v?.headings ?? []
+  // The main headings over budget alone (what the card counts), each still opening onto what is under it; otherwise the whole table.
+  const [over, setOver] = useState(false)
+  const late = new Set(heads.filter((h) => h.overrun && h.level === 0).map((h) => h.key))
+  const table = { onClick: () => { setOver(false); jump('ev-table').onClick() } }
   const other = v?.not_against_a_line
   // Headings in BOQ order, each opening onto its sub-headings and lines; only a heading whose headings above are open shows.
   const shown = (path: string[]) => path.every((k) => open[k])
@@ -78,22 +83,23 @@ export function EarnedValueView({ job }: { job: number }) {
         <Button variant="outline" size="sm" disabled={!v} onClick={() => window.open(earnedValueFileUrl(job), '_blank')}><Download /> Excel</Button>
       </div>
       <StatGrid className="xl:grid-cols-4">
-        <Stat label="Budget" value={compactINR(t?.budget)} loading={q.isPending} />
-        <Stat label="Planned value" value={compactINR(t?.pv)} sub={t ? `${per(t.planned_percent)} planned by today` : undefined} loading={q.isPending} />
-        <Stat label="Earned value" value={compactINR(t?.ev)} sub={t ? `${per(t.done_percent)} done` : undefined} loading={q.isPending} />
-        <Stat label="Actual cost" value={t?.ac ? compactINR(t.ac) : '-'} sub={!t ? undefined : !t.ac ? 'No cost entered yet' : other?.total ? `${compactINR(other.total)} not against a BOQ line` : 'All against BOQ lines'} loading={q.isPending} />
-        <Stat label="Cost index (CPI)" value={ratio(t?.cpi)} tone={partial ? 'warning' : tone(t?.cpi)} sub={!t ? undefined : t.cpi == null ? 'Needs work done and actual cost' : partial ? 'Most of the cost is not entered yet' : cost > 0 ? `The work is worth ${cost}% less than it cost` : 'Within the budget for the work done'} loading={q.isPending} />
-        <Stat label="Time index (SPI)" value={ratio(t?.spi)} tone={tone(t?.spi)} sub={!t ? undefined : t.spi == null ? 'Nothing planned by today' : behind > 0 ? `${behind}% behind the plan` : behind < 0 ? `${-behind}% ahead of the plan` : 'On plan'} loading={q.isPending} />
-        <Stat label="Cost at completion" value={t?.eac != null && !partial ? compactINR(t.eac) : '-'} sub={!t ? undefined : partial ? 'Most of the cost is not entered yet' : t.vac != null ? `${t.vac < 0 ? 'over' : 'under'} budget by ${compactINR(Math.abs(t.vac))}` : 'Needs work done and actual cost'} tone={t?.vac != null && !partial && t.vac < 0 ? 'danger' : undefined} loading={q.isPending} />
-        <Stat label="Headings over budget" value={t?.overruns ?? 0} tone={(t?.overruns ?? 0) > 0 ? 'danger' : undefined} sub="Cost more than the work done is worth" loading={q.isPending} />
+        <Stat {...table} label="Budget" value={compactINR(t?.budget)} loading={q.isPending} />
+        <Stat {...table} label="Planned value" value={compactINR(t?.pv)} sub={t ? `${per(t.planned_percent)} planned by today` : undefined} loading={q.isPending} />
+        <Stat {...table} label="Earned value" value={compactINR(t?.ev)} sub={t ? `${per(t.done_percent)} done` : undefined} loading={q.isPending} />
+        <Stat {...table} label="Actual cost" value={t?.ac ? compactINR(t.ac) : '-'} sub={!t ? undefined : !t.ac ? 'No cost entered yet' : other?.total ? `${compactINR(other.total)} not against a BOQ line` : 'All against BOQ lines'} loading={q.isPending} />
+        <Stat {...table} label="Cost index (CPI)" value={ratio(t?.cpi)} tone={partial ? 'warning' : tone(t?.cpi)} sub={!t ? undefined : t.cpi == null ? 'Needs work done and actual cost' : partial ? 'Most of the cost is not entered yet' : cost > 0 ? `The work is worth ${cost}% less than it cost` : 'Within the budget for the work done'} loading={q.isPending} />
+        <Stat {...table} label="Time index (SPI)" value={ratio(t?.spi)} tone={tone(t?.spi)} sub={!t ? undefined : t.spi == null ? 'Nothing planned by today' : behind > 0 ? `${behind}% behind the plan` : behind < 0 ? `${-behind}% ahead of the plan` : 'On plan'} loading={q.isPending} />
+        <Stat {...table} label="Cost at completion" value={t?.eac != null && !partial ? compactINR(t.eac) : '-'} sub={!t ? undefined : partial ? 'Most of the cost is not entered yet' : t.vac != null ? `${t.vac < 0 ? 'over' : 'under'} budget by ${compactINR(Math.abs(t.vac))}` : 'Needs work done and actual cost'} tone={t?.vac != null && !partial && t.vac < 0 ? 'danger' : undefined} loading={q.isPending} />
+        <Stat active={over} onClick={() => { setOver(!over); jump('ev-table').onClick() }} label="Headings over budget" value={t?.overruns ?? 0} tone={(t?.overruns ?? 0) > 0 ? 'danger' : undefined} sub="Cost more than the work done is worth" loading={q.isPending} />
       </StatGrid>
       {t && t.ev > 0 && !t.ac && (
         <p role="alert" className="my-3 flex items-start gap-2 rounded-md border border-warning/40 bg-warning-soft p-3 text-[13px]"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
           <span>{compactINR(t.ev)} of work is done on the programme, but no cost has been entered for this project, so cost cannot be compared with the budget. It fills in from store issues, supplier bills on the project, contractors&apos; measured work, site diaries, plant and site expenses.</span></p>
       )}
       {t && t.lines_with_progress === 0 && t.budget > 0 && <p role="status" className="my-3 rounded-md border border-border bg-card p-3 text-[13px]">No activity on the programme is drawn on this BOQ, so nothing counts as done yet. Draw the programme from the BOQ in Planning &amp; Progress and earned value follows the work.</p>}
-      <div className="mt-4">
-        <DataTable label="Budget against actual by BOQ heading" rows={rows} columns={cols} rowKey={(r) => r.row + ':' + r.key} loading={q.isPending}
+      <div id="ev-table" className="mt-4 scroll-mt-28">
+        {over && <p role="status" className="mb-3 text-[13px] text-muted-foreground">Only the headings over budget. <button type="button" className="font-medium text-primary underline underline-offset-4" onClick={() => setOver(false)}>Show the whole project</button></p>}
+        <DataTable label="Budget against actual by BOQ heading" rows={over ? rows.filter((r) => r.row !== 'other' && r.row !== 'total' && late.has(r.row === 'line' ? r.path[0] : (r as EvHeading).path[0] ?? r.key)) : rows} columns={cols} rowKey={(r) => r.row + ':' + r.key} loading={q.isPending}
           rowClassName={(r) => (r.row === 'total' ? 'font-bold bg-surface border-t-2' : r.row === 'heading' ? 'font-semibold bg-surface/60' : undefined)} empty="The BOQ has no priced lines." />
       </div>
     </section>

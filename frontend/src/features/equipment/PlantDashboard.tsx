@@ -7,6 +7,7 @@ import { cn, formatINR } from '@/lib/utils'
 import { LoadError, RangeBar, ServiceBadge } from './plantParts'
 import { StatusDonut } from './StatusDonut'
 import type { ServiceStatus } from '@/api/equipment'
+import { jump } from '@/components/data/cardViews'
 
 const SERVICE_STATUSES = ['Overdue', 'Service due', 'Due soon', 'Upcoming']
 
@@ -38,13 +39,14 @@ const Panel = ({ title, icon: Icon, children, className }: { title: string; icon
 const Empty = ({ text }: { text: string }) => <p className="text-[13px] text-muted-foreground">{text}</p>
 
 /** Where the machines stand and what they cost, for the period chosen - every figure counted from the records. */
-export function PlantDashboard({ onGo }: { onGo: (tab: string, status?: string) => void }) {
+export function PlantDashboard({ onGo }: { onGo: (tab: string, more?: Record<string, string>) => void }) {
   const [range, setRange] = useState({ from: '', to: '' })
   const q = useDashboard({ date_from: range.from, date_to: range.to })
   const d = q.data
   const c = d?.cards
   const busy = q.isPending
   if (q.isError) return <LoadError message={q.error.message} retry={() => q.refetch()} />
+  const dates = { from: d?.date_from ?? '', to: d?.date_to ?? '' }
   const total = d ? d.status_distribution.reduce((n, s) => n + s.count, 0) : 0
   return (
     <div>
@@ -52,28 +54,28 @@ export function PlantDashboard({ onGo }: { onGo: (tab: string, status?: string) 
         {d && <span className="text-xs text-muted-foreground">Showing {formatDate(d.date_from)} to {formatDate(d.date_to)}</span>}
       </RangeBar>
       <StatGrid className="lg:grid-cols-4 xl:grid-cols-5">
-        <Stat label="Total equipment" value={c?.total ?? 0} sub={c ? `${c.owned} owned - ${c.rented} rented - ${c.leased} leased` : undefined} loading={busy} onClick={() => onGo('register')} />
-        <Stat label="Owned" value={c?.owned ?? 0} loading={busy} />
-        <Stat label="Rented" value={c?.rented ?? 0} loading={busy} onClick={() => onGo('rentals')} />
-        <Stat label="Working now" value={c?.working ?? 0} tone="success" loading={busy} />
-        <Stat label="Idle" value={c?.idle ?? 0} loading={busy} />
-        <Stat label="Under maintenance" value={c?.maintenance ?? 0} tone={c?.maintenance ? 'warning' : undefined} loading={busy} onClick={() => onGo('maintenance')} />
-        <Stat label="Breakdowns" value={c?.breakdown ?? 0} tone={c?.breakdown ? 'danger' : undefined} loading={busy} onClick={() => onGo('maintenance')} />
+        <Stat label="Total equipment" value={c?.total ?? 0} sub={c ? `${c.owned} owned - ${c.rented} rented - ${c.leased} leased` : undefined} loading={busy} onClick={() => onGo('register', { show: 'equipment' })} />
+        <Stat onClick={() => onGo('register', { show: 'owned' })} label="Owned" value={c?.owned ?? 0} loading={busy} />
+        <Stat label="Rented" value={c?.rented ?? 0} loading={busy} onClick={() => onGo('register', { show: 'rented' })} />
+        <Stat onClick={() => onGo('register', { status: 'Deployed' })} label="Working now" value={c?.working ?? 0} tone="success" loading={busy} />
+        <Stat onClick={() => onGo('register', { status: 'Available' })} label="Idle" value={c?.idle ?? 0} loading={busy} />
+        <Stat label="Under maintenance" value={c?.maintenance ?? 0} tone={c?.maintenance ? 'warning' : undefined} loading={busy} onClick={() => onGo('register', { status: 'Under repair' })} />
+        <Stat label="Breakdowns" value={c?.breakdown ?? 0} tone={c?.breakdown ? 'danger' : undefined} loading={busy} onClick={() => onGo('register', { status: 'Breakdown' })} />
         <Stat label="Active operators" value={c?.operators ?? 0} loading={busy} onClick={() => onGo('allocation')} />
-        <Stat label="Working hours" value={`${c?.working_hours ?? 0} h`} loading={busy} onClick={() => onGo('logbook')} />
-        <Stat label="Fuel expenditure" value={formatINR(c?.fuel ?? 0)} loading={busy} onClick={() => onGo('fuel')} />
-        <Stat label="Maintenance expenditure" value={formatINR(c?.maintenance_cost ?? 0)} loading={busy} />
-        <Stat label="Operating cost" value={formatINR(c?.operating_cost ?? 0)} loading={busy} onClick={() => onGo('expenses')} />
-        <Stat label="Due soon" value={c?.upcoming ?? 0} sub="maintenance and rental returns" tone={c?.upcoming ? 'warning' : undefined} loading={busy} />
-        <Stat label="Services overdue or due" value={(c?.service?.Overdue ?? 0) + (c?.service?.['Service due'] ?? 0)} sub={c?.service ? `${c.service.Overdue} overdue - ${c.service['Service due']} due - ${c.service['Due soon']} due soon` : undefined} tone={c?.service?.Overdue ? 'danger' : c?.service?.['Service due'] ? 'warning' : undefined} loading={busy} onClick={() => onGo('register')} />
+        <Stat label="Working hours" value={`${c?.working_hours ?? 0} h`} loading={busy} onClick={() => onGo('logbook', dates)} />
+        <Stat label="Fuel expenditure" value={formatINR(c?.fuel ?? 0)} loading={busy} onClick={() => onGo('fuel', dates)} />
+        <Stat onClick={() => onGo('maintenance', { status: 'Completed', ...dates })} label="Maintenance expenditure" value={formatINR(c?.maintenance_cost ?? 0)} loading={busy} />
+        <Stat label="Operating cost" value={formatINR(c?.operating_cost ?? 0)} loading={busy} onClick={() => onGo('expenses', dates)} />
+        <Stat {...jump('plant-due')} label="Due soon" value={c?.upcoming ?? 0} sub="maintenance and rental returns" tone={c?.upcoming ? 'warning' : undefined} loading={busy} />
+        <Stat label="Services overdue or due" value={(c?.service?.Overdue ?? 0) + (c?.service?.['Service due'] ?? 0)} sub={c?.service ? `${c.service.Overdue} overdue - ${c.service['Service due']} due - ${c.service['Due soon']} due soon` : undefined} tone={c?.service?.Overdue ? 'danger' : c?.service?.['Service due'] ? 'warning' : undefined} loading={busy} onClick={() => onGo('register', { show: 'service' })} />
       </StatGrid>
       {busy ? <Skeleton className="h-64 w-full" /> : d && (
-        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start">
+        <div id="plant-due" className="flex scroll-mt-28 flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start">
           <div className="contents lg:flex lg:flex-col lg:gap-4">
             {/* Each column stacks its own cards at their own height; on a narrow screen the columns dissolve and the cards keep their old order. */}
             <Panel title="Equipment status" icon={Clock3} className="order-1 lg:order-none">
               {total === 0 ? <Empty text="No machines on the register yet." /> : (
-                <StatusDonut distribution={d.status_distribution} onPick={(status) => onGo('register', status)} />
+                <StatusDonut distribution={d.status_distribution} onPick={(status) => onGo('register', { status })} />
               )}
             </Panel>
             <Panel title="Maintenance reminders" icon={AlertTriangle} className="order-3 lg:order-none">

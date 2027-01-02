@@ -11,6 +11,7 @@ import { useSession } from '@/lib/session'
 import { formatDate } from '@/lib/format'
 import { compactINR, formatINR } from '@/lib/utils'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
+import { useCardViews } from '@/components/data/cardViews'
 
 export const ESTIMATE_TONE = { DRAFT: 'neutral', SUBMITTED: 'warning', WON: 'success', LOST: 'danger', WITHDRAWN: 'danger' } as const
 
@@ -29,6 +30,13 @@ export default function EstimatesPage() {
   const rows = list.data?.estimates ?? []
   const s = list.data?.summary
   const filters = useListFilters(rows, { search: (e) => [e.number, e.title, e.customer_name, e.tender_reference, e.work_order].join(' '), status: (e) => e.status, date: (e) => e.due_on })
+
+  const cards = useCardViews({
+    open: { label: 'Open tenders', test: (e: Estimate) => e.status === 'DRAFT' || e.status === 'SUBMITTED' },
+    out: { label: 'Out for decision', test: (e: Estimate) => e.status === 'SUBMITTED' },
+    won: { label: 'Won', test: (e: Estimate) => e.status === 'WON' },
+    decided: { label: 'Won and lost', test: (e: Estimate) => e.status === 'WON' || e.status === 'LOST' },
+  }, filters.clear)
 
   const columns: TableColumn<Estimate>[] = [
     { id: 'no', header: 'Tender', width: '7rem', sort: (e) => e.number, cell: (e) => <span className="font-mono text-[13px] font-semibold">{e.number}</span> },
@@ -93,13 +101,14 @@ export default function EstimatesPage() {
         actions={can('billing.manage') && <Button onClick={() => setCreating(true)}><Plus /> New estimate</Button>}
       />
       <StatGrid className="xl:grid-cols-4">
-        <Stat label="Open tenders" value={s?.open ?? 0} loading={list.isPending} />
-        <Stat label="Out for decision" value={compactINR(s?.out_for_decision)} loading={list.isPending} />
-        <Stat label="Won" value={compactINR(s?.won_value)} loading={list.isPending} />
-        <Stat label="Strike rate" value={`${s?.strike_rate ?? 0}%`} loading={list.isPending} />
+        <Stat {...cards.card('open')} label="Open tenders" value={s?.open ?? 0} loading={list.isPending} />
+        <Stat {...cards.card('out')} label="Out for decision" value={compactINR(s?.out_for_decision)} loading={list.isPending} />
+        <Stat {...cards.card('won')} label="Won" value={compactINR(s?.won_value)} loading={list.isPending} />
+        <Stat {...cards.card('decided')} label="Strike rate" value={`${s?.strike_rate ?? 0}%`} loading={list.isPending} />
       </StatGrid>
       <FilterBar filters={filters} placeholder="Search by number, title, client or reference..." />
-      <DataTable label="Estimates" rows={filters.filtered} columns={columns} rowKey={(e) => e.id} loading={list.isPending} onRowClick={(e) => nav(`/clients/estimates/${e.id}`)} empty={filters.active ? 'Nothing matches those filters.' : 'No tenders yet. Pricing the job is where the business starts.'} />
+      {cards.note}
+      <DataTable label="Estimates" rows={cards.of(filters.filtered)} columns={columns} rowKey={(e) => e.id} loading={list.isPending} onRowClick={(e) => nav(`/clients/estimates/${e.id}`)} empty={filters.active ? 'Nothing matches those filters.' : 'No tenders yet. Pricing the job is where the business starts.'} />
 
       <Modal open={creating} onOpenChange={setCreating} title="New estimate" description="Open a tender to price. Overhead and profit start at 10% and 8%, and can be changed on the estimate.">
         <div className="grid gap-4">

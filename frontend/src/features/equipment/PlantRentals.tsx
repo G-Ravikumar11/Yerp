@@ -282,11 +282,11 @@ function ProviderForm({ p, suppliers, onDone }: { p: Provider | null; suppliers:
 
 const SOURCE: Record<string, string> = { expense: 'Entered here', fuel: 'Fuel register', maintenance: 'Maintenance', rental: 'Rental bill' }
 
-export function Expenses() {
+export function Expenses({ range: dates = { from: '', to: '' } }: { range?: { from: string; to: string } }) {
   const { can } = useSession()
   const manage = can('stores.manage|workorders.manage')
   const approver = can('site.signoff')
-  const [r, setR] = useState({ from: '', to: '', asset: 0, category: '' })
+  const [r, setR] = useState({ ...dates, asset: 0, category: '' })
   const [search, setSearch] = useState('')
   const q = useDeferredValue(search.trim())
   const range = { date_from: r.from, date_to: r.to, asset_id: r.asset, category: r.category, q }

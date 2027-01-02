@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { ApprovalKind, OrgChart, OrgPerson } from '@/api/orgChart'
-import { below, buildTree, columns, lineAbove, openTo, papersOf, pathsTo, search, sitesText, walk } from './tree'
+import { below, buildTree, columns, daysSince, findNode, keep, lineAbove, openTo, papersOf, pathsTo, search, sitesText, waNumber, walk } from './tree'
 
 const person = (id: number, name: string, parent: number | null, more: Partial<OrgPerson> = {}): OrgPerson => ({
   id, code: `EMP-${id}`, name, title: 'Engineer', role: '', role_label: '', level: '', level_label: '', department_id: null, department: '', access: 'staff', access_label: 'Staff', rank: 1,
-  status: 'active', can_sign_in: true, reports_to: parent, parent, site_ids: [], works_on: null, flags: [], suggested: null, vacant_boss: '', ...more,
+  status: 'active', can_sign_in: true, reports_to: parent, parent, site_ids: [], works_on: null, flags: [], suggested: null, vacant_boss: '', phone: '', email: '', today: '', ...more,
 })
 const chart: OrgChart = {
-  master: { name: 'The Master', company: 'Co', own_ids: [] }, gaps: [], designations: [], total_employees: 6,
+  master: { name: 'The Master', company: 'Co', own_ids: [] }, gaps: [], departments: [{ id: 1, name: 'Stores', color: '' }], designations: [], total_employees: 6,
   people: [
     person(1, 'Head', null, { rank: 5 }), person(2, 'Manager', 1, { rank: 3, site_ids: [7], works_on: [7] }), person(3, 'Zed', 2, { site_ids: [7], works_on: [7] }),
-    person(4, 'Amy', 2, { department: 'Stores' }), person(5, 'Loose', null, { flags: ['no_manager'], vacant_boss: 'lead' }), person(6, 'Under loose', 5),
+    person(4, 'Amy', 2, { department: 'Stores', department_id: 1 }), person(5, 'Loose', null, { flags: ['no_manager'], vacant_boss: 'lead' }), person(6, 'Under loose', 5),
   ],
   sites: [{ id: 7, number: 'J1', name: 'Tower', status: 'in_progress', live: true, manager_id: null, manager_left: false }],
   vacant: [{ code: 'lead', label: 'Lead', level: 'L6', department: '', above: 'Head', people: [5] }],
@@ -47,6 +47,17 @@ describe('the tree', () => {
   it('says which sites somebody works on', () => {
     expect(sitesText(chart.people[0]!, chart)).toBe('Every site')
     expect(sitesText(chart.people[1]!, chart)).toBe('J1 Tower')
+  })
+  it('keeps a department, those in none, and a site', () => {
+    expect([...keep(chart, '1', '')!]).toEqual([4])
+    expect(keep(chart, 'none', '')!.size).toBe(5)
+    expect([...keep(chart, '', '7')!]).toEqual([2, 3])
+    expect(keep(chart, '', '')).toBeUndefined()
+  })
+  it('finds one person with their team', () => expect(drawn([findNode(buildTree(chart), 2)!])).toEqual(['Manager', '-Amy', '-Zed']))
+  it('counts days by the calendar, and writes a number as WhatsApp wants it', () => {
+    expect(daysSince('2026-12-30 23:59:00', new Date(2027, 0, 2, 0, 5))).toBe(3)
+    expect([waNumber('98480 12345'), waNumber('+91 98480-12345'), waNumber('098480 12345'), waNumber('1234')]).toEqual(['919848012345', '919848012345', '919848012345', ''])
   })
   it('stands people in columns of six', () => expect(columns([1, 2, 3, 4, 5, 6, 7]).map((c) => c.length)).toEqual([6, 1]))
   it('reads what a person sends and signs off the routes', () => {

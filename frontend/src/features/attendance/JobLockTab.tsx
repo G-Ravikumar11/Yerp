@@ -7,6 +7,7 @@ import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { jump, jumpTarget, useCardViews } from '@/components/data/cardViews'
 
 const mapUrl = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat},${lng}`
 // A sentence in a table cell wraps at a readable width, so one long reason does not make the table as wide as the sentence.
@@ -19,6 +20,7 @@ export function JobLockTab() {
   const week = useJobLockWeek()
   const { can } = useSession()
   const exempt = useAction((a: { id: number; exempt: boolean }) => setJobLockExempt(a.id, a.exempt), { invalidate: [attKeys.all], success: (r) => r.message })
+  const people = useCardViews({ repeat: { label: 'Refused again and again', test: (p: JobLockWeek['by_person'][number]) => p.repeat } }, undefined, 'refused')
   const d = q.data
   if (q.isPending || !d) return <Skeleton className="h-64 w-full" />
   const manage = can('people.manage')
@@ -63,11 +65,11 @@ export function JobLockTab() {
       {!d.on && <p role="alert" className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">Site Lock is off, so staff can clock in from anywhere. Switch it on in Settings.</p>}
       <StatGrid className="xl:grid-cols-3">
         <Stat label="Site Lock" value={d.on ? 'On' : 'Off'} tone={d.on ? 'success' : 'warning'} />
-        <Stat label="Sites with no location" value={d.sites_without_location.length} tone={d.sites_without_location.length ? 'warning' : undefined} sub="Staff on these cannot be checked yet" />
-        <Stat label="Refused clock-ins" value={d.refused.length} sub="The latest 100" />
+        <Stat {...(d.sites_without_location.length ? jump('lock-sites') : {})} label="Sites with no location" value={d.sites_without_location.length} tone={d.sites_without_location.length ? 'warning' : undefined} sub="Staff on these cannot be checked yet" />
+        <Stat {...jump('lock-refused')} label="Refused clock-ins" value={d.refused.length} sub="The latest 100" />
       </StatGrid>
       {d.sites_without_location.length > 0 && (
-        <section className="rounded-xl border border-warning/40 bg-card p-4">
+        <section id="lock-sites" className="scroll-mt-28 rounded-xl border border-warning/40 bg-card p-4">
           <h2 className="text-sm font-semibold">Set these sites&rsquo; locations first</h2>
           <p className="mb-2 text-[13px] text-muted-foreground">Someone assigned to one of these can still clock in from anywhere; the punch is flagged below. Open the project, press Edit and set its site location.</p>
           <ul className="flex flex-wrap gap-2 text-sm">
@@ -80,22 +82,23 @@ export function JobLockTab() {
           <h2 className="mb-1 text-base font-semibold">This week</h2>
           <p className="mb-2 text-[13px] text-muted-foreground">{formatDate(week.data.from)} to {formatDate(week.data.to)}, against the week before. HR is sent this every Monday morning.</p>
           <StatGrid className="xl:grid-cols-4">
-            <Stat label="Refused this week" value={week.data.refused} sub={week.data.change === 0 ? 'Same as the week before' : `${week.data.change > 0 ? 'Up' : 'Down'} ${Math.abs(week.data.change)} on the week before`} tone={week.data.change > 0 ? 'warning' : undefined} />
-            <Stat label="People refused" value={week.data.people} />
-            <Stat label="Again and again" value={week.data.repeat_people} sub="Refused three times or more" tone={week.data.repeat_people ? 'warning' : undefined} />
-            <Stat label="Let through, worth a look" value={week.data.flagged_punches} />
+            <Stat {...people.all()} label="Refused this week" value={week.data.refused} sub={week.data.change === 0 ? 'Same as the week before' : `${week.data.change > 0 ? 'Up' : 'Down'} ${Math.abs(week.data.change)} on the week before`} tone={week.data.change > 0 ? 'warning' : undefined} />
+            <Stat {...people.all()} label="People refused" value={week.data.people} />
+            <Stat {...people.card('repeat')} label="Again and again" value={week.data.repeat_people} sub="Refused three times or more" tone={week.data.repeat_people ? 'warning' : undefined} />
+            <Stat {...jump('lock-flagged')} label="Let through, worth a look" value={week.data.flagged_punches} />
           </StatGrid>
           <div className="my-3 flex flex-wrap gap-2 text-[12px] text-muted-foreground" aria-label="Refusals by day">
             {week.data.by_day.map((x) => <span key={x.date} className="rounded-md border border-border px-2 py-1">{formatDate(x.date).slice(0, 6)}: <strong className="text-foreground">{x.count}</strong></span>)}
           </div>
-          <DataTable label="Refused this week, by person" rows={week.data.by_person} columns={weekly} rowKey={(r) => r.employee_id} empty="Nobody was turned away this week." />
+          {people.note}
+          <DataTable label="Refused this week, by person" rows={people.of(week.data.by_person)} columns={weekly} rowKey={(r) => r.employee_id} empty="Nobody was turned away this week." />
         </section>
       )}
-      <section>
+      <section {...jumpTarget('lock-refused')}>
         <h2 className="mb-2 text-base font-semibold">Refused clock-ins</h2>
         <DataTable label="Refused clock-ins" rows={d.refused} columns={refused} rowKey={(r) => r.id} empty="Nobody has been turned away." />
       </section>
-      <section>
+      <section {...jumpTarget('lock-flagged')}>
         <h2 className="mb-2 text-base font-semibold">Let through, worth a look</h2>
         <DataTable label="Flagged punches" rows={d.flagged} columns={flagged} rowKey={(r) => r.id} empty="Nothing flagged." />
       </section>

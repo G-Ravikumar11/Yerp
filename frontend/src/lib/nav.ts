@@ -292,6 +292,23 @@ export function itemFor(items: NavItem[], pathname: string): NavItem | undefined
     ?? items.filter((i) => i.path !== '/store' && pathname.startsWith(i.path + '/')).sort((a, b) => b.path.length - a.path.length)[0]
 }
 
+/** Whether this person may open a page of the menu (or one under it): a card or link to it is left plain otherwise. */
+export function mayOpen(to: string, can: (perm: string) => boolean): boolean {
+  const path = to.split(/[?#]/)[0]
+  let open: boolean | undefined
+  for (const e of NAV) {
+    if (e.kind === 'link') {
+      if (e.path !== '/' && (path === e.path || path.startsWith(e.path + '/'))) return (!e.perm || can(e.perm)) && (!e.also || can(e.also))
+      continue
+    }
+    const item = itemFor(e.items, path)
+    if (!item) continue
+    // A page can be in two places; either one is enough.
+    open = open || ((!e.perm || can(e.perm)) && (!item.perm || can(item.perm)))
+  }
+  return open ?? true
+}
+
 export function groupFor(pathname: string): string | null {
   for (const e of NAV) if (e.kind === 'group' && e.items.some((i) => i.path === pathname || pathname.startsWith(i.path + '/'))) return e.id
   return null

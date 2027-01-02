@@ -6,6 +6,7 @@ import { useDayPlan } from '@/api/schedule'
 import { useStories } from '@/api/stories'
 import { Skeleton } from '@/components/ui'
 import { today } from '@/lib/format'
+import { mayOpen } from '@/lib/nav'
 import { useSession } from '@/lib/session'
 import { cn, compactINR } from '@/lib/utils'
 import { ClockPanel } from './ClockPanel'
@@ -43,14 +44,17 @@ const QUICK: { label: string; path: (site: number) => string; perm?: string; ico
   { label: 'Safety', path: () => '/projects/safety', icon: ShieldAlert },
 ]
 
-/** One figure in the row of small white tiles under the photo card. */
-function Figure({ big, label }: { big: string | number; label: string }) {
-  return (
-    <div className="rounded-2xl border border-border bg-card px-3 py-2.5 shadow-[var(--app-card-shadow)]">
+/** One figure in the row of small white tiles under the photo card: it opens what it counts, for whoever may open that. */
+function Figure({ big, label, to }: { big: string | number; label: string; to: string }) {
+  const { can } = useSession()
+  const box = 'block rounded-2xl border border-border bg-card px-3 py-2.5 shadow-[var(--app-card-shadow)]'
+  const body = (
+    <>
       <span className="block text-[11.5px] font-semibold text-muted-foreground">{label}</span>
       <b className="mt-0.5 block font-[family-name:var(--font-display)] text-[22px] font-bold leading-tight tracking-tight">{big}</b>
-    </div>
+    </>
   )
+  return mayOpen(to, can) ? <Link to={to} className={cn(box, 'active:scale-95')}>{body}</Link> : <div className={box}>{body}</div>
 }
 
 /** The phone app's front page, the same for everybody: today at a glance, the sites you work on, and only what needs you. */
@@ -100,9 +104,9 @@ export default function TodayPage() {
       {/* Today at a glance: a photo card for each site (swipe sideways), and the day's figures under it. */}
       <SiteCards sites={cards} currentId={site?.id} onPick={set} waiting={waiting} waitingValue={waitingValue} />
       <div className="mt-3 grid grid-cols-3 gap-2">
-        <Figure big={tasks.length ? `${done}/${tasks.length}` : `${Math.round(percent)}%`} label={tasks.length ? 'Tasks done' : 'Work done'} />
-        <Figure big={list.length} label="Sites active" />
-        <Figure big={waiting} label="To approve" />
+        <Figure big={tasks.length ? `${done}/${tasks.length}` : `${Math.round(percent)}%`} label={tasks.length ? 'Tasks done' : 'Work done'} to={`/projects/programme${site ? `?job=${site.id}` : ''}`} />
+        <Figure big={list.length} label="Sites active" to="/projects" />
+        <Figure big={waiting} label="To approve" to="/approvals" />
       </div>
 
       {/* Staff clock in and out here; the account holder and the company's team have no clock. */}

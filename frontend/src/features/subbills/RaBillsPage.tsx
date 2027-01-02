@@ -15,6 +15,7 @@ import { ProjectPicker } from '@/components/data/ProjectPicker'
 import { DeleteButton } from '@/features/deleteorder/DeleteButton'
 import { formatDate } from '@/lib/format'
 import { compactINR, formatINR } from '@/lib/utils'
+import { useCardViews } from '@/components/data/cardViews'
 
 export default function RaBillsPage() {
   const nav = useNavigate()
@@ -49,6 +50,15 @@ export default function RaBillsPage() {
   })
 
   const s = bills.data?.summary
+  const cards = useCardViews({
+    claimed: { label: 'Claimed by the contractor', test: (b: SubBill) => b.status !== 'CANCELLED' },
+    uptodate: { label: 'Billed up to date', test: (b: SubBill) => b.status !== 'CANCELLED' },
+    awaiting: { label: 'Awaiting certification', test: (b: SubBill) => b.status === 'SUBMITTED' },
+    unpaid: { label: 'Certified, unpaid', test: (b: SubBill) => b.status === 'CERTIFIED' },
+    retention: { label: 'Retention we hold', test: (b: SubBill) => b.status === 'CERTIFIED' || b.status === 'PAID' },
+    paid: { label: 'Paid out', test: (b: SubBill) => b.status === 'PAID' },
+  }, filters.clear)
+  const shown = cards.of(filters.filtered)
   const upToDate = rows.filter((b) => b.status !== 'CANCELLED').reduce((m, b) => Math.max(m, b.gross_to_date), 0)
 
   const [drawing, setDrawing] = useState(false)
@@ -131,20 +141,21 @@ export default function RaBillsPage() {
       </div>
 
       <StatGrid className="xl:grid-cols-6">
-        {orderId > 0 && <Stat label="Billed up to date" value={compactINR(upToDate)} loading={bills.isPending} />}
-        <Stat label="Claimed by the contractor" value={compactINR(s?.claimed)} loading={bills.isPending} />
-        <Stat label="Awaiting certification" value={s?.awaiting_certification ?? 0} tone={s?.awaiting_certification ? 'warning' : undefined} loading={bills.isPending} />
-        <Stat label="Certified, unpaid" value={compactINR(s?.certified_unpaid)} loading={bills.isPending} />
-        <Stat label="Retention we hold" value={compactINR(s?.retention_held)} loading={bills.isPending} />
-        <Stat label="Paid out" value={compactINR(s?.paid)} loading={bills.isPending} />
+        {orderId > 0 && <Stat {...cards.card('uptodate')} label="Billed up to date" value={compactINR(upToDate)} loading={bills.isPending} />}
+        <Stat {...cards.card('claimed')} label="Claimed by the contractor" value={compactINR(s?.claimed)} loading={bills.isPending} />
+        <Stat {...cards.card('awaiting')} label="Awaiting certification" value={s?.awaiting_certification ?? 0} tone={s?.awaiting_certification ? 'warning' : undefined} loading={bills.isPending} />
+        <Stat {...cards.card('unpaid')} label="Certified, unpaid" value={compactINR(s?.certified_unpaid)} loading={bills.isPending} />
+        <Stat {...cards.card('retention')} label="Retention we hold" value={compactINR(s?.retention_held)} loading={bills.isPending} />
+        <Stat {...cards.card('paid')} label="Paid out" value={compactINR(s?.paid)} loading={bills.isPending} />
       </StatGrid>
 
       <FilterBar filters={filters} placeholder="Search by bill, contractor, project..." />
-      {canDelete && <BulkBar count={picked.size} noun="bill" shown={filters.filtered.length} onClear={() => setPicked(new Set())} onDelete={() => setClearing(true)} />}
+      {cards.note}
+      {canDelete && <BulkBar count={picked.size} noun="bill" shown={shown.length} onClear={() => setPicked(new Set())} onDelete={() => setClearing(true)} />}
       <DataTable
         label="RA bills"
         selection={canDelete ? { selected: picked, onChange: setPicked } : undefined}
-        rows={filters.filtered}
+        rows={shown}
         columns={columns}
         rowKey={(b) => b.id}
         loading={bills.isPending}

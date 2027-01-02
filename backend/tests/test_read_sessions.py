@@ -251,7 +251,7 @@ def test_every_people_page_loads_on_a_read_session(tenant, people_data):
     for path in ["/api/employees", "/api/employees?status=active", "/api/employees/%d" % eid,
                  "/api/employees/%d?view=profile" % eid, "/api/departments", "/api/hr/stats", "/api/hr/levels",
                  "/api/hr/suggest-email?first_name=a&last_name=b", "/api/hr/org-domain", "/api/master/access",
-                 "/api/org-chart", "/api/org-chart/approvals", "/api/org-chart/waiting", "/api/onboarding/hub", "/api/onboarding/pipeline", "/api/onboarding/templates",
+                 "/api/org-chart", "/api/org-chart/approvals", "/api/org-chart/waiting", "/api/org-chart/changes", "/api/org-chart.xlsx", "/api/onboarding/hub", "/api/onboarding/pipeline", "/api/onboarding/templates",
                  "/api/onboarding/document-queue", "/api/onboarding/expiring-documents",
                  "/api/employees/%d/onboarding" % eid, "/api/employees/%d/document-requests" % eid,
                  "/api/employees/%d/pay-details" % eid, "/api/employees/%d/ytd" % eid,

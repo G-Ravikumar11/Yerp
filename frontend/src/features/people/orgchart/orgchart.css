@@ -1,0 +1,7 @@
+/* One person's team on its own hangs from nothing. */
+.oc-team > .oc-kids { padding-top: 0; }
+.oc-team > .oc-kids::before, .oc-team > .oc-kids > .oc-li::before, .oc-team > .oc-kids > .oc-li::after { display: none; }
+/* The chart is moved by dragging its empty space. */
+.oc-pan { cursor: grab; }
+.oc-pan.is-held { cursor: grabbing; user-select: none; }
+.oc-pan button { cursor: pointer; }

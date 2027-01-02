@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { ChevronDown, ChevronUp, Download, FileUp, GitBranch, ListRestart, Plus, Save, Search, ShoppingCart } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { DataGrid, GridHelp, type Column, type GridHandle } from '@/components/grid'
@@ -19,6 +19,7 @@ import {
   useBoqSummary,
   useTracker,
   type BoqFlag,
+  type BoqVariation,
   type BoqKind,
   type BoqLine,
   type BoqSummary,
@@ -31,6 +32,7 @@ import { formatQty } from '@/lib/format'
 import { cn, compactINR, formatINR, formatRate, roundTo } from '@/lib/utils'
 import { toast } from '@/stores/toast'
 import { VariationDialog } from './VariationDialog'
+import { useCardViews, useTabParam } from '@/components/data/cardViews'
 
 /** A line as the grid holds it: figures may be blank. */
 interface Row {
@@ -94,8 +96,7 @@ export default function BoqPage() {
   // The client's prices (rate, amount, the BOQ's value) only to whom the Master shows them: the server sends them empty
   // to anybody else, and their columns are left off here rather than shown as noughts.
   const prices = can('boq.prices')
-  const [params] = useSearchParams()
-  const [tab, setTab] = useState<Tab>(params.get('tab') === 'variations' ? 'variations' : 'boq')
+  const [tab, setTab] = useTabParam<Tab>(['boq', ...(prices ? ['summary' as const] : []), 'tracker', 'variations', 'revisions'], 'boq')
   const [varying, setVarying] = useState<{ id: number | null } | null>(null)
   const [viewing, setViewing] = useState<number | undefined>(undefined)
   const [gst, setGst] = useState(18)
@@ -216,6 +217,22 @@ export default function BoqPage() {
     goTo(hits, n)
   }
 
+  // The cards above the sheet. Lines with no code are gone through in the sheet itself: each press goes to the next one.
+  const uncoded = useMemo(() => rows.flatMap((r, i) => (priced(r) && r.description.trim() && !r.item_code ? [i] : [])), [rows])
+  const [lastUncoded, setLastUncoded] = useState(-1)
+  const nextUncoded = () => {
+    const next = uncoded.find((i) => i > lastUncoded) ?? uncoded[0]
+    if (next === undefined) return
+    setLastUncoded(next)
+    setTab('boq')
+    setTimeout(() => goTo([next], 0), 60)
+  }
+  const extra = useCardViews({
+    awaiting: { label: 'Awaiting approval', test: (x: BoqVariation) => x.status === 'SUBMITTED' },
+    approved: { label: 'Approved, added to the BOQ', test: (x: BoqVariation) => x.status === 'APPROVED' },
+    raised: { label: 'Raised, not yet approved', test: (x: BoqVariation) => x.status === 'DRAFT' || x.status === 'SUBMITTED' },
+  })
+
   const head = book.data?.boq
   // The files are made from the saved BOQ: a download with changes still on screen would leave them out.
   const savedFirst = (e: React.MouseEvent) => {
@@ -223,7 +240,7 @@ export default function BoqPage() {
     e.preventDefault()
     toast.error('Save the BOQ first, so the download has your changes in it.')
   }
-  const noCode = rows.filter((r) => priced(r) && r.description.trim() && !r.item_code).length
+  const noCode = uncoded.length
 
   return (
     <>
@@ -260,10 +277,10 @@ export default function BoqPage() {
       />
 
       <StatGrid className="mb-5">
-        {prices && <Stat label="BOQ value" value={compactINR(book.data?.total)} loading={book.isPending} />}
-        <Stat label="Priced lines" value={head?.items ?? 0} loading={book.isPending} />
-        <Stat label="Revision" value={head?.revision ?? '-'} loading={book.isPending} />
-        <Stat label="Without an item code" value={noCode} tone={noCode ? 'warning' : undefined} loading={book.isPending} />
+        {prices && <Stat onClick={() => setTab('summary')} label="BOQ value" value={compactINR(book.data?.total)} loading={book.isPending} />}
+        <Stat onClick={() => setTab('boq')} label="Priced lines" value={head?.items ?? 0} loading={book.isPending} />
+        <Stat onClick={() => setTab('revisions')} label="Revision" value={head?.revision ?? '-'} loading={book.isPending} />
+        <Stat onClick={noCode ? nextUncoded : undefined} label="Without an item code" value={noCode} tone={noCode ? 'warning' : undefined} sub={noCode ? 'Press to go to the next one' : undefined} loading={book.isPending} />
       </StatGrid>
 
       <div className="mb-4 max-w-md">
@@ -391,9 +408,9 @@ export default function BoqPage() {
       {tab === 'variations' && (
         <div className="grid gap-4">
           <StatGrid>
-            <Stat label="Awaiting approval" value={variations.data?.summary.awaiting_approval ?? 0} tone={variations.data?.summary.awaiting_approval ? 'warning' : undefined} loading={variations.isPending} />
-            {prices && <Stat label="Approved, added to the BOQ" value={compactINR(variations.data?.summary.approved_value)} loading={variations.isPending} />}
-            {prices && <Stat label="Raised, not yet approved" value={compactINR(variations.data?.summary.pending_value)} loading={variations.isPending} />}
+            <Stat {...extra.card('awaiting')} label="Awaiting approval" value={variations.data?.summary.awaiting_approval ?? 0} tone={variations.data?.summary.awaiting_approval ? 'warning' : undefined} loading={variations.isPending} />
+            {prices && <Stat {...extra.card('approved')} label="Approved, added to the BOQ" value={compactINR(variations.data?.summary.approved_value)} loading={variations.isPending} />}
+            {prices && <Stat {...extra.card('raised')} label="Raised, not yet approved" value={compactINR(variations.data?.summary.pending_value)} loading={variations.isPending} />}
           </StatGrid>
           <div>
             {can('workorders.manage') && viewing === undefined && (
@@ -402,9 +419,10 @@ export default function BoqPage() {
               </Button>
             )}
           </div>
+          {extra.note}
           <DataTable
             label="Extra items and changes"
-            rows={variations.data?.variations ?? []}
+            rows={extra.of(variations.data?.variations ?? [])}
             rowKey={(x) => x.id}
             loading={variations.isPending}
             onRowClick={(x) => setVarying({ id: x.id })}
@@ -517,16 +535,17 @@ function SummaryView({ summary, loading, gst, onGst }: { summary?: BoqSummary; l
     { id: 'amount', header: 'Amount', align: 'right', cell: (s) => <span className="font-semibold tabular">{formatINR(s.amount)}</span> },
   ]
   const money = (v?: number) => formatINR(v ?? 0)
+  const cards = useCardViews({ rateonly: { label: 'Sections with rate-only items', test: (s: BoqSummarySection) => !!s.rate_only } })
   const left = summary?.rate_only_items ?? 0
   return (
     // grid-cols-1 (not a bare grid): the one column may be no wider than the screen, so the table inside scrolls sideways
     // by itself. A bare grid column grows to its widest content, which pushed the tiles and the table off the phone's edge.
     <div className="grid grid-cols-1 gap-5">
       <StatGrid>
-        <Stat label="Total" value={compactINR(summary?.total)} loading={loading} />
-        <Stat label={`GST @${summary?.gst_percent ?? gst}%`} value={compactINR(summary?.gst)} loading={loading} />
-        <Stat label="Total incl. GST" value={compactINR(summary?.total_with_gst)} tone="success" loading={loading} />
-        <Stat label="Rate-only items" value={left} tone={left ? 'warning' : undefined} loading={loading} />
+        <Stat {...cards.all()} label="Total" value={compactINR(summary?.total)} loading={loading} />
+        <Stat {...cards.all()} label={`GST @${summary?.gst_percent ?? gst}%`} value={compactINR(summary?.gst)} loading={loading} />
+        <Stat {...cards.all()} label="Total incl. GST" value={compactINR(summary?.total_with_gst)} tone="success" loading={loading} />
+        <Stat {...cards.card('rateonly')} label="Rate-only items" value={left} tone={left ? 'warning' : undefined} loading={loading} />
       </StatGrid>
       <div className="flex items-center gap-2 text-[13px]">
         <label htmlFor="boq-gst" className="text-muted-foreground">GST rate</label>
@@ -534,7 +553,8 @@ function SummaryView({ summary, loading, gst, onGst }: { summary?: BoqSummary; l
         <span className="text-muted-foreground">%</span>
       </div>
       <div>
-        <DataTable label="BOQ summary by section" rows={summary?.sections ?? []} columns={sections} rowKey={(s) => s.key + s.title} loading={loading} empty="Nothing in the BOQ yet. Add sections and items on the BOQ tab." />
+        {cards.note}
+        <DataTable label="BOQ summary by section" rows={cards.of(summary?.sections ?? [])} columns={sections} rowKey={(s) => s.key + s.title} loading={loading} empty="Nothing in the BOQ yet. Add sections and items on the BOQ tab." />
         <dl className="mt-2 overflow-hidden rounded-lg border border-border text-sm">
           <div className="flex justify-between bg-success-soft px-4 py-2.5 font-semibold"><dt>TOTAL</dt><dd className="tabular">{money(summary?.total)}</dd></div>
           <div className="flex justify-between px-4 py-2.5"><dt>GST @{summary?.gst_percent ?? gst}%</dt><dd className="tabular">{money(summary?.gst)}</dd></div>
@@ -562,6 +582,14 @@ function SummaryView({ summary, loading, gst, onGst }: { summary?: BoqSummary; l
 }
 
 function TrackerView({ rows, flags, totals, loading, denied, prices }: { rows: TrackerRow[]; flags?: Record<BoqFlag, number>; totals?: { value: number; given_cost: number; client_billed: number; contractor_billed: number }; loading: boolean; denied: boolean; prices: boolean }) {
+  const flagged = (f: BoqFlag) => (r: TrackerRow) => !!r.flags?.includes(f)
+  const cards = useCardViews({
+    nocontractor: { label: 'No contractor yet', test: flagged('no_contractor') },
+    overgiven: { label: 'Given past the BOQ', test: flagged('over_allotted') },
+    loss: { label: 'Contractor rate above ours', test: flagged('loss') },
+    overdone: { label: 'Executed past the BOQ', test: flagged('over_executed') },
+    given: { label: 'Given to contractors', test: (r: TrackerRow) => (r.contractor_cost ?? 0) > 0 },
+  })
   if (denied) return <p className="rounded-lg border border-border px-4 py-8 text-center text-sm text-muted-foreground">The tracker shows the contractor rates against ours, so it is for those who see the reports.</p>
   const columns: TableColumn<TrackerRow>[] = ([
     { id: 'group', header: 'Group', width: '6rem', cell: (r) => <span className={cn('font-mono text-xs', r.kind === 'section' && 'font-semibold')}>{r.group_code}</span> },
@@ -582,13 +610,14 @@ function TrackerView({ rows, flags, totals, loading, denied, prices }: { rows: T
   return (
     <div className="grid gap-4">
       <StatGrid>
-        <Stat label="No contractor yet" value={flags?.no_contractor ?? 0} tone={flags?.no_contractor ? 'warning' : undefined} loading={loading} />
-        <Stat label="Given past the BOQ" value={flags?.over_allotted ?? 0} tone={flags?.over_allotted ? 'danger' : undefined} loading={loading} />
-        <Stat label="Contractor rate above ours" value={flags?.loss ?? 0} tone={flags?.loss ? 'danger' : undefined} loading={loading} />
-        <Stat label="Executed past the BOQ" value={flags?.over_executed ?? 0} tone={flags?.over_executed ? 'danger' : undefined} loading={loading} />
-        <Stat label="Cost of what contractors have" value={compactINR(totals?.given_cost)} loading={loading} />
+        <Stat {...cards.card('nocontractor')} label="No contractor yet" value={flags?.no_contractor ?? 0} tone={flags?.no_contractor ? 'warning' : undefined} loading={loading} />
+        <Stat {...cards.card('overgiven')} label="Given past the BOQ" value={flags?.over_allotted ?? 0} tone={flags?.over_allotted ? 'danger' : undefined} loading={loading} />
+        <Stat {...cards.card('loss')} label="Contractor rate above ours" value={flags?.loss ?? 0} tone={flags?.loss ? 'danger' : undefined} loading={loading} />
+        <Stat {...cards.card('overdone')} label="Executed past the BOQ" value={flags?.over_executed ?? 0} tone={flags?.over_executed ? 'danger' : undefined} loading={loading} />
+        <Stat {...cards.card('given')} label="Cost of what contractors have" value={compactINR(totals?.given_cost)} loading={loading} />
       </StatGrid>
-      <DataTable label="BOQ tracker" rows={rows} columns={columns} rowKey={(r) => (r.key ?? r.kind) + r.group_code + r.description} loading={loading} empty="Nothing to track yet. Save the BOQ, then give its lines to contractors." rowClassName={(r) => (r.kind === 'section' ? 'bg-surface/60' : undefined)} />
+      {cards.note}
+      <DataTable label="BOQ tracker" rows={cards.of(rows)} columns={columns} rowKey={(r) => (r.key ?? r.kind) + r.group_code + r.description} loading={loading} empty="Nothing to track yet. Save the BOQ, then give its lines to contractors." rowClassName={(r) => (r.kind === 'section' ? 'bg-surface/60' : undefined)} />
     </div>
   )
 }

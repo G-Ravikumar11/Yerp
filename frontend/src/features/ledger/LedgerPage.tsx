@@ -17,7 +17,7 @@ export default function LedgerPage() {
   // The tab lives in the address, so a link can open one directly.
   const [params, setParams] = useSearchParams()
   const tab = (TABS.find((t) => t === params.get('tab')) ?? 'parties') as Tab
-  const setTab = (t: Tab) => setParams((p) => { const n = new URLSearchParams(p); if (t === 'parties') n.delete('tab'); else n.set('tab', t); return n }, { replace: true })
+  const setTab = (t: Tab) => setParams((p) => { const n = new URLSearchParams(p); if (t === 'parties') n.delete('tab'); else n.set('tab', t); n.delete('show'); return n }, { replace: true })
   // A project chosen on the Finance Dashboard narrows the party ledgers and the vouchers to that project.
   const job = Number(params.get('project')) || 0
   const projects = useProjects()

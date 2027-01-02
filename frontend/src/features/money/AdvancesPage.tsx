@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowDownLeft, ArrowUpRight, Download } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { DataTable, type TableColumn } from '@/components/data/DataTable'
@@ -12,6 +12,7 @@ import { PayModal } from './PayModal'
 import { useSession } from '@/lib/session'
 import { formatDate } from '@/lib/format'
 import { compactINR, formatINR } from '@/lib/utils'
+import { jump } from '@/components/data/cardViews'
 
 /**
  * Every rupee paid out ahead of the bill it is for, in one place and site by site: mobilisation advances to contractors
@@ -21,7 +22,8 @@ import { compactINR, formatINR } from '@/lib/utils'
 export default function AdvancesPage() {
   const { can } = useSession()
   const projects = useProjects()
-  const [job, setJob] = useState('')
+  const [params] = useSearchParams()
+  const [job, setJob] = useState(() => (Number(params.get('project')) ? String(Number(params.get('project'))) : ''))
   const q = useAdvances(Number(job) || 0)
   const d = q.data
   const s = d?.summary
@@ -80,25 +82,25 @@ export default function AdvancesPage() {
       />
       <div className="mb-4 w-72"><Select aria-label="Project" value={job} onChange={(e) => setJob(e.target.value)} placeholder="All projects" options={sites} /></div>
       <StatGrid className="xl:grid-cols-4">
-        <Stat label="Contractors (mobilisation)" value={compactINR(s?.contractors)} sub={s?.unsecured ? `${compactINR(s.unsecured)} with no guarantee` : 'Taken back from their RA bills'} tone={s?.unsecured ? 'warning' : undefined} loading={q.isPending} />
-        <Stat label="Suppliers" value={compactINR(s?.suppliers)} sub="Paid on account, set against their bills" loading={q.isPending} />
-        <Stat label="Contractors on account" value={compactINR(s?.on_account_contractors)} loading={q.isPending} />
-        <Stat label="Staff" value={compactINR(s?.staff)} sub="Advances, and cash held for site spending" loading={q.isPending} />
+        <Stat {...jump('adv-mobilisation')} label="Contractors (mobilisation)" value={compactINR(s?.contractors)} sub={s?.unsecured ? `${compactINR(s.unsecured)} with no guarantee` : 'Taken back from their RA bills'} tone={s?.unsecured ? 'warning' : undefined} loading={q.isPending} />
+        <Stat {...jump('adv-account')} label="Suppliers" value={compactINR(s?.suppliers)} sub="Paid on account, set against their bills" loading={q.isPending} />
+        <Stat {...jump('adv-account')} label="Contractors on account" value={compactINR(s?.on_account_contractors)} loading={q.isPending} />
+        <Stat {...jump('adv-staff')} label="Staff" value={compactINR(s?.staff)} sub="Advances, and cash held for site spending" loading={q.isPending} />
       </StatGrid>
 
-      <h2 className="mb-2 mt-2 text-base font-semibold">Contractor mobilisation advances</h2>
+      <h2 id="adv-mobilisation" className="mb-2 mt-2 scroll-mt-28 text-base font-semibold">Contractor mobilisation advances</h2>
       <DataTable
         label="Contractor mobilisation advances" rows={d?.mobilisation ?? []} columns={mobCols} rowKey={(r) => r.order_id} loading={q.isPending} className="mb-8"
         empty="No mobilisation advance is out. It is set on the work order's conditions and paid here once the order is approved."
       />
 
-      <h2 className="mb-2 text-base font-semibold">Paid on account to suppliers and contractors</h2>
+      <h2 id="adv-account" className="mb-2 scroll-mt-28 text-base font-semibold">Paid on account to suppliers and contractors</h2>
       <DataTable
         label="Paid on account" rows={d?.on_account ?? []} columns={accCols} rowKey={(r) => `${r.party_type}-${r.party}`} loading={q.isPending} className="mb-8"
         empty="Nothing paid ahead of a bill. Press Pay an advance to pay a supplier before the goods come."
       />
 
-      <h2 className="mb-2 text-base font-semibold">Staff</h2>
+      <h2 id="adv-staff" className="mb-2 scroll-mt-28 text-base font-semibold">Staff</h2>
       <DataTable
         label="Staff advances" rows={d?.staff ?? []} columns={accCols} rowKey={(r) => `s-${r.party}`} loading={q.isPending} className="mb-4"
         empty="No advance with any member of staff. Pay an advance with party type Staff; record it as returned when it comes back or is taken from salary (mode Adjustment)."

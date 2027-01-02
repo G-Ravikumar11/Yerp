@@ -1,7 +1,7 @@
 """The Today cards on Attendance: who is present, absent, and the average hours so far."""
 from datetime import datetime, timedelta
 
-from conftest import make_employee
+from conftest import make_employee, work_every_day
 
 
 def _day(emp_id, **kw):
@@ -13,6 +13,7 @@ def _day(emp_id, **kw):
 
 
 def test_a_late_person_is_present_and_hours_count_those_still_at_work(tenant):
+    work_every_day(tenant)                                  # nobody is absent on a Sunday
     late, done = make_employee(tenant), make_employee(tenant)
     make_employee(tenant)                                   # stayed away
     now = datetime.now()

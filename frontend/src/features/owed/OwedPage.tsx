@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { DataTable, type TableColumn } from '@/components/data/DataTable'
@@ -16,6 +16,7 @@ import { ReleaseModal } from './ReleaseModal'
 import { OutsideTab } from './OutsideTab'
 import { useOutside } from '@/api/outside'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
+import { useCardViews } from '@/components/data/cardViews'
 
 type Tab = 'owed' | 'owe' | 'retention' | 'outside'
 
@@ -47,14 +48,12 @@ function InTheirFavour({ parties, credits, who, favour }: { parties: PartyPositi
 
 export default function OwedPage() {
   const { can } = useSession()
-  const [params] = useSearchParams()
+  // The tab is in the address, so the deep links, Back and a refresh all land on it. What is past due stays chosen from
+  // one side to the other: the Finance Dashboard's overdue figure is both.
+  const [params, setParams] = useSearchParams()
   const asked = params.get('tab')
-  const [tab, setTab] = useState<Tab>(asked === 'owed' || asked === 'retention' || asked === 'outside' ? asked : 'owe')
-  // A link from elsewhere (the sidebar, an attention item) names its tab in the address; opening a different one
-  // while this page is already up - the two deep links share one route - still has to land on the one asked for.
-  useEffect(() => {
-    if (asked === 'owe' || asked === 'retention' || asked === 'owed' || asked === 'outside') setTab(asked)
-  }, [asked])
+  const tab: Tab = asked === 'owed' || asked === 'retention' || asked === 'outside' ? asked : 'owe'
+  const setTab = (t: Tab) => setParams((was) => { const p = new URLSearchParams(was); p.set('tab', t); if (p.get('show') !== 'overdue') p.delete('show'); return p }, { replace: true })
   const recv = useOwedReceivables()
   const pay = useOwedPayables()
   const ret = useRetentionPage()
@@ -68,9 +67,6 @@ export default function OwedPage() {
   const certify = useAction((a: { r: Release; comments: string }) => certifyRelease(a.r.id, a.comments), { invalidate: [owedKeys.all], onSuccess: () => setCertifying(null) })
   const canPay = can('bills.pay')
   const rules = usePaymentRules()
-  const rs = recv.data?.summary ?? {}
-  const ps = pay.data?.summary ?? {}
-  const t = ret.data?.summary
 
   const recvCols: TableColumn<Receivable>[] = [
     { id: 'no', header: 'Invoice', sort: (r) => r.number, cell: (r) => <div><span className="font-mono text-[13px] font-semibold">{r.number}</span><div className="text-xs text-muted-foreground">{r.kind}</div></div> },
@@ -157,7 +153,7 @@ export default function OwedPage() {
   ]
 
   // Site-wise: one project's bills and retention, out of everybody's.
-  const [site, setSite] = useState('')
+  const [site, setSite] = useState(() => params.get('site') ?? '')
   // Some lists name a project with its number in front ("JOB-0002 VIZAG SITE"), some by its name alone: one entry each.
   const siteOf = (p: string) => (p || '').replace(/^[A-Z0-9][A-Z0-9/-]*\d\s+/, '').trim()
   const sites = useMemo(() => [...new Set([...(recv.data?.rows ?? []), ...(pay.data?.rows ?? []), ...(ret.data?.positions ?? []), ...(outside.data?.rows ?? [])].map((r) => siteOf(r.project)).filter(Boolean))].sort(), [recv.data, pay.data, ret.data, outside.data])
@@ -165,6 +161,36 @@ export default function OwedPage() {
   const recvRows = onSite(recv.data?.rows)
   const payRows = onSite(pay.data?.rows)
   const positions = onSite(ret.data?.positions)
+  // With a project chosen the cards are that project's, as the lists under them are.
+  const sum = <T extends { outstanding: number }>(rows: T[], test: (r: T) => boolean = () => true) => rows.filter(test).reduce((n, r) => n + r.outstanding, 0)
+  const late = (r: { bucket: string }) => r.bucket !== 'Not due'
+  const old = (r: { bucket: string }) => r.bucket === '90+'
+  const rs: Record<string, number> = site ? { owed: sum(recvRows), overdue: sum(recvRows, late), over_90: sum(recvRows, old), worst_days: Math.max(0, ...recvRows.map((r) => r.days_overdue)) } : recv.data?.summary ?? {}
+  const ps: Record<string, number> = site ? { owed: sum(payRows), overdue: sum(payRows, late), over_90: sum(payRows, old), awaiting_approval: sum(payRows, (r) => !r.approved) } : pay.data?.summary ?? {}
+  const bal = (test: (p: Position) => boolean) => positions.filter(test).reduce((n, p) => n + p.balance, 0)
+  const orders = new Set(positions.map((p) => `${p.side} ${p.order_number}`))
+  const releases = (ret.data?.releases ?? []).filter((r) => !site || orders.has(`${r.side} ${r.order_number}`))
+  const t = site ? {
+    client_held: bal((p) => p.side === 'client'), client_on_finished: bal((p) => p.side === 'client' && p.finished), client_to_receive: sum(releases, (r) => r.side === 'client' && r.status !== 'CANCELLED'),
+    contractor_held: bal((p) => p.side === 'contractor'), contractor_dlp_over: bal((p) => p.side === 'contractor' && p.dlp_over),
+  } : ret.data?.summary
+  const owedCards = useCardViews({
+    overdue: { label: 'Past due', test: late },
+    old: { label: 'Over 90 days', test: old },
+    worst: { label: 'Worst debt', test: (r: Receivable) => r.days_overdue > 0 && r.days_overdue === rs.worst_days },
+  })
+  const oweCards = useCardViews({
+    overdue: { label: 'Past due', test: late },
+    approval: { label: 'Waiting on approval', test: (r: Payable) => !r.approved },
+    old: { label: 'Over 90 days', test: old },
+  })
+  const heldCards = useCardViews({
+    clients: { label: 'Client is holding', test: (p: Position) => p.side === 'client' && p.balance !== 0 },
+    contractors: { label: 'We hold from contractors', test: (p: Position) => p.side === 'contractor' && p.balance !== 0 },
+    finished: { label: 'On finished jobs', test: (p: Position) => p.side === 'client' && p.finished },
+    dueback: { label: 'Contractors due back', test: (p: Position) => p.side === 'contractor' && p.dlp_over },
+  })
+  const releaseCards = useCardViews({ toreceive: { label: 'Released, still to receive', test: (r: Release) => r.side === 'client' && r.status !== 'CANCELLED' && r.outstanding > 0 } })
   const siteTotal = tab === 'owed' ? recvRows.reduce((n, r) => n + r.outstanding, 0) : tab === 'owe' ? payRows.reduce((n, r) => n + r.outstanding, 0) : 0
   return (
     <>
@@ -179,23 +205,24 @@ export default function OwedPage() {
       {tab === 'owed' && (
         <>
           <StatGrid className="xl:grid-cols-4">
-            <Stat label="Owed to us" value={compactINR(rs.owed)} loading={recv.isPending} />
-            <Stat label="Past due" value={compactINR(rs.overdue)} tone={rs.overdue ? 'warning' : undefined} loading={recv.isPending} />
-            <Stat label="Over 90 days" value={compactINR(rs.over_90)} tone={rs.over_90 ? 'danger' : undefined} loading={recv.isPending} />
-            <Stat label="Worst debt" value={`${rs.worst_days ?? 0} days`} loading={recv.isPending} />
+            <Stat {...owedCards.all()} label="Owed to us" value={compactINR(rs.owed)} loading={recv.isPending} />
+            <Stat {...owedCards.card('overdue')} label="Past due" value={compactINR(rs.overdue)} tone={rs.overdue ? 'warning' : undefined} loading={recv.isPending} />
+            <Stat {...owedCards.card('old')} label="Over 90 days" value={compactINR(rs.over_90)} tone={rs.over_90 ? 'danger' : undefined} loading={recv.isPending} />
+            <Stat {...owedCards.card('worst')} label="Worst debt" value={`${rs.worst_days ?? 0} days`} loading={recv.isPending} />
           </StatGrid>
           <AgeingStrip buckets={recv.data?.buckets} total={rs.owed ?? 0} />
-          <DataTable label="Owed to us" rows={recvRows} columns={recvCols} rowKey={(r) => `${r.doc_type ?? 'inv'}-${r.id}`} loading={recv.isPending} empty="Nobody owes anything. Nothing to chase." />
+          {owedCards.note}
+          <DataTable label="Owed to us" rows={owedCards.of(recvRows)} columns={recvCols} rowKey={(r) => `${r.doc_type ?? 'inv'}-${r.id}`} loading={recv.isPending} empty="Nobody owes anything. Nothing to chase." />
           <InTheirFavour parties={recv.data?.parties ?? []} credits={recv.data?.credits ?? []} who="Client" favour="theirs" />
         </>
       )}
       {tab === 'owe' && (
         <>
           <StatGrid className="xl:grid-cols-4">
-            <Stat label="We owe" value={compactINR(ps.owed)} loading={pay.isPending} />
-            <Stat label="Past due" value={compactINR(ps.overdue)} tone={ps.overdue ? 'danger' : undefined} loading={pay.isPending} />
-            <Stat label="Waiting on approval" value={compactINR(ps.awaiting_approval)} loading={pay.isPending} />
-            <Stat label="Over 90 days" value={compactINR(ps.over_90)} loading={pay.isPending} />
+            <Stat {...oweCards.all()} label="We owe" value={compactINR(ps.owed)} loading={pay.isPending} />
+            <Stat {...oweCards.card('overdue')} label="Past due" value={compactINR(ps.overdue)} tone={ps.overdue ? 'danger' : undefined} loading={pay.isPending} />
+            <Stat {...oweCards.card('approval')} label="Waiting on approval" value={compactINR(ps.awaiting_approval)} loading={pay.isPending} />
+            <Stat {...oweCards.card('old')} label="Over 90 days" value={compactINR(ps.over_90)} loading={pay.isPending} />
           </StatGrid>
           {(ps.msme_overdue > 0 || ps.msme_due_soon > 0) && (
             <p role="alert" className="mb-4 rounded-lg border border-danger/30 bg-danger-soft/40 px-3 py-2 text-sm">
@@ -205,7 +232,8 @@ export default function OwedPage() {
             </p>
           )}
           <AgeingStrip buckets={pay.data?.buckets} total={ps.owed ?? 0} />
-          <DataTable label="We owe" rows={payRows} columns={payCols} rowKey={(r) => `${r.doc_type ?? 'b'}-${r.id}`} loading={pay.isPending} empty="Nothing outstanding." />
+          {oweCards.note}
+          <DataTable label="We owe" rows={oweCards.of(payRows)} columns={payCols} rowKey={(r) => `${r.doc_type ?? 'b'}-${r.id}`} loading={pay.isPending} empty="Nothing outstanding." />
           <InTheirFavour parties={pay.data?.parties ?? []} credits={pay.data?.credits ?? []} who="Party" favour="ours" />
         </>
       )}
@@ -213,18 +241,20 @@ export default function OwedPage() {
       {tab === 'retention' && (
         <>
           <StatGrid>
-            <Stat label="Client is holding" value={compactINR(t?.client_held)} loading={ret.isPending} />
-            <Stat label="On finished jobs" value={compactINR(t?.client_on_finished)} loading={ret.isPending} />
-            <Stat label="Released, still to receive" value={compactINR(t?.client_to_receive)} loading={ret.isPending} />
-            <Stat label="We hold from contractors" value={compactINR(t?.contractor_held)} loading={ret.isPending} />
-            <Stat label="Contractors due back" value={compactINR(t?.contractor_dlp_over)} tone={t?.contractor_dlp_over ? 'warning' : undefined} loading={ret.isPending} />
+            <Stat {...heldCards.card('clients')} label="Client is holding" value={compactINR(t?.client_held)} loading={ret.isPending} />
+            <Stat {...heldCards.card('finished')} label="On finished jobs" value={compactINR(t?.client_on_finished)} loading={ret.isPending} />
+            <Stat {...releaseCards.card('toreceive')} label="Released, still to receive" value={compactINR(t?.client_to_receive)} loading={ret.isPending} />
+            <Stat {...heldCards.card('contractors')} label="We hold from contractors" value={compactINR(t?.contractor_held)} loading={ret.isPending} />
+            <Stat {...heldCards.card('dueback')} label="Contractors due back" value={compactINR(t?.contractor_dlp_over)} tone={t?.contractor_dlp_over ? 'warning' : undefined} loading={ret.isPending} />
           </StatGrid>
+          {heldCards.note}
           <h2 className="mb-3 text-lg font-semibold">Held by clients</h2>
-          <DataTable label="Retention held by clients" rows={positions.filter((p) => p.side === 'client')} columns={posCols(false)} rowKey={(p) => `c-${p.order_id}`} loading={ret.isPending} empty="Nothing held back yet. Retention appears once a bill is certified." className="mb-8" />
+          <DataTable label="Retention held by clients" rows={heldCards.of(positions).filter((p) => p.side === 'client')} columns={posCols(false)} rowKey={(p) => `c-${p.order_id}`} loading={ret.isPending} empty="Nothing held back yet. Retention appears once a bill is certified." className="mb-8" />
           <h2 className="mb-3 text-lg font-semibold">Held by us, from contractors</h2>
-          <DataTable label="Retention held from contractors" rows={positions.filter((p) => p.side === 'contractor')} columns={posCols(true)} rowKey={(p) => `g-${p.order_id}`} loading={ret.isPending} empty="No contractor has retention with us." className="mb-8" />
+          <DataTable label="Retention held from contractors" rows={heldCards.of(positions).filter((p) => p.side === 'contractor')} columns={posCols(true)} rowKey={(p) => `g-${p.order_id}`} loading={ret.isPending} empty="No contractor has retention with us." className="mb-8" />
+          {releaseCards.note}
           <h2 className="mb-3 text-lg font-semibold">Releases</h2>
-          <DataTable label="Retention releases" rows={ret.data?.releases ?? []} columns={relCols} rowKey={(r) => r.id} loading={ret.isPending} empty="No retention released yet." />
+          <DataTable label="Retention releases" rows={releaseCards.of(releases)} columns={relCols} rowKey={(r) => r.id} loading={ret.isPending} empty="No retention released yet." />
         </>
       )}
 

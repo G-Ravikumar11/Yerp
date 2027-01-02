@@ -110,12 +110,12 @@ function SitePricing({ siteId }: { siteId: number }) {
   return (
     <div className="grid gap-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <Stat label="Priced BOQ lines" value={s.lines} sub={data.boq ? `${data.boq.number} · ${data.boq.revision}` : undefined} />
+        <Stat onClick={() => { setStatus(''); setSearch('') }} label="Priced BOQ lines" value={s.lines} sub={data.boq ? `${data.boq.number} · ${data.boq.revision}` : undefined} />
         <Stat label="Unmapped" value={s.unmapped} tone={s.unmapped ? 'danger' : undefined} onClick={() => setStatus(status === 'Unmapped' ? '' : 'Unmapped')} active={status === 'Unmapped'} />
         <Stat label="Pending" value={s.pending} tone={s.pending ? 'warning' : undefined} onClick={() => setStatus(status === 'Pending' ? '' : 'Pending')} active={status === 'Pending'} />
         <Stat label="Draft" value={s.draft} onClick={() => setStatus(status === 'Draft' ? '' : 'Draft')} active={status === 'Draft'} />
         <Stat label="Finalised" value={s.finalized + s.changed} tone="success" sub={s.changed ? `${s.changed} master default changed` : undefined} onClick={() => setStatus(status === 'Finalized' ? '' : 'Finalized')} active={status === 'Finalized'} />
-        <Stat label="Amount at site rates" value={formatINR(s.amount)} sub={s.rate_only ? `${s.rate_only} rate-only, not counted` : undefined} />
+        <Stat onClick={() => { setStatus(''); setSearch('') }} label="Amount at site rates" value={formatINR(s.amount)} sub={s.rate_only ? `${s.rate_only} rate-only, not counted` : undefined} />
       </div>
 
       {!data.boq ? (

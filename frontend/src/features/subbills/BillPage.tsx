@@ -15,6 +15,7 @@ import { useSession } from '@/lib/session'
 import { ApiError } from '@/lib/api'
 import { formatDate, formatQty } from '@/lib/format'
 import { cn, formatINR, formatRate } from '@/lib/utils'
+import { jump, jumpTarget } from '@/components/data/cardViews'
 
 export default function BillPage() {
   const { id } = useParams()
@@ -217,15 +218,15 @@ function BillView({ bill, reseed }: { bill: SubBill; reseed: () => void }) {
       )}
 
       <StatGrid className="lg:grid-cols-4 xl:grid-cols-4">
-        <Stat label="Previously billed" value={formatINR(bill.previously_billed)} />
-        <Stat label="This bill" value={formatINR(bill.this_bill)} />
-        <Stat label="Billed up to date" value={formatINR(bill.gross_to_date)} />
-        <Stat label="Net payable" value={formatINR(bill.net_payable)} sub={bill.amount_in_words} />
+        <Stat to={`/subcontractors/ra-bills?order=${bill.order_id}`} label="Previously billed" value={formatINR(bill.previously_billed)} />
+        <Stat {...jump('bill-lines')} label="This bill" value={formatINR(bill.this_bill)} />
+        <Stat to={`/subcontractors/ra-bills?order=${bill.order_id}`} label="Billed up to date" value={formatINR(bill.gross_to_date)} />
+        <Stat {...jump('bill-certificate')} label="Net payable" value={formatINR(bill.net_payable)} sub={bill.amount_in_words} />
       </StatGrid>
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="min-w-0 space-y-5 lg:col-span-2">
-          <div>
+          <div {...jumpTarget('bill-lines')}>
             <h2 className="mb-3 text-lg font-semibold">What is being claimed</h2>
             <DataTable
               label="Bill lines"
@@ -323,7 +324,7 @@ function BillView({ bill, reseed }: { bill: SubBill; reseed: () => void }) {
         </div>
 
         <div className="min-w-0 space-y-5">
-          <Card>
+          <Card {...jumpTarget('bill-certificate')}>
             <CardHeader>
               <CardTitle>Certificate of payment</CardTitle>
               {bill.order_detail && (

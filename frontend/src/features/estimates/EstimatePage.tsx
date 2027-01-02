@@ -12,6 +12,7 @@ import { useSession } from '@/lib/session'
 import { formatINR } from '@/lib/utils'
 import { ESTIMATE_TONE } from './EstimatesPage'
 import { RateAnalysisModal } from './RateAnalysisModal'
+import { jump } from '@/components/data/cardViews'
 
 type Act = 'submit' | 'win' | 'lose' | 'reopen' | 'withdraw'
 
@@ -120,11 +121,12 @@ export default function EstimatePage() {
       </div>
 
       <StatGrid className="xl:grid-cols-3">
-        <Stat label="It will cost" value={formatINR(e.cost_total)} />
-        <Stat label="We ask" value={formatINR(e.quoted_total)} />
-        <Stat label="Margin" value={formatINR(e.margin_amount)} sub={`${e.margin_percent}%`} tone={e.margin_amount < 0 ? 'danger' : undefined} />
+        <Stat {...jump('estimate-items')} label="It will cost" value={formatINR(e.cost_total)} />
+        <Stat {...jump('estimate-items')} label="We ask" value={formatINR(e.quoted_total)} />
+        <Stat {...jump('estimate-items')} label="Margin" value={formatINR(e.margin_amount)} sub={`${e.margin_percent}%`} tone={e.margin_amount < 0 ? 'danger' : undefined} />
       </StatGrid>
 
+      <div id="estimate-items" className="scroll-mt-28" />
       <DataTable label="Estimate items" rows={e.items} columns={columns} rowKey={(it) => it.id} empty="No items yet. Add the BOQ items from the tender." />
 
       {!locked && (

@@ -22,6 +22,7 @@ import { EntryDetail, calcSummary } from './EntryDetail'
 import { MeasureModal } from './MeasureModal'
 import { QuickMeasure, type QuickMeasureHandle } from './QuickMeasure'
 import { WorkOrderPicker } from './WorkOrderPicker'
+import { useCardViews } from '@/components/data/cardViews'
 
 /** The work order the person was last measuring, so the book opens where they left off. */
 const LAST = 'yerp.mb.order'
@@ -180,6 +181,12 @@ export default function MeasurementBookPage() {
     status: progress,
   })
   const s = book.data?.summary
+  const cards = useCardViews({
+    measured: { label: 'Work measured', test: (l: MbLine) => !l.is_header && (l.measured_to_date ?? 0) > 0 },
+    unbilled: { label: 'Measured, not billed', test: (l: MbLine) => !l.is_header && (l.unbilled ?? 0) > 0 },
+    held: { label: 'Held back', test: (l: MbLine) => !l.is_header && (l.held ?? 0) > 0 },
+    over: { label: 'Items over the order', test: (l: MbLine) => !l.is_header && (l.over_measured ?? 0) > 0 },
+  }, itemFilters.clear)
   // Releases and holds go before the measurements they were held from, so a large clearing is never refused halfway.
   const kindOf = new Map(entries.map((e) => [e.id, e.kind ?? '']))
   const rank = (id: number) => ({ release: 0, hold: 1 } as Record<string, number>)[kindOf.get(id) ?? ''] ?? 2
@@ -419,18 +426,19 @@ export default function MeasurementBookPage() {
       {chosen > 0 && (
         <>
           <StatGrid className="lg:grid-cols-5 xl:grid-cols-5">
-            <Stat label="Order value" value={compactINR(s?.ordered_value)} loading={book.isPending} />
-            <Stat label="Work measured" value={compactINR(s?.measured_value)} loading={book.isPending} />
-            <Stat label="Measured, not billed" value={compactINR(s?.unbilled_value)} loading={book.isPending} />
-            <Stat label="Held back" value={compactINR(s?.held_value)} tone={s?.held_value ? 'warning' : undefined} loading={book.isPending} />
-            <Stat label="Items over the order" value={s?.lines_over_measured ?? 0} tone={s?.lines_over_measured ? 'danger' : undefined} loading={book.isPending} />
+            <Stat {...cards.all()} label="Order value" value={compactINR(s?.ordered_value)} loading={book.isPending} />
+            <Stat {...cards.card('measured')} label="Work measured" value={compactINR(s?.measured_value)} loading={book.isPending} />
+            <Stat {...cards.card('unbilled')} label="Measured, not billed" value={compactINR(s?.unbilled_value)} loading={book.isPending} />
+            <Stat {...cards.card('held')} label="Held back" value={compactINR(s?.held_value)} tone={s?.held_value ? 'warning' : undefined} loading={book.isPending} />
+            <Stat {...cards.card('over')} label="Items over the order" value={s?.lines_over_measured ?? 0} tone={s?.lines_over_measured ? 'danger' : undefined} loading={book.isPending} />
           </StatGrid>
 
           <BookAnalysis key={chosen} orderId={chosen} />
 
           <h2 className="mb-3 text-lg font-semibold">Items on the order - measure each one</h2>
           <FilterBar filters={itemFilters} placeholder="Search by item code, activity or words..." />
-          <DataTable label="Items on the order" rows={itemFilters.filtered} columns={itemColumns} rowKey={(l) => l.item_id} loading={book.isPending} empty={itemFilters.active ? 'No item matches those filters.' : 'This order has no schedule lines.'} className="mb-8" />
+          {cards.note}
+          <DataTable label="Items on the order" rows={cards.of(itemFilters.filtered)} columns={itemColumns} rowKey={(l) => l.item_id} loading={book.isPending} empty={itemFilters.active ? 'No item matches those filters.' : 'This order has no schedule lines.'} className="mb-8" />
 
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold">Measurement entries</h2>

@@ -3,6 +3,7 @@ import { DataTable, type TableColumn } from '@/components/data/DataTable'
 import { Stat, StatGrid } from '@/components/ui'
 import { formatDate } from '@/lib/format'
 import { useManHours, type Incident, type ManHours } from '@/api/safety'
+import { jump, jumpTarget } from '@/components/data/cardViews'
 
 const DAY = 86_400_000
 const SERIOUS = ['Lost time injury', 'Fatality']
@@ -61,23 +62,23 @@ export function SafeDays({ job, incidents, loading }: { job: number; incidents: 
         <p className="mt-2 text-[13px] text-muted-foreground">{m ? `${n(m.total_hours)} man-hours worked in all: ${n(m.contractor_hours)} by contractors' labour (site diaries) and ${n(m.staff_hours)} by staff (attendance), over ${m.days_recorded} recorded days.` : ''}</p>
       </section>
       <StatGrid className="xl:grid-cols-4">
-        <Stat label="LTIFR" value={rate(m?.ltifr)} sub="Lost-time injuries per million man-hours" loading={h.isPending} />
-        <Stat label="Severity rate" value={rate(m?.severity_rate)} sub={m ? `${m.days_lost} days lost, per million man-hours` : undefined} loading={h.isPending} />
-        <Stat label="Recordable injury rate" value={rate(m?.recordable_rate)} sub={m ? `${m.recordable} recordable, per million man-hours` : undefined} loading={h.isPending} />
-        <Stat label="Man-hours this month" value={n(m?.this_month_hours ?? 0)} loading={h.isPending} />
+        <Stat {...jump('safe-months')} label="LTIFR" value={rate(m?.ltifr)} sub="Lost-time injuries per million man-hours" loading={h.isPending} />
+        <Stat {...jump('safe-months')} label="Severity rate" value={rate(m?.severity_rate)} sub={m ? `${m.days_lost} days lost, per million man-hours` : undefined} loading={h.isPending} />
+        <Stat {...jump('safe-months')} label="Recordable injury rate" value={rate(m?.recordable_rate)} sub={m ? `${m.recordable} recordable, per million man-hours` : undefined} loading={h.isPending} />
+        <Stat {...jump('safe-months')} label="Man-hours this month" value={n(m?.this_month_hours ?? 0)} loading={h.isPending} />
       </StatGrid>
       <StatGrid>
-        <Stat label="Days without a lost-time injury" value={shown(sinceInjury)} tone={sinceInjury === 0 ? 'danger' : undefined} loading={loading} />
-        <Stat label="Days since the last incident" value={shown(sinceAny)} sub={last ? `${last.kind}, ${formatDate(last.happened_on)}` : undefined} tone={sinceAny === 0 ? 'danger' : undefined} loading={loading} />
-        <Stat label="Longest safe run" value={m ? `${n(m.best_run_hours)} hrs` : shown(best)} sub={best === null ? 'man-hours in a row' : `${best} days in a row at best`} loading={loading} />
+        <Stat {...jump('safe-runs')} label="Days without a lost-time injury" value={shown(sinceInjury)} tone={sinceInjury === 0 ? 'danger' : undefined} loading={loading} />
+        <Stat to="/projects/safety?view=safety" label="Days since the last incident" value={shown(sinceAny)} sub={last ? `${last.kind}, ${formatDate(last.happened_on)}` : undefined} tone={sinceAny === 0 ? 'danger' : undefined} loading={loading} />
+        <Stat {...jump('safe-runs')} label="Longest safe run" value={m ? `${n(m.best_run_hours)} hrs` : shown(best)} sub={best === null ? 'man-hours in a row' : `${best} days in a row at best`} loading={loading} />
       </StatGrid>
-      <section>
+      <section {...jumpTarget('safe-months')}>
         <h2 className="mb-2 text-base font-semibold">Month by month</h2>
         <DataTable label="Man-hours by month" rows={m?.by_month ?? []} columns={months} rowKey={(r) => r.month} loading={h.isPending}
           empty="No hours recorded yet. Man-hours come from the labour on each site diary and the hours staff clock on site." />
         <p className="mt-2 text-xs text-muted-foreground">A day with no site diary counts no contractor hours, so the figure is only as full as the diaries. Rates per 1,000,000 man-hours; a lost-time injury is one recorded as such, a fatality, or any injury that cost a day or more off work.</p>
       </section>
-      <section>
+      <section {...jumpTarget('safe-runs')}>
         <h2 className="mb-2 text-base font-semibold">What ended each safe run</h2>
         <DataTable label="What ended each safe run" rows={runs} columns={columns} rowKey={(r) => r.incident.id} loading={loading} empty="No lost-time injury has been recorded. Every day so far has been a safe one." />
       </section>

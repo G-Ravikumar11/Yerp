@@ -5,6 +5,7 @@ import { Badge, Button, Select, Stat, StatGrid } from '@/components/ui'
 import { useConsumption, type Consumption } from '@/api/stock'
 import { useBoqs } from '@/api/boq'
 import { formatINR } from '@/lib/utils'
+import { useCardViews } from '@/components/data/cardViews'
 
 type Line = Consumption['lines'][number]
 
@@ -17,6 +18,12 @@ export default function BudgetUsePage() {
   const wo = pick || list[0]?.id || 0
   const q = useConsumption(wo)
   const s = q.data?.summary
+  const cards = useCardViews({
+    planned: { label: 'Costed in the budget', test: (l: Line) => l.planned_qty > 0 },
+    drawn: { label: 'Drawn from the store', test: (l: Line) => l.issued_qty > 0 },
+    over: { label: 'Over-consumed', test: (l: Line) => l.over_consumed },
+    unplanned: { label: 'Never budgeted', test: (l: Line) => l.unplanned },
+  })
   const columns: TableColumn<Line>[] = [
     { id: 'item', header: 'Item', cell: (l) => <div><span className="font-mono font-semibold">{l.item_code}</span><div className="text-xs text-muted-foreground">{l.item_name}</div></div> },
     { id: 'plan', header: 'Costed', align: 'right', cell: (l) => l.planned_qty },
@@ -32,13 +39,14 @@ export default function BudgetUsePage() {
         <Button variant="outline" className="ml-auto" onClick={() => window.print()}><Printer /> Print</Button>
       </div>
       <StatGrid>
-        <Stat label="Costed on" value={formatINR(s?.planned_value ?? 0)} loading={q.isPending && wo > 0} />
-        <Stat label="Actually drawn" value={formatINR(s?.issued_value ?? 0)} loading={q.isPending && wo > 0} />
-        <Stat label="Difference" value={formatINR(s?.variance_value ?? 0)} loading={q.isPending && wo > 0} />
-        <Stat label="Items over-consumed" value={s?.lines_over_consumed ?? 0} tone={s?.lines_over_consumed ? 'warning' : undefined} loading={q.isPending && wo > 0} />
-        <Stat label="Never budgeted" value={s?.unplanned_items ?? 0} tone={s?.unplanned_items ? 'danger' : undefined} loading={q.isPending && wo > 0} />
+        <Stat {...cards.card('planned')} label="Costed on" value={formatINR(s?.planned_value ?? 0)} loading={q.isPending && wo > 0} />
+        <Stat {...cards.card('drawn')} label="Actually drawn" value={formatINR(s?.issued_value ?? 0)} loading={q.isPending && wo > 0} />
+        <Stat {...cards.all()} label="Difference" value={formatINR(s?.variance_value ?? 0)} loading={q.isPending && wo > 0} />
+        <Stat {...cards.card('over')} label="Items over-consumed" value={s?.lines_over_consumed ?? 0} tone={s?.lines_over_consumed ? 'warning' : undefined} loading={q.isPending && wo > 0} />
+        <Stat {...cards.card('unplanned')} label="Never budgeted" value={s?.unplanned_items ?? 0} tone={s?.unplanned_items ? 'danger' : undefined} loading={q.isPending && wo > 0} />
       </StatGrid>
-      <DataTable label="Consumption" rows={q.data?.lines ?? []} columns={columns} rowKey={(l) => l.item_code} loading={q.isPending && wo > 0} empty="Nothing in the BOQ's budget or drawn for its project yet." />
+      {cards.note}
+      <DataTable label="Consumption" rows={cards.of(q.data?.lines ?? [])} columns={columns} rowKey={(l) => l.item_code} loading={q.isPending && wo > 0} empty="Nothing in the BOQ's budget or drawn for its project yet." />
     </>
   )
 }

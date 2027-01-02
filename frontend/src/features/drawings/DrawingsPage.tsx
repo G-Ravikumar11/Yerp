@@ -15,6 +15,7 @@ import { formatDate } from '@/lib/format'
 import { AddDrawingModal, HistoryModal, RevisionModal } from './DrawingModals'
 import { Plan3DModal } from './Plan3DModal'
 import { TakeoffModal } from './TakeoffModal'
+import { useCardViews } from '@/components/data/cardViews'
 
 const tone = (s: string) => (s === 'Good for construction' ? 'success' : s === 'For approval' ? 'warning' : 'neutral') as 'success' | 'warning' | 'neutral'
 
@@ -55,10 +56,14 @@ export default function DrawingsPage() {
   const [view3d, setView3d] = useState<Drawing | null>(null)
   const [takeoff, setTakeoff] = useState<Drawing | null>(null)
   const words = search.toLowerCase()
+  const cards = useCardViews({
+    gfc: { label: 'Good for construction', test: (w: Drawing) => !!w.good_for_construction },
+    awaiting: { label: 'Awaiting approval', test: (w: Drawing) => w.status === 'For approval' },
+  }, () => { setSearch(''); setDisc(''); setStatus('') })
   // In the order the sheets were added, each with its serial number; a filter hides rows but never renumbers them.
   const inOrder = (d?.drawings ?? []).slice().sort((a, b) => a.id - b.id)
   const serial = new Map(inOrder.map((w, i) => [w.id, i + 1]))
-  const rows = inOrder.filter((w) => (!words || `${w.number} ${w.title}`.toLowerCase().includes(words)) && (!disc || w.discipline === disc) && (!status || (status === 'none' ? !w.current_revision : w.status === status)))
+  const rows = cards.of(inOrder).filter((w) => (!words || `${w.number} ${w.title}`.toLowerCase().includes(words)) && (!disc || w.discipline === disc) && (!status || (status === 'none' ? !w.current_revision : w.status === status)))
   const removeRow = (id: number) =>
     qc.setQueryData<DrawingRegister>(['drawings', 'register', job], (old) =>
       old ? { ...old, drawings: old.drawings.filter((w) => w.id !== id), summary: { ...old.summary, drawings: old.summary.drawings - 1 } } : old,
@@ -98,9 +103,9 @@ export default function DrawingsPage() {
       <PageHeader eyebrow="Projects" title="Drawings" description="Every sheet and every revision, with the one to build to marked." actions={can('workorders.manage') && <Button disabled={!job} onClick={() => setAdding(true)}><Plus /> Drawing</Button>} />
       <div className="mb-6"><ProjectPicker value={job} onChange={setJob} id="drw-job" /></div>
       <StatGrid className="lg:grid-cols-3 xl:grid-cols-3">
-            <Stat label="Drawings" value={d?.summary.drawings ?? 0} loading={q.isPending && job > 0} />
-            <Stat label="Good for construction" value={d?.summary.gfc ?? 0} loading={q.isPending && job > 0} />
-            <Stat label="Awaiting approval" value={d?.summary.awaiting ?? 0} loading={q.isPending && job > 0} />
+            <Stat {...cards.all()} label="Drawings" value={d?.summary.drawings ?? 0} loading={q.isPending && job > 0} />
+            <Stat {...cards.card('gfc')} label="Good for construction" value={d?.summary.gfc ?? 0} loading={q.isPending && job > 0} />
+            <Stat {...cards.card('awaiting')} label="Awaiting approval" value={d?.summary.awaiting ?? 0} loading={q.isPending && job > 0} />
           </StatGrid>
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <div className="w-64"><Input aria-label="Search" placeholder="Search number or title" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
@@ -108,6 +113,7 @@ export default function DrawingsPage() {
             <div className="w-52"><Select aria-label="Status" value={status} placeholder="Every status" onChange={(e) => setStatus(e.target.value)} options={[...(d?.statuses ?? []), 'No sheet yet'].map((x) => ({ value: x === 'No sheet yet' ? 'none' : x, label: x }))} /></div>
             <span className="text-[13px] text-muted-foreground">{rows.length} of {d?.drawings.length ?? 0}</span>
           </div>
+          {cards.note}
           <DataTable label="Drawings" rows={rows} columns={columns} rowKey={(w) => w.id} loading={q.isPending && job > 0} empty={d?.drawings.length ? 'No drawing matches the filters.' : 'No drawings on the register. Add each sheet by its number, then its revisions as they arrive.'} />
       <AddDrawingModal job={job} disciplines={d?.disciplines ?? []} open={adding} onClose={() => setAdding(false)} onAdded={(id, number) => { setAdding(false); setRevising(d?.drawings.find((w) => w.id === id) ?? ({ id, number, title: '', discipline: '', current_revision: '', revisions: 0, status: '', received_on: '', current_file_id: null } as Drawing)) }} />
       <RevisionModal drawing={revising} statuses={d?.statuses ?? []} onClose={() => setRevising(null)} />

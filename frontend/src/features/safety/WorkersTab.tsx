@@ -12,6 +12,7 @@ import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatDate, today } from '@/lib/format'
 import { apiUrl } from '@/lib/api'
+import { useCardViews } from '@/components/data/cardViews'
 
 /** The worker's screening, filled in on the paper form, as a PDF. */
 const workerPdf = (id: number) => apiUrl(`/api/workers/${id}/document.pdf`)
@@ -29,6 +30,7 @@ export function WorkersTab() {
   const s = d?.summary
   const remove = useAction((w: Worker) => removeWorker(w.id), { invalidate: [workerKeys.all], onSuccess: () => setRemoving(null) })
 
+  const cards = useCardViews({ nomedical: { label: 'Without a medical certificate', test: (w: Worker) => !w.medical.length } })
   const columns: TableColumn<Worker>[] = [
     { id: 'sn', header: 'S.No.', width: '4rem', cell: (w) => <span className="tabular text-muted-foreground">{(d?.workers.indexOf(w) ?? 0) + 1}</span> },
     {
@@ -90,8 +92,8 @@ export function WorkersTab() {
         <Button className="ml-auto" disabled={!job} title={job ? undefined : 'Pick a project first'} onClick={() => setScreening(true)}><UserPlus /> Add worker</Button>
       </div>
       <StatGrid className="lg:grid-cols-2 xl:grid-cols-2">
-        <Stat label="Workers added" value={s?.workers ?? 0} loading={q.isPending} />
-        <Stat label="Without a medical certificate" value={s?.without_medical ?? 0} tone={s?.without_medical ? 'warning' : undefined} loading={q.isPending} />
+        <Stat {...cards.all()} label="Workers added" value={s?.workers ?? 0} loading={q.isPending} />
+        <Stat {...cards.card('nomedical')} label="Without a medical certificate" value={s?.without_medical ?? 0} tone={s?.without_medical ? 'warning' : undefined} loading={q.isPending} />
       </StatGrid>
       {d && d.workers.length > 0 && (
         <div className="mb-4 flex flex-wrap gap-2" aria-label="Workers by trade">
@@ -102,7 +104,8 @@ export function WorkersTab() {
           ))}
         </div>
       )}
-      <DataTable label="Workers" rows={d?.workers ?? []} columns={columns} rowKey={(w) => w.id} loading={q.isPending} empty={job ? 'Nobody screened on this project yet. Screen each worker before they start.' : 'Nobody screened yet. Pick a project and screen each worker before they start.'} />
+      {cards.note}
+      <DataTable label="Workers" rows={cards.of(d?.workers ?? [])} columns={columns} rowKey={(w) => w.id} loading={q.isPending} empty={job ? 'Nobody screened on this project yet. Screen each worker before they start.' : 'Nobody screened yet. Pick a project and screen each worker before they start.'} />
 
       <ScreeningModal job={job} trades={d?.trades ?? []} minAge={d?.min_age ?? 18} sexes={d?.sexes ?? []} maritalStatuses={d?.marital_statuses ?? []} open={screening} onClose={() => setScreening(false)} />
       <WorkerDetailModal worker={viewing} open={!!viewing} onClose={() => setViewing(null)} />

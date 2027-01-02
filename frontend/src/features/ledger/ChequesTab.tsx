@@ -8,12 +8,22 @@ import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatDate, today } from '@/lib/format'
 import { compactINR, formatINR } from '@/lib/utils'
+import { useCardViews } from '@/components/data/cardViews'
 
 const TONE: Record<ChequeStatus, 'warning' | 'success' | 'danger' | 'neutral' | 'ember'> = {
   PENDING: 'warning', CLEARED: 'success', STALE: 'ember', BOUNCED: 'danger', CANCELLED: 'neutral',
 }
 const LABEL: Record<ChequeStatus, string> = { PENDING: 'Not presented yet', CLEARED: 'Cleared', STALE: 'Stale (over 3 months)', BOUNCED: 'Bounced', CANCELLED: 'Cancelled' }
-const FILTERS = [{ value: '', label: 'All' }, { value: 'PENDING', label: 'Pending' }, { value: 'STALE', label: 'Stale' }, { value: 'BOUNCED', label: 'Bounced' }]
+const notCleared = (c: Cheque) => c.status === 'PENDING' || c.status === 'STALE'
+const VIEWS = {
+  issued: { label: 'Issued, not presented', test: (c: Cheque) => notCleared(c) && c.direction === 'OUT' },
+  received: { label: 'Received, not credited', test: (c: Cheque) => notCleared(c) && c.direction === 'IN' },
+  pending: { label: 'Pending', test: (c: Cheque) => c.status === 'PENDING' },
+  stale: { label: 'Stale', test: (c: Cheque) => c.status === 'STALE' },
+  bounced: { label: 'Bounced', test: (c: Cheque) => c.status === 'BOUNCED' },
+}
+const FILTERS = [{ value: '', label: 'All' }, { value: 'pending', label: 'Pending' }, { value: 'stale', label: 'Stale' }, { value: 'bounced', label: 'Bounced' }] as const
+type Filter = (typeof FILTERS)[number]['value']
 
 /**
  * Every cheque written or received, and where it stands. A cheque written more than three months ago and never
@@ -22,8 +32,10 @@ const FILTERS = [{ value: '', label: 'All' }, { value: 'PENDING', label: 'Pendin
  */
 export function ChequesTab() {
   const { can } = useSession()
-  const [filter, setFilter] = useState('')
-  const q = useCheques(filter)
+  // The whole register in one read: the tabs and the cards narrow it here, so the figures above never change with the tab.
+  const q = useCheques('')
+  const cards = useCardViews(VIEWS)
+  const filter: Filter = FILTERS.find((f) => f.value === cards.show)?.value ?? ''
   const [on, setOn] = useState<Record<number, string>>({})
   const [bouncing, setBouncing] = useState<Cheque | null>(null)
   const done = { invalidate: [recoKeys.all, ledgerKeys.all, ['owed']] }
@@ -54,13 +66,14 @@ export function ChequesTab() {
   return (
     <>
       <StatGrid className="xl:grid-cols-4">
-        <Stat label="Issued, not presented" value={compactINR(s?.issued_pending)} loading={q.isPending} />
-        <Stat label="Received, not credited" value={compactINR(s?.received_pending)} loading={q.isPending} />
-        <Stat label="Stale" value={s?.stale ?? 0} tone={s?.stale ? 'warning' : undefined} sub="over 3 months: cancel and write again" loading={q.isPending} />
-        <Stat label="Bounced" value={s?.bounced ?? 0} tone={s?.bounced ? 'danger' : undefined} loading={q.isPending} />
+        <Stat {...cards.card('issued')} label="Issued, not presented" value={compactINR(s?.issued_pending)} loading={q.isPending} />
+        <Stat {...cards.card('received')} label="Received, not credited" value={compactINR(s?.received_pending)} loading={q.isPending} />
+        <Stat {...cards.card('stale')} label="Stale" value={s?.stale ?? 0} tone={s?.stale ? 'warning' : undefined} sub="over 3 months: cancel and write again" loading={q.isPending} />
+        <Stat {...cards.card('bounced')} label="Bounced" value={s?.bounced ?? 0} tone={s?.bounced ? 'danger' : undefined} loading={q.isPending} />
       </StatGrid>
-      <div className="mb-3 max-w-md"><Tabs label="Cheques" value={filter} onChange={setFilter} items={FILTERS} /></div>
-      <DataTable label="Cheque register" rows={q.data?.cheques ?? []} columns={columns} rowKey={(c) => c.id} loading={q.isPending}
+      <div className="mb-3 max-w-md"><Tabs label="Cheques" value={filter} onChange={cards.go} items={FILTERS} /></div>
+      {cards.note}
+      <DataTable label="Cheque register" rows={cards.of(q.data?.cheques ?? [])} columns={columns} rowKey={(c) => c.id} loading={q.isPending}
         empty="No cheques yet. A payment or receipt made by cheque shows here." />
       <ConfirmDialog open={!!bouncing} onOpenChange={(o) => !o && setBouncing(null)} title={`Cheque ${bouncing?.reference ?? ''} bounced?`}
         description={bouncing ? `${formatINR(bouncing.amount)} from ${bouncing.party_name}. The receipt is voided and what it settled is owed again.` : undefined}

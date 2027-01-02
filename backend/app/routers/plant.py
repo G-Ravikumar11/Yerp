@@ -686,7 +686,9 @@ def list_maintenance(request: Request, asset_id: int = 0, status: str = "", date
         q = q.filter(S.status.in_(("Requested", "Scheduled", "In progress")))
     elif status:
         q = q.filter(S.status == status)
-    rows = [s for s in q.order_by(S.id.desc()).limit(2000).all() if in_range(s.reported_on or s.service_on, date_from[:10], date_to[:10])]
+    # Jobs done are dated by the day they were done, as their cost is: the dashboard's maintenance expenditure opens this list.
+    dated = lambda s: (s.completed_on or s.service_on) if status == "Completed" else (s.reported_on or s.service_on)
+    rows = [s for s in q.order_by(S.id.desc()).limit(2000).all() if in_range(dated(s), date_from[:10], date_to[:10])]
     assets = {a.id: a for a in db.query(models.DBAsset).filter(models.DBAsset.client_id == client.id).all()}
     return {"maintenance": [maint_dict(s, assets) for s in rows], "kinds": list(MAINT_KINDS), "priorities": list(PRIORITIES)}
 

@@ -13,6 +13,7 @@ import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { BillFromReceipt } from './BillFromReceipt'
 import { formatINR, formatRate } from '@/lib/utils'
+import { useCardViews, useTabParam } from '@/components/data/cardViews'
 
 type Tab = 'summary' | 'invoices' | 'materials' | 'rmc' | 'stock'
 
@@ -49,7 +50,7 @@ function footRows(c: TrackerCategory, gst: number) {
 export default function InvoiceTrackerPage() {
   const { can } = useSession()
   const edit = can('stores.receive|stores.manage|purchase.manage')
-  const [tab, setTab] = useState<Tab>('summary')
+  const [tab, setTab] = useTabParam<Tab>(['summary', 'invoices', 'materials', 'stock', 'rmc'], 'summary')
   const [job, setJob] = useState(0)
   const [gst, setGst] = useState(18)
   const [markup, setMarkup] = useState(20)
@@ -63,6 +64,10 @@ export default function InvoiceTrackerPage() {
   const work = useAction(saveWorkingRate, refresh)
   const count = useAction(({ code, qty }: { code: string; qty: number }) => countStock(code, qty), { invalidate: [trackerKeys.all, stockKeys.all] })
   const keep = can('stores.manage')
+  const cards = useCardViews({
+    unchecked: { label: 'Bill not yet checked', test: (i: TrackerInvoice) => i.invoice_amount == null },
+    mismatched: { label: 'Bills that do not match', test: (i: TrackerInvoice) => i.difference != null && Math.abs(i.difference) >= 1 },
+  })
   const none = !q.isPending && !t?.invoices.length
 
   const summaryCols: TableColumn<SummaryRow>[] = [
@@ -133,10 +138,10 @@ export default function InvoiceTrackerPage() {
         <label className="grid gap-1 text-[13px] font-medium" title="Installation, consumables, wastage, overhead and profit, on the basic rate">Markup %<Input aria-label="Markup percent" type="number" min={0} max={100} step="0.5" value={markup} onChange={(e) => setMarkup(Math.max(0, Math.min(100, Number(e.target.value) || 0)))} className="h-10 w-24" /></label>
       </div>
       <StatGrid>
-        <Stat label="Purchases (with GST)" value={formatINR(t?.summary.purchase_amount ?? 0)} loading={q.isPending} />
-        <Stat label="Supplier invoices" value={t?.totals.invoices ?? 0} loading={q.isPending} />
-        <Stat label="Bill not yet checked" value={t?.totals.unchecked ?? 0} tone={t?.totals.unchecked ? 'warning' : undefined} loading={q.isPending} />
-        <Stat label="Bills that do not match" value={t?.totals.mismatched ?? 0} tone={t?.totals.mismatched ? 'danger' : undefined} loading={q.isPending} />
+        <Stat {...cards.all({ tab: '' })} label="Purchases (with GST)" value={formatINR(t?.summary.purchase_amount ?? 0)} loading={q.isPending} />
+        <Stat {...cards.all({ tab: 'invoices' })} label="Supplier invoices" value={t?.totals.invoices ?? 0} loading={q.isPending} />
+        <Stat {...cards.card('unchecked', { tab: 'invoices' })} label="Bill not yet checked" value={t?.totals.unchecked ?? 0} tone={t?.totals.unchecked ? 'warning' : undefined} loading={q.isPending} />
+        <Stat {...cards.card('mismatched', { tab: 'invoices' })} label="Bills that do not match" value={t?.totals.mismatched ?? 0} tone={t?.totals.mismatched ? 'danger' : undefined} loading={q.isPending} />
       </StatGrid>
       <div className="mb-4">
         <Tabs label="Invoice tracker" value={tab} onChange={setTab} items={[
@@ -148,6 +153,7 @@ export default function InvoiceTrackerPage() {
         ]} />
       </div>
 
+      {cards.note}
       {tab === 'summary' && (
         <DataTable label="Summary by trade" rows={t?.summary.rows ?? []} columns={summaryCols} rowKey={(r) => r.category} loading={q.isPending}
           empty="Nothing purchased yet. Post a goods receipt and it appears here."
@@ -155,9 +161,9 @@ export default function InvoiceTrackerPage() {
       )}
 
       {tab === 'invoices' && (
-        <DataTable label="Supplier invoices" rows={t?.invoices ?? []} columns={invoiceCols} rowKey={(i) => i.grn_id} loading={q.isPending}
+        <DataTable label="Supplier invoices" rows={cards.of(t?.invoices ?? [])} columns={invoiceCols} rowKey={(i) => i.grn_id} loading={q.isPending}
           empty="No posted goods receipts yet."
-          footer={t && !none ? <div className="flex flex-wrap justify-between gap-3 px-4 py-3 text-sm font-semibold"><span>Total</span><span>Amount {formatINR(t.totals.amount)}</span><span>GST {formatINR(t.totals.gst)}</span><span>Freight {formatINR(t.totals.freight)}</span><span>Insurance {formatINR(t.totals.insurance)}</span><span>Hamali {formatINR(t.totals.hamali)}</span><span>{formatINR(t.totals.total)}</span></div> : undefined} />
+          footer={t && !none && !cards.show ? <div className="flex flex-wrap justify-between gap-3 px-4 py-3 text-sm font-semibold"><span>Total</span><span>Amount {formatINR(t.totals.amount)}</span><span>GST {formatINR(t.totals.gst)}</span><span>Freight {formatINR(t.totals.freight)}</span><span>Insurance {formatINR(t.totals.insurance)}</span><span>Hamali {formatINR(t.totals.hamali)}</span><span>{formatINR(t.totals.total)}</span></div> : undefined} />
       )}
 
       {tab === 'materials' && (

@@ -13,6 +13,7 @@ import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { financialYearStart, formatDate, today } from '@/lib/format'
 import { compactINR, formatINR } from '@/lib/utils'
+import { useCardViews } from '@/components/data/cardViews'
 
 /** Everything a loan changes: its own list and schedule, the bank book, the party and money screens, the books. */
 const REFRESH = [loanKeys.all, ledgerKeys.all, owedKeys.all, bookKeys.all, ['dashboard']]
@@ -27,6 +28,14 @@ export default function LoansPage() {
   const s = q.data?.summary
   const [opening, setOpening] = useState<number | null>(null)
   const [adding, setAdding] = useState(false)
+  const soon = (day: string) => { const d = new Date(); d.setDate(d.getDate() + 7); return day <= `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+  const cards = useCardViews({
+    running: { label: 'Running', test: (l: Loan) => l.status === 'ACTIVE' },
+    emis: { label: 'With an EMI to pay', test: (l: Loan) => l.status === 'ACTIVE' },
+    due: { label: 'Due this week', test: (l: Loan) => !!l.next && !l.next.overdue && soon(l.next.due_on) },
+    overdue: { label: 'Overdue', test: (l: Loan) => l.overdue > 0 },
+    interest: { label: 'With interest paid', test: (l: Loan) => l.interest_paid > 0 },
+  })
   const columns: TableColumn<Loan>[] = [
     { id: 'loan', header: 'Loan', sort: (l) => l.lender.toLowerCase(), cell: (l) => <div className="min-w-44"><div className="font-medium">{l.lender}{l.name ? ` - ${l.name}` : ''}</div><div className="text-xs text-muted-foreground"><span className="font-mono">{l.number}</span> - {l.kind}{l.existing ? ' - was running before these books' : ''}</div></div> },
     { id: 'amount', header: 'Loan', align: 'right', hideBelow: 'lg', sort: (l) => l.principal, cell: (l) => <div className="tabular">{formatINR(l.principal)}<div className="text-xs text-muted-foreground">{rate(l.annual_rate)} a year</div></div> },
@@ -40,13 +49,14 @@ export default function LoansPage() {
       <PageHeader eyebrow="Accounts" title="Loans & EMIs" description="What the company has borrowed, what is left, and the next instalment. Each EMI is paid like a bill; the books split it into the principal and the interest."
         actions={can('accounts.manage') ? <Button onClick={() => setAdding(true)}><Plus /> Loan</Button> : undefined} />
       <StatGrid>
-        <Stat label="Still owed" value={compactINR(s?.outstanding)} sub={s ? `${s.active} running${s.closed ? `, ${s.closed} repaid` : ''}` : undefined} loading={q.isPending} />
-        <Stat label="EMIs a month" value={compactINR(s?.emi_a_month)} loading={q.isPending} />
-        <Stat label="Due this week" value={s?.due_week ?? 0} sub={s?.due_week ? compactINR(s.due_week_amount) : undefined} tone={s?.due_week ? 'warning' : undefined} loading={q.isPending} />
-        <Stat label="Overdue" value={s?.overdue ?? 0} sub={s?.overdue ? compactINR(s.overdue_amount) : undefined} tone={s?.overdue ? 'danger' : undefined} loading={q.isPending} />
-        <Stat label="Interest paid" value={compactINR(s?.interest_paid)} sub={s?.interest_to_come ? `${compactINR(s.interest_to_come)} still to come` : undefined} loading={q.isPending} />
+        <Stat {...cards.card('running')} label="Still owed" value={compactINR(s?.outstanding)} sub={s ? `${s.active} running${s.closed ? `, ${s.closed} repaid` : ''}` : undefined} loading={q.isPending} />
+        <Stat {...cards.card('emis')} label="EMIs a month" value={compactINR(s?.emi_a_month)} loading={q.isPending} />
+        <Stat {...cards.card('due')} label="Due this week" value={s?.due_week ?? 0} sub={s?.due_week ? compactINR(s.due_week_amount) : undefined} tone={s?.due_week ? 'warning' : undefined} loading={q.isPending} />
+        <Stat {...cards.card('overdue')} label="Overdue" value={s?.overdue ?? 0} sub={s?.overdue ? compactINR(s.overdue_amount) : undefined} tone={s?.overdue ? 'danger' : undefined} loading={q.isPending} />
+        <Stat {...cards.card('interest')} label="Interest paid" value={compactINR(s?.interest_paid)} sub={s?.interest_to_come ? `${compactINR(s.interest_to_come)} still to come` : undefined} loading={q.isPending} />
       </StatGrid>
-      <DataTable label="Loans" rows={q.data?.loans ?? []} columns={columns} rowKey={(l) => l.id} loading={q.isPending} onRowClick={(l) => setOpening(l.id)}
+      {cards.note}
+      <DataTable label="Loans" rows={cards.of(q.data?.loans ?? [])} columns={columns} rowKey={(l) => l.id} loading={q.isPending} onRowClick={(l) => setOpening(l.id)}
         empty={can('accounts.manage') ? 'No loan is entered. Add a bank loan, a vehicle or equipment loan, or one from a director, and its instalments are worked out.' : 'No loan is entered.'} />
       {opening !== null && <LoanModal id={opening} onClose={() => setOpening(null)} />}
       {adding && <NewLoanModal onClose={() => setAdding(false)} onAdded={(l) => { setAdding(false); setOpening(l.id) }} />}
@@ -58,6 +68,10 @@ function LoanModal({ id, onClose }: { id: number; onClose: () => void }) {
   const { can } = useSession()
   const q = useLoan(id)
   const l = q.data
+  // Two cards can open the same instalments; the one pressed is the one lit.
+  const [card, setCard] = useState<{ show: 'PAID' | 'DUE'; by: string } | null>(null)
+  const show = card?.show ?? ''
+  const pick = (to: 'PAID' | 'DUE', by: string) => ({ active: card?.by === by, onClick: () => setCard(card?.by === by ? null : { show: to, by }) })
   const [paying, setPaying] = useState<Instalment | null>(null)
   const [fixing, setFixing] = useState<Instalment | null>(null)
   const [removing, setRemoving] = useState(false)
@@ -85,14 +99,14 @@ function LoanModal({ id, onClose }: { id: number; onClose: () => void }) {
         {!l ? <Skeleton className="h-64 w-full" /> : (
           <>
             <StatGrid className="xl:grid-cols-4">
-              <Stat label="Still owed" value={formatINR(l.outstanding)} sub={`${formatINR(l.repaid)} repaid`} />
-              <Stat label="Instalments paid" value={`${l.paid} of ${l.instalments}`} />
-              <Stat label="Interest paid" value={formatINR(l.interest_paid)} />
-              <Stat label="Interest to come" value={formatINR(l.interest_to_come)} />
+              <Stat {...pick('DUE', 'Still owed')} label="Still owed" value={formatINR(l.outstanding)} sub={`${formatINR(l.repaid)} repaid`} />
+              <Stat {...pick('PAID', 'Instalments paid')} label="Instalments paid" value={`${l.paid} of ${l.instalments}`} />
+              <Stat {...pick('PAID', 'Interest paid')} label="Interest paid" value={formatINR(l.interest_paid)} />
+              <Stat {...pick('DUE', 'Interest to come')} label="Interest to come" value={formatINR(l.interest_to_come)} />
             </StatGrid>
             {l.existing && <p className="mb-3 rounded-lg bg-muted/50 p-2.5 text-[13px]">Already running when these books began: entered as it stood on {formatDate(l.taken_on)}, so no money received is recorded.</p>}
             {!l.received && <p role="alert" className="mb-3 rounded-lg border border-warning/40 bg-warning-soft p-2.5 text-[13px]">The money received on this loan has been voided, so it is not counted as owed. Enter it again, or take the loan away.</p>}
-            <DataTable label="Instalments" rows={l.schedule ?? []} columns={columns} rowKey={(i) => i.id} />
+            <DataTable label="Instalments" rows={(l.schedule ?? []).filter((i) => !show || (show === 'PAID') === (i.status === 'PAID'))} columns={columns} rowKey={(i) => i.id} />
             {l.note && <p className="mt-3 text-[13px] text-muted-foreground">{l.note}</p>}
             <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-4">
               {can('accounts.manage') ? <Button variant="ghost" onClick={() => setRemoving(true)}><Trash2 /> Take this loan away</Button> : <span />}

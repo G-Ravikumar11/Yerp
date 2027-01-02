@@ -8,6 +8,7 @@ import { useSession } from '@/lib/session'
 import { formatDate } from '@/lib/format'
 import { CheckFormModal } from './CheckForm'
 import { CheckDetail } from './CheckDetail'
+import { useCardViews } from '@/components/data/cardViews'
 
 const dueText = (c: Check) => (c.due_in_days === null ? '' : c.due_in_days < 0 ? `${-c.due_in_days} day${c.due_in_days === -1 ? '' : 's'} overdue` : c.due_in_days === 0 ? 'due today' : `in ${c.due_in_days} day${c.due_in_days === 1 ? '' : 's'}`)
 
@@ -29,6 +30,14 @@ export function ChecksTab({ job }: { job: number }) {
   const opened = d?.checks.find((c) => c.id === open)
   const query = new URLSearchParams({ ...(job ? { job_id: String(job) } : {}), ...(form ? { form_type: form } : {}) }).toString()
 
+  // Each piece of equipment is counted once, by its latest inspection.
+  const cards = useCardViews({
+    latest: { label: 'Latest inspection of each', test: (c: Check) => !!c.current },
+    fault: { label: 'With a fault', test: (c: Check) => !!c.current && c.result === 'fail' },
+    overdue: { label: 'Overdue', test: (c: Check) => !!c.current && c.due_state === 'overdue' },
+    soon: { label: 'Due this week', test: (c: Check) => !!c.current && c.due_state === 'soon' },
+    review: { label: 'Awaiting the client / PMC', test: (c: Check) => c.has_review && !c.decision },
+  })
   const columns: TableColumn<Check>[] = [
     { id: 'no', header: 'No.', cell: (c) => <span className="font-mono text-[13px]">{c.number}</span> },
     { id: 'what', header: 'Checklist', cell: (c) => <div>{c.form_label}<div className="text-xs text-muted-foreground">{c.doc_ref}</div></div> },
@@ -61,11 +70,11 @@ export function ChecksTab({ job }: { job: number }) {
   return (
     <>
       <StatGrid className="mb-4 lg:grid-cols-3 xl:grid-cols-5">
-        <Stat label="Equipment inspected" value={s?.equipment ?? 0} sub={s ? `${s.total} inspections in all` : undefined} loading={q.isPending} />
-        <Stat label="With a fault" value={s?.failed ?? 0} tone={s?.failed ? 'danger' : undefined} sub="latest inspection found one" loading={q.isPending} />
-        <Stat label="Overdue" value={s?.overdue ?? 0} tone={s?.overdue ? 'danger' : undefined} sub="next inspection date has passed" loading={q.isPending} />
-        <Stat label="Due this week" value={s?.due_soon ?? 0} tone={s?.due_soon ? 'warning' : undefined} loading={q.isPending} />
-        <Stat label="Awaiting the client / PMC" value={s?.awaiting_review ?? 0} tone={s?.awaiting_review ? 'warning' : undefined} loading={q.isPending} />
+        <Stat {...cards.card('latest')} label="Equipment inspected" value={s?.equipment ?? 0} sub={s ? `${s.total} inspections in all` : undefined} loading={q.isPending} />
+        <Stat {...cards.card('fault')} label="With a fault" value={s?.failed ?? 0} tone={s?.failed ? 'danger' : undefined} sub="latest inspection found one" loading={q.isPending} />
+        <Stat {...cards.card('overdue')} label="Overdue" value={s?.overdue ?? 0} tone={s?.overdue ? 'danger' : undefined} sub="next inspection date has passed" loading={q.isPending} />
+        <Stat {...cards.card('soon')} label="Due this week" value={s?.due_soon ?? 0} tone={s?.due_soon ? 'warning' : undefined} loading={q.isPending} />
+        <Stat {...cards.card('review')} label="Awaiting the client / PMC" value={s?.awaiting_review ?? 0} tone={s?.awaiting_review ? 'warning' : undefined} loading={q.isPending} />
       </StatGrid>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="max-w-full overflow-x-auto"><Tabs label="Checklist" value={form} onChange={setForm} items={[{ value: '', label: 'All' }, ...forms.map((f) => ({ value: f.key, label: f.label }))]} /></div>
@@ -74,7 +83,8 @@ export function ChecksTab({ job }: { job: number }) {
           <Button disabled={!job || !forms.length} title={job ? undefined : 'Choose a project first.'} onClick={() => setCreating(true)}><Plus /> New inspection</Button>
         </div>
       </div>
-      <DataTable label="Equipment checks" rows={d?.checks ?? []} columns={columns} rowKey={(c) => c.id} loading={q.isPending}
+      {cards.note}
+      <DataTable label="Equipment checks" rows={cards.of(d?.checks ?? [])} columns={columns} rowKey={(c) => c.id} loading={q.isPending}
         empty={job ? 'No inspections yet. Tools, extinguishers and electrical boards are checked before use and again when the next date falls due.' : 'No inspections yet. Choose a project to record one.'} />
       <CheckFormModal job={job} forms={forms} open={creating} onClose={() => setCreating(false)} />
       {opened && <CheckDetail check={opened} form={forms.find((f) => f.key === opened.form_type)} onClose={() => setOpen(null)} />}

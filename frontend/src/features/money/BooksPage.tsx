@@ -8,6 +8,7 @@ import { Badge, Button, Card, Field, Input, Skeleton, Stat, StatGrid, Tabs } fro
 import { dayBookXlsx, trialBalanceXlsx, useDayBook, useTrialBalance, type DayVoucher, type TbLedger } from '@/api/books'
 import { financialYearStart, formatDate, today } from '@/lib/format'
 import { formatINR } from '@/lib/utils'
+import { jump, useCardViews } from '@/components/data/cardViews'
 
 type Tab = 'trial' | 'day'
 const TABS: Tab[] = ['trial', 'day']
@@ -31,7 +32,7 @@ const money = 'tabular whitespace-nowrap'
 export default function BooksPage() {
   const [params, setParams] = useSearchParams()
   const tab = (TABS.find((t) => t === params.get('tab')) ?? 'trial') as Tab
-  const setTab = (t: Tab) => setParams((p) => { const n = new URLSearchParams(p); if (t === 'trial') n.delete('tab'); else n.set('tab', t); return n }, { replace: true })
+  const setTab = (t: Tab) => setParams((p) => { const n = new URLSearchParams(p); if (t === 'trial') n.delete('tab'); else n.set('tab', t); n.delete('show'); return n }, { replace: true })
   return (
     <>
       <PageHeader eyebrow="Accounts" title="Trial Balance & Day Book" description="Check the books before they go to Tally: every ledger with its opening, debits, credits and closing, and every voucher of a day." />
@@ -55,6 +56,12 @@ function TrialBalanceTab() {
   const t = r?.totals
   const rows = useMemo(() => r?.ledgers ?? [], [r])
   const filters = useListFilters(rows, { search: (l) => `${l.ledger} ${l.group}`, facets: { group: { label: 'Group', get: (l) => l.group } } })
+  const cards = useCardViews({
+    debit: { label: 'Ledgers debited', test: (l: TbLedger) => l.debit > 0 },
+    credit: { label: 'Ledgers credited', test: (l: TbLedger) => l.credit > 0 },
+    closedr: { label: 'Closing on the debit side', test: (l: TbLedger) => l.closing_dr > 0 },
+    closecr: { label: 'Closing on the credit side', test: (l: TbLedger) => l.closing_cr > 0 },
+  }, filters.clear)
   const columns: TableColumn<TbLedger>[] = [
     { id: 'ledger', header: 'Ledger', sort: (l) => l.ledger.toLowerCase(), cell: (l) => <div><div className="font-medium">{l.ledger}</div><div className="text-xs text-muted-foreground">{l.group}</div></div> },
     { id: 'open', header: 'Opening', align: 'right', hideBelow: 'md', cell: (l) => <span className={money}>{side(l.opening_dr, l.opening_cr)}</span> },
@@ -73,19 +80,20 @@ function TrialBalanceTab() {
       </div>
 
       <StatGrid>
-        <Stat label="Total debit" value={formatINR(t?.debit)} loading={q.isPending} sub={r ? `${r.vouchers} vouchers in the period` : undefined} />
-        <Stat label="Total credit" value={formatINR(t?.credit)} loading={q.isPending} />
-        <Stat label="Closing, debit side" value={formatINR(t?.closing_dr)} loading={q.isPending} />
-        <Stat label="Closing, credit side" value={formatINR(t?.closing_cr)} loading={q.isPending} />
-        <Stat label="Books" value={r ? (r.balanced ? 'Balanced' : `Out by ${formatINR(r.difference)}`) : undefined} loading={q.isPending} tone={r ? (r.balanced ? 'success' : 'danger') : undefined} sub="debit equals credit" />
+        <Stat {...cards.card('debit')} label="Total debit" value={formatINR(t?.debit)} loading={q.isPending} sub={r ? `${r.vouchers} vouchers in the period` : undefined} />
+        <Stat {...cards.card('credit')} label="Total credit" value={formatINR(t?.credit)} loading={q.isPending} />
+        <Stat {...cards.card('closedr')} label="Closing, debit side" value={formatINR(t?.closing_dr)} loading={q.isPending} />
+        <Stat {...cards.card('closecr')} label="Closing, credit side" value={formatINR(t?.closing_cr)} loading={q.isPending} />
+        <Stat {...cards.all()} label="Books" value={r ? (r.balanced ? 'Balanced' : `Out by ${formatINR(r.difference)}`) : undefined} loading={q.isPending} tone={r ? (r.balanced ? 'success' : 'danger') : undefined} sub="debit equals credit" />
       </StatGrid>
 
       {r && <Warnings list={r.warnings} />}
       <FilterBar filters={filters} placeholder="Search a ledger or a group..." />
+      {cards.note}
       <DataTable
-        label="Trial balance" rows={filters.filtered} columns={columns} rowKey={(l) => l.ledger} loading={q.isPending}
+        label="Trial balance" rows={cards.of(filters.filtered)} columns={columns} rowKey={(l) => l.ledger} loading={q.isPending}
         empty={filters.active ? 'Nothing matches those filters.' : 'No vouchers up to the end of this period.'}
-        footer={t && !filters.active ? (
+        footer={t && !filters.active && !cards.show ? (
           <tr className="border-t-2 border-border font-semibold">
             <td className="px-3 py-2">Total</td>
             <td className="hidden px-3 py-2 text-right md:table-cell"><span className={money}>{side(t.opening_dr, 0)}{t.opening_dr && t.opening_cr ? ' / ' : ''}{side(0, t.opening_cr)}</span></td>
@@ -160,13 +168,14 @@ function DayBookTab() {
       </div>
 
       <StatGrid>
-        <Stat label="Vouchers" value={s?.count ?? 0} loading={q.isPending} sub={s?.cancelled ? `${s.cancelled} cancelled` : formatDate(day)} />
-        <Stat label="Total debit" value={formatINR(s?.debit)} loading={q.isPending} />
-        <Stat label="Total credit" value={formatINR(s?.credit)} loading={q.isPending} />
+        <Stat {...jump('day-vouchers')} label="Vouchers" value={s?.count ?? 0} loading={q.isPending} sub={s?.cancelled ? `${s.cancelled} cancelled` : formatDate(day)} />
+        <Stat {...jump('day-vouchers')} label="Total debit" value={formatINR(s?.debit)} loading={q.isPending} />
+        <Stat {...jump('day-vouchers')} label="Total credit" value={formatINR(s?.credit)} loading={q.isPending} />
       </StatGrid>
       {!!s?.types.length && <p className="-mt-3 mb-4 text-xs text-muted-foreground">{s.types.map((t) => `${t.count} ${t.type}${t.count === 1 ? '' : 's'}`).join(' · ')}</p>}
 
       {d && <Warnings list={d.warnings} />}
+      <div id="day-vouchers" className="scroll-mt-28" />
       {q.isPending ? <Skeleton className="h-40 w-full" /> : !d?.vouchers.length ? (
         <Card className="p-6 text-sm text-muted-foreground">Nothing was booked on {formatDate(day)}.</Card>
       ) : (

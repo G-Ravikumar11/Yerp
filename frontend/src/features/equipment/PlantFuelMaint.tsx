@@ -14,9 +14,9 @@ import { FuelMonitor } from './PlantChecks'
 
 // ---- fuel ----------------------------------------------------------------------------------------
 
-export function Fuel() {
+export function Fuel({ range = { from: '', to: '' } }: { range?: { from: string; to: string } }) {
   const { can } = useSession()
-  const [r, setR] = useState({ from: '', to: '', asset: 0 })
+  const [r, setR] = useState({ ...range, asset: 0 })
   const q = useFuel({ date_from: r.from, date_to: r.to, asset_id: r.asset })
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<FuelRow | null>(null)
@@ -102,9 +102,9 @@ function FuelForm({ types, onClose }: { types: string[]; onClose: () => void }) 
 
 // ---- maintenance ------------------------------------------------------------------------------------
 
-export function Maintenance() {
+export function Maintenance({ range = { from: '', to: '' }, initialStatus = 'open' }: { range?: { from: string; to: string }; initialStatus?: string }) {
   const { can } = useSession()
-  const [r, setR] = useState({ from: '', to: '', asset: 0, status: 'open' })
+  const [r, setR] = useState({ ...range, asset: 0, status: initialStatus })
   const q = useMaintenance({ date_from: r.from, date_to: r.to, asset_id: r.asset, status: r.status })
   const [raising, setRaising] = useState(false)
   const [doing, setDoing] = useState<Maint | null>(null)

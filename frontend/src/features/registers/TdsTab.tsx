@@ -4,6 +4,7 @@ import { Field, Select, Stat, StatGrid } from '@/components/ui'
 import { useTdsRegister, type Deducted, type Suffered } from '@/api/registers'
 import { formatDate } from '@/lib/format'
 import { compactINR, formatINR } from '@/lib/utils'
+import { jump, useCardViews } from '@/components/data/cardViews'
 
 const QUARTERS = [['Q1', 'Q1 - Apr to Jun'], ['Q2', 'Q2 - Jul to Sep'], ['Q3', 'Q3 - Oct to Dec'], ['Q4', 'Q4 - Jan to Mar']]
 
@@ -14,6 +15,7 @@ export function TdsTab() {
   const q = useTdsRegister(year, quarter)
   const d = q.data
   const s = d?.summary
+  const cards = useCardViews({ nopan: { label: 'Without a PAN', test: (r: Deducted) => r.missing_pan } })
 
   const dedCols: TableColumn<Deducted>[] = [
     { id: 'date', header: 'Date', cell: (r) => formatDate(r.date) },
@@ -51,15 +53,16 @@ export function TdsTab() {
         <p className="min-w-60 flex-1 text-[13px] text-muted-foreground">What we withheld is deposited by the 7th of the next month and filed in the 26Q each quarter. What was withheld from us is matched to the 26AS before it is claimed.</p>
       </div>
       <StatGrid className="xl:grid-cols-3">
-        <Stat label="Deducted by us (to deposit)" value={compactINR(s?.deducted)} loading={q.isPending} />
-        <Stat label="Deducted from us (to claim)" value={compactINR(s?.suffered)} loading={q.isPending} />
-        <Stat label="Deductees without a PAN" value={s?.deductees_without_pan ?? 0} tone={s?.deductees_without_pan ? 'danger' : undefined} loading={q.isPending} />
+        <Stat {...cards.all()} label="Deducted by us (to deposit)" value={compactINR(s?.deducted)} loading={q.isPending} />
+        <Stat {...jump('tds-suffered')} label="Deducted from us (to claim)" value={compactINR(s?.suffered)} loading={q.isPending} />
+        <Stat {...cards.card('nopan')} label="Deductees without a PAN" value={s?.deductees_without_pan ?? 0} tone={s?.deductees_without_pan ? 'danger' : undefined} loading={q.isPending} />
       </StatGrid>
       <h2 className="mb-3 text-lg font-semibold">By quarter</h2>
       <DataTable label="TDS by quarter" rows={d?.deducted_by_quarter ?? []} columns={quarterCols} rowKey={(r) => r.period} loading={q.isPending} empty="Nothing deducted in this period." className="mb-8" />
       <h2 className="mb-3 text-lg font-semibold">Deducted by us</h2>
-      <DataTable label="TDS deducted by us" rows={d?.deducted ?? []} columns={dedCols} rowKey={(r) => `${r.bill}-${r.date}`} loading={q.isPending} empty="Nothing deducted in this period." className="mb-8" />
-      <h2 className="mb-3 text-lg font-semibold">Deducted from us</h2>
+      {cards.note}
+      <DataTable label="TDS deducted by us" rows={cards.of(d?.deducted ?? [])} columns={dedCols} rowKey={(r) => `${r.bill}-${r.date}`} loading={q.isPending} empty="Nothing deducted in this period." className="mb-8" />
+      <h2 id="tds-suffered" className="mb-3 scroll-mt-28 text-lg font-semibold">Deducted from us</h2>
       <DataTable label="TDS deducted from us" rows={d?.suffered ?? []} columns={sufCols} rowKey={(r) => `${r.bill}-${r.date}`} loading={q.isPending} empty="Nothing deducted from us in this period." />
     </>
   )

@@ -15,6 +15,7 @@ import { DeleteButton } from '@/features/deleteorder/DeleteButton'
 import { BulkBar, BulkDeleteDialog } from '@/components/data/BulkDelete'
 import { ProjectPicker } from '@/components/data/ProjectPicker'
 import { NewOrderModal } from './NewOrderModal'
+import { useCardViews } from '@/components/data/cardViews'
 
 export default function OrdersPage() {
   const nav = useNavigate()
@@ -40,6 +41,13 @@ export default function OrdersPage() {
   })
 
   const s = orders.data?.summary
+  const cards = useCardViews({
+    live: { label: 'Not cancelled or replaced', test: (o: Order) => !['CANCELLED', 'AMENDED'].includes(o.status) },
+    awaiting: { label: 'Awaiting approval', test: (o: Order) => o.status === 'PROVISIONAL' },
+    approved: { label: 'Approved', test: (o: Order) => o.status === 'APPROVED' || o.status === 'EXECUTED' },
+    draft: { label: 'In draft', test: (o: Order) => o.status === 'DRAFT' },
+  }, filters.clear)
+  const shown = cards.of(filters.filtered)
   const columns: TableColumn<Order>[] = [
     {
       id: 'no',
@@ -103,20 +111,21 @@ export default function OrdersPage() {
       </div>
 
       <StatGrid>
-        <Stat label="Orders" value={s?.total ?? 0} loading={orders.isPending} />
-        <Stat label="Awaiting approval" value={s?.awaiting ?? 0} tone={s?.awaiting ? 'warning' : undefined} loading={orders.isPending} />
-        <Stat label="Approved" value={(s?.approved ?? 0) + (s?.executed ?? 0)} loading={orders.isPending} />
-        <Stat label="In draft" value={s?.draft ?? 0} loading={orders.isPending} />
-        <Stat label="Committed value" value={compactINR(s?.value)} loading={orders.isPending} />
+        <Stat {...cards.all()} label="Orders" value={s?.total ?? 0} loading={orders.isPending} />
+        <Stat {...cards.card('awaiting')} label="Awaiting approval" value={s?.awaiting ?? 0} tone={s?.awaiting ? 'warning' : undefined} loading={orders.isPending} />
+        <Stat {...cards.card('approved')} label="Approved" value={(s?.approved ?? 0) + (s?.executed ?? 0)} loading={orders.isPending} />
+        <Stat {...cards.card('draft')} label="In draft" value={s?.draft ?? 0} loading={orders.isPending} />
+        <Stat {...cards.card('live')} label="Committed value" value={compactINR(s?.value)} loading={orders.isPending} />
       </StatGrid>
 
       <FilterBar filters={filters} placeholder="Search by number, contractor, project, work..." />
 
-      {canDelete && <BulkBar count={picked.size} noun="work order" shown={filters.filtered.length} onClear={() => setPicked(new Set())} onDelete={() => setClearing(true)} />}
+      {cards.note}
+      {canDelete && <BulkBar count={picked.size} noun="work order" shown={shown.length} onClear={() => setPicked(new Set())} onDelete={() => setClearing(true)} />}
       <DataTable
         label="Work orders"
         selection={canDelete ? { selected: picked, onChange: setPicked } : undefined}
-        rows={filters.filtered}
+        rows={shown}
         columns={columns}
         rowKey={(o) => o.id}
         loading={orders.isPending}

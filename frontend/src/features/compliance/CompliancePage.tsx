@@ -11,12 +11,13 @@ import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatDate } from '@/lib/format'
 import { formatINR } from '@/lib/utils'
+import { useCardViews, useTabParam } from '@/components/data/cardViews'
 
 type Tab = 'papers' | 'charges' | 'settlement'
 const TONE = { valid: 'success', expiring: 'warning', expired: 'danger', missing: 'danger' } as const
 
 export default function CompliancePage() {
-  const [tab, setTab] = useState<Tab>('papers')
+  const [tab, setTab] = useTabParam<Tab>(['papers', 'charges', 'settlement'], 'papers')
   return (
     <>
       <PageHeader
@@ -40,6 +41,10 @@ function PapersTab() {
   const home = useComplianceHome()
   const [open, setOpen] = useState<ContractorStatus | null>(null)
   const rows = home.data?.contractors ?? []
+  const cards = useCardViews({
+    ok: { label: 'Papers in order', test: (r: ContractorStatus) => r.ok },
+    missing: { label: 'Papers missing or lapsed', test: (r: ContractorStatus) => !r.ok },
+  })
   const columns: TableColumn<ContractorStatus>[] = [
     { id: 'c', header: 'Contractor', sort: (r) => r.contractor, cell: (r) => <div><div className="font-medium">{r.contractor}</div><div className="font-mono text-xs text-muted-foreground">{r.vendor_code}</div></div> },
     { id: 'p', header: 'Papers', cell: (r) => <div className="flex flex-wrap gap-1">{r.required.map((d) => <Badge key={d.kind} tone={TONE[d.state]}>{d.label.split(' ')[0]} {d.state}</Badge>)}</div> },
@@ -49,11 +54,12 @@ function PapersTab() {
   return (
     <>
       <StatGrid className="xl:grid-cols-3">
-        <Stat label="Contractors" value={rows.length} loading={home.isPending} />
-        <Stat label="Papers in order" value={rows.filter((r) => r.ok).length} loading={home.isPending} />
-        <Stat label="Papers missing or lapsed" value={rows.filter((r) => !r.ok).length} tone={rows.some((r) => !r.ok) ? 'danger' : undefined} loading={home.isPending} />
+        <Stat {...cards.all()} label="Contractors" value={rows.length} loading={home.isPending} />
+        <Stat {...cards.card('ok')} label="Papers in order" value={rows.filter((r) => r.ok).length} loading={home.isPending} />
+        <Stat {...cards.card('missing')} label="Papers missing or lapsed" value={rows.filter((r) => !r.ok).length} tone={rows.some((r) => !r.ok) ? 'danger' : undefined} loading={home.isPending} />
       </StatGrid>
-      <DataTable label="Contractor compliance" rows={rows} columns={columns} rowKey={(r) => r.contractor_id} loading={home.isPending} onRowClick={setOpen} empty="No contractors yet. Register one in Sub Contract Registration." />
+      {cards.note}
+      <DataTable label="Contractor compliance" rows={cards.of(rows)} columns={columns} rowKey={(r) => r.contractor_id} loading={home.isPending} onRowClick={setOpen} empty="No contractors yet. Register one in Sub Contract Registration." />
       {open && <ContractorModal contractor={open} kinds={home.data?.kinds ?? {}} onClose={() => setOpen(null)} />}
     </>
   )
@@ -214,20 +220,21 @@ function SettlementTab() {
   const [order, setOrder] = useState('')
   const s = useSettlement(Number(order) || 0)
   const d = s.data
+  const bills = (show: string) => `/subcontractors/ra-bills?order=${order}&show=${show}`
   return (
     <>
       <div className="mb-4 max-w-md"><Select aria-label="Order" value={order} onChange={(e) => setOrder(e.target.value)} placeholder="Choose an order" options={(orders.data?.orders ?? []).map((o) => ({ value: String(o.id), label: `${o.wo_number} - ${o.contractor}` }))} /></div>
       {!d ? <p className="text-sm text-muted-foreground">Choose an order to see where it stands.</p> : (
         <>
           <StatGrid className="xl:grid-cols-4">
-            <Stat label="Work certified" value={formatINR(d.work_certified)} />
-            <Stat label="Certified, net of deductions" value={formatINR(d.certified_net)} />
-            <Stat label="Paid" value={formatINR(d.paid)} />
-            <Stat label="Still to pay" value={formatINR(d.still_to_pay)} tone={d.still_to_pay > 0.5 ? 'warning' : undefined} />
-            <Stat label="Retention held" value={formatINR(d.retention_balance)} />
-            <Stat label="Advance outstanding" value={formatINR(d.advance_outstanding)} tone={d.advance_outstanding > 0.5 ? 'warning' : undefined} />
-            <Stat label="Back-charges on bills" value={formatINR(d.back_charges_applied)} />
-            <Stat label="Back-charges still open" value={formatINR(d.back_charges_open)} tone={d.back_charges_open > 0 ? 'warning' : undefined} />
+            <Stat to={bills('retention')} label="Work certified" value={formatINR(d.work_certified)} />
+            <Stat to={bills('retention')} label="Certified, net of deductions" value={formatINR(d.certified_net)} />
+            <Stat to={bills('paid')} label="Paid" value={formatINR(d.paid)} />
+            <Stat to={bills('unpaid')} label="Still to pay" value={formatINR(d.still_to_pay)} tone={d.still_to_pay > 0.5 ? 'warning' : undefined} />
+            <Stat to={bills('retention')} label="Retention held" value={formatINR(d.retention_balance)} />
+            <Stat to="/money/advances" label="Advance outstanding" value={formatINR(d.advance_outstanding)} tone={d.advance_outstanding > 0.5 ? 'warning' : undefined} />
+            <Stat to="/subcontractors/compliance?tab=charges" label="Back-charges on bills" value={formatINR(d.back_charges_applied)} />
+            <Stat to="/subcontractors/compliance?tab=charges" label="Back-charges still open" value={formatINR(d.back_charges_open)} tone={d.back_charges_open > 0 ? 'warning' : undefined} />
           </StatGrid>
           <p className="mt-4 text-sm">
             {d.can_close ? <Badge tone="success">Nothing is owed on this order</Badge> : <Badge tone="warning">Not ready to close</Badge>}{' '}

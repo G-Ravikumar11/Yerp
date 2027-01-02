@@ -9,6 +9,7 @@ import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { PunchHistory } from './PunchHistory'
 import { filtering, machineShown, namesDiffer, NO_FILTERS, numberShown, officeProblems, personShown, spoken, type BioFilters, type OfficeReport } from './biometricReport'
+import { jump } from '@/components/data/cardViews'
 
 interface Device {
   id: number; device_code: string; name: string; job_id: number | null; site: string; last_punch_at: string
@@ -136,6 +137,8 @@ export function BiometricTab() {
   const state = !s?.connected ? 'off' : late === null ? 'waiting' : failing ? 'failing' : late > 10 ? 'silent' : problems.some((p) => p.stalled) ? 'stalled' : 'working'
   const stateText = { off: 'Not set up', waiting: 'No punches yet', failing: 'Failing', working: 'Working', stalled: 'Running, but no punches coming', silent: `Silent for ${late === null ? '' : late >= 2880 ? `${Math.round(late / 1440)} days` : late >= 120 ? `${Math.round(late / 60)} hours` : `${late} minutes`}` }[state]
   const dot = { off: 'bg-muted-foreground', waiting: 'bg-muted-foreground', failing: 'bg-danger', working: 'bg-success', stalled: 'bg-warning', silent: 'bg-warning' }[state]
+  // A card opens its own list with every other filter off.
+  const openList = (to: typeof part, only: Partial<BioFilters> = {}) => ({ onClick: () => { setPart(to); setF({ ...NO_FILTERS, ...only }); jump('bio-lists').onClick() } })
   const shown = { people: [shownPeople.length, people.length], numbers: [shownNumbers.length, numbers.length], machines: [shownMachines.length, machines.length] }[part]
 
   return (
@@ -190,14 +193,14 @@ export function BiometricTab() {
       </Card>
 
       <StatGrid className="xl:grid-cols-4">
-        <Stat label="Punches today" value={String(s?.punches_today ?? 0)} loading={q.isPending} />
-        <Stat label="People in by machine today" value={String(s?.people_today ?? 0)} loading={q.isPending} />
-        <Stat label="Machines" value={String(machines.length)} sub={`${machines.filter((d) => (d.last_punch_at ?? '').startsWith(today)).length} punched today`} loading={q.isPending} />
-        <Stat label="Numbers to match" value={String(s?.unmatched_total ?? numbers.length)} tone={numbers.length ? 'warning' : undefined}
+        <Stat onClick={() => setHistory(null)} label="Punches today" value={String(s?.punches_today ?? 0)} loading={q.isPending} />
+        <Stat {...openList('people', { when: 'today' })} label="People in by machine today" value={String(s?.people_today ?? 0)} loading={q.isPending} />
+        <Stat {...openList('machines')} label="Machines" value={String(machines.length)} sub={`${machines.filter((d) => (d.last_punch_at ?? '').startsWith(today)).length} punched today`} loading={q.isPending} />
+        <Stat {...openList('numbers')} label="Numbers to match" value={String(s?.unmatched_total ?? numbers.length)} tone={numbers.length ? 'warning' : undefined}
           sub={numbers.length ? (() => { const n = numbers.reduce((t, u) => t + u.punches, 0); return `${n} punch${n === 1 ? '' : 'es'} waiting` })() : 'Every punch has its person'} loading={q.isPending} />
       </StatGrid>
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <div id="bio-lists" className="mb-3 flex scroll-mt-28 flex-wrap items-center justify-between gap-3">
         <Tabs label="Biometric lists" value={part} onChange={(v) => { setPart(v); setF((x) => ({ ...x, people: '', numbers: '' })) }} items={[
           { value: 'people', label: 'People', count: people.length },
           { value: 'numbers', label: 'Numbers to match', count: s?.unmatched_total ?? numbers.length },

@@ -9,6 +9,7 @@ import { formatINR } from '@/lib/utils'
 import { EwayModal } from './EwayModal'
 import { FilterBar, useListFilters } from '@/components/data/filters'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
+import { jump, useCardViews } from '@/components/data/cardViews'
 
 /** Goods over the threshold on the road - site transfers, plant, returns - each with its e-way bill. */
 export default function EwayPage() {
@@ -37,19 +38,25 @@ export default function EwayPage() {
     status: (e) => e.status,
     date: (e) => e.doc_date || e.ewb_date,
   })
+  const cards = useCardViews({
+    drafts: { label: 'Drafts', test: (e: Eway) => e.status === 'DRAFT' },
+    live: { label: 'Live on the road', test: (e: Eway) => e.status === 'GENERATED' && !e.expired },
+    expired: { label: 'Past their validity', test: (e: Eway) => !!e.expired },
+  }, filters.clear)
   return (
     <>
       <PageHeader eyebrow="Store" title="E-way Bills" description="Goods on the road over the threshold - site transfers, plant, returns - each with its e-way bill." actions={<Button onClick={() => setOpen({ id: null, transfer: '' })}><Plus /> E-way bill</Button>} />
       <StatGrid className="lg:grid-cols-4 xl:grid-cols-4">
-        <Stat label="Transfers needing one" value={s?.uncovered ?? 0} tone={s?.uncovered ? 'warning' : undefined} loading={q.isPending} />
-        <Stat label="Drafts" value={s?.drafts ?? 0} loading={q.isPending} />
-        <Stat label="Live on the road" value={s?.live ?? 0} loading={q.isPending} />
-        <Stat label="Past their validity" value={s?.expired ?? 0} tone={s?.expired ? 'danger' : undefined} loading={q.isPending} />
+        <Stat {...(s?.uncovered ? jump('eway-needed') : {})} label="Transfers needing one" value={s?.uncovered ?? 0} tone={s?.uncovered ? 'warning' : undefined} loading={q.isPending} />
+        <Stat {...cards.card('drafts')} label="Drafts" value={s?.drafts ?? 0} loading={q.isPending} />
+        <Stat {...cards.card('live')} label="Live on the road" value={s?.live ?? 0} loading={q.isPending} />
+        <Stat {...cards.card('expired')} label="Past their validity" value={s?.expired ?? 0} tone={s?.expired ? 'danger' : undefined} loading={q.isPending} />
       </StatGrid>
-      {(q.data?.uncovered_transfers.length ?? 0) > 0 && <section aria-label="Transfers that need one" className="mb-6"><h2 className="mb-2 text-sm font-semibold">Transfers that need one</h2><DataTable label="Transfers that need one" rows={q.data?.uncovered_transfers ?? []} columns={need} rowKey={(t) => t.number} /></section>}
+      {(q.data?.uncovered_transfers.length ?? 0) > 0 && <section id="eway-needed" aria-label="Transfers that need one" className="mb-6 scroll-mt-28"><h2 className="mb-2 text-sm font-semibold">Transfers that need one</h2><DataTable label="Transfers that need one" rows={q.data?.uncovered_transfers ?? []} columns={need} rowKey={(t) => t.number} /></section>}
       <h2 className="mb-2 text-sm font-semibold">E-way bills</h2>
       <FilterBar filters={filters} placeholder="Search by number, vehicle, party..." />
-      <DataTable label="E-way bills" rows={filters.filtered} columns={bills} rowKey={(e) => e.id} onRowClick={(e) => setOpen({ id: e.id, transfer: '' })} loading={q.isPending} empty="None yet. Draw one from a transfer above, or type one for plant or a return." />
+      {cards.note}
+      <DataTable label="E-way bills" rows={cards.of(filters.filtered)} columns={bills} rowKey={(e) => e.id} onRowClick={(e) => setOpen({ id: e.id, transfer: '' })} loading={q.isPending} empty="None yet. Draw one from a transfer above, or type one for plant or a return." />
       <EwayModal id={open?.id ?? null} fromTransfer={open?.transfer ?? ''} open={!!open} onClose={() => setOpen(null)} />
     </>
   )

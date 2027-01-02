@@ -18,6 +18,7 @@ import { NewClientOrderModal } from './NewClientOrderModal'
 import { OrderSheetModal } from './OrderSheetModal'
 import { OrderDetailModal } from './OrderDetailModal'
 import { RequisitionModal } from './RequisitionModal'
+import { useCardViews } from '@/components/data/cardViews'
 
 const TONE = { approved: 'success', rejected: 'danger', pending: 'warning', none: 'neutral' } as const
 
@@ -200,6 +201,11 @@ export default function ClientOrdersPage() {
     { id: 'act', header: '', align: 'right', cell: (o) => <div className="ml-auto flex max-w-64 flex-wrap justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>{rowActions(o)}{canDelete && <Button size="sm" variant="ghost" className="text-danger hover:bg-danger-soft hover:text-danger" aria-label={`Delete ${o.number}`} onClick={() => setDeleting(o)}><Trash2 /></Button>}{o.budgeted && <Button size="sm" variant="outline" asChild><Link to={`/clients/work-orders/${o.id}/budget-report`} title="The budget read back under the lines it was allocated against">Report</Link></Button>}</div> },
   ]
 
+  const cards = useCardViews({
+    awaiting: { label: 'Awaiting approval', test: (o: ClientOrder) => o.approval_status === 'pending' },
+    budgeted: { label: 'With a budget, so with a margin', test: (o: ClientOrder) => o.budgeted },
+  }, filters.clear)
+  const shown = cards.of(filters.filtered)
   return (
     <>
       <PageHeader
@@ -228,19 +234,20 @@ export default function ClientOrdersPage() {
       />
 
       <StatGrid className="xl:grid-cols-4">
-        <Stat label="Work orders" value={s?.count ?? 0} loading={orders.isPending} />
-        <Stat label="Awaiting approval" value={s?.awaiting_approval ?? 0} tone={s?.awaiting_approval ? 'warning' : undefined} loading={orders.isPending} />
-        <Stat label="Order value" value={compactINR(s?.total_value)} loading={orders.isPending} />
-        <Stat label="Expected margin" value={compactINR(s?.total_margin)} loading={orders.isPending} />
+        <Stat {...cards.all()} label="Work orders" value={s?.count ?? 0} loading={orders.isPending} />
+        <Stat {...cards.card('awaiting')} label="Awaiting approval" value={s?.awaiting_approval ?? 0} tone={s?.awaiting_approval ? 'warning' : undefined} loading={orders.isPending} />
+        <Stat {...cards.all()} label="Order value" value={compactINR(s?.total_value)} loading={orders.isPending} />
+        <Stat {...cards.card('budgeted')} label="Expected margin" value={compactINR(s?.total_margin)} loading={orders.isPending} />
       </StatGrid>
 
       <FilterBar filters={filters} placeholder="Search by number, job, customer or reference..." />
 
-      {canDelete && <BulkBar count={picked.size} noun="work order" shown={filters.filtered.length} onClear={() => setPicked(new Set())} onDelete={() => setClearing(true)} />}
+      {cards.note}
+      {canDelete && <BulkBar count={picked.size} noun="work order" shown={shown.length} onClear={() => setPicked(new Set())} onDelete={() => setClearing(true)} />}
       <DataTable
         label="Client work orders"
         selection={canDelete ? { selected: picked, onChange: setPicked } : undefined}
-        rows={filters.filtered}
+        rows={shown}
         columns={columns}
         rowKey={(o) => o.id}
         loading={orders.isPending}

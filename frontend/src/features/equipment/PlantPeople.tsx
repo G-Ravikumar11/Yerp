@@ -111,9 +111,9 @@ function ReassignForm({ a, onClose }: { a: Allocation; onClose: () => void }) {
 const toMin = (t: string) => { const m = /^(\d{1,2}):(\d{2})$/.exec(t); return m ? Number(m[1]) * 60 + Number(m[2]) : null }
 
 /** Each person's shift on each machine: their hours on duty, and - separately - the hours the machine ran. */
-export function Logbook() {
+export function Logbook({ range = { from: '', to: '' } }: { range?: { from: string; to: string } }) {
   const { can } = useSession()
-  const [r, setR] = useState({ from: '', to: '', asset: 0, emp: 0, status: '' })
+  const [r, setR] = useState({ ...range, asset: 0, emp: 0, status: '' })
   const q = useLogs({ date_from: r.from, date_to: r.to, asset_id: r.asset, employee_id: r.emp, status: r.status })
   const [editing, setEditing] = useState<LogRow | 'new' | null>(null)
   const [rejecting, setRejecting] = useState<LogRow | null>(null)

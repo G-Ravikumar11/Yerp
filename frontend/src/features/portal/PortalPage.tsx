@@ -130,7 +130,7 @@ function PortalApp() {
       <div className="mx-auto max-w-5xl px-4 py-5">
         <Tabs label="Portal sections" items={items} value={tab} onChange={setTab} />
         <div className="mt-5">
-          {tab === 'overview' && <Overview onDetails={() => setTab('details')} />}
+          {tab === 'overview' && <Overview onDetails={() => setTab('details')} onGo={setTab} />}
           {tab === 'orders' && <Orders />}
           {tab === 'bills' && <Bills contractor={me.party_type === 'contractor'} />}
           {tab === 'payments' && <Payments />}

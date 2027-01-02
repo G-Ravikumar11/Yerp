@@ -117,6 +117,30 @@ export function papersOf(kinds: ApprovalKind[], id: number): PersonPapers {
   return { sends, signs }
 }
 
+/** What is still to be set for somebody: the chart needs a manager, a designation and a department. */
+export const missing = (p: OrgPerson) => p.flags.length > 0
+
+/** The people a filter keeps: a department ('none' for those in none) and a site they are put on. */
+export function keep(chart: OrgChart, dept: string, site: string): Set<number> | undefined {
+  if (!dept && !site) return undefined
+  return new Set(chart.people.filter((p) => (!dept || (dept === 'none' ? !p.department_id : String(p.department_id) === dept)) && (!site || p.site_ids.includes(Number(site)))).map((p) => p.id))
+}
+
+/** One person's place in the tree with everybody under them. */
+export function findNode(nodes: OrgNode[], id: number): OrgNode | undefined {
+  for (const n of nodes) {
+    const hit = n.person?.id === id ? n : findNode(n.children, id)
+    if (hit) return hit
+  }
+  return undefined
+}
+
+/** Whole days from a date (YYYY-MM-DD) to today. */
+export const daysSince = (day: string, now = new Date()) => Math.max(0, Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.parse(day.slice(0, 10) + 'T00:00:00Z')) / 86_400_000))
+
+/** A phone number as WhatsApp wants it: digits, with India's code when none was typed. */
+export const waNumber = (phone: string) => { const d = phone.replace(/\D/g, '').replace(/^0+/, ''); return d.length === 10 ? `91${d}` : d.length > 10 ? d : '' }
+
 export const siteName = (s: { number: string; name: string }) => [s.number, s.name].filter(Boolean).join(' ')
 /** "Posted" is HR's; "every site" is somebody put on none, or whose access covers all of them. */
 export const sitesText = (p: OrgPerson, chart: OrgChart): string => {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Badge, Button, Card, Field, Input, Modal, Select } from '@/components/ui'
+import { Badge, Button, Field, Input, Modal, Select, Stat } from '@/components/ui'
 import { DataTable, type TableColumn } from '@/components/data/DataTable'
 import { get, post } from '@/lib/api'
 import { useAction } from '@/lib/mutate'
@@ -43,18 +43,19 @@ export default function AccountsPage() {
   const [view, setView] = useState<View>(seesMoney ? 'not-billed' : 'scrap')
   const sum = useQuery({ queryKey: [...KEY, 'summary'], queryFn: () => get<Summary>('/api/store/accounts/summary') })
   const s = sum.data
-  const tile = (label: string, value: string, hint?: string, tone?: string) => (
-    <Card className="p-4"><div className="text-xs text-muted-foreground">{label}</div><div className={cn('mt-1 text-lg font-semibold', tone)}>{value}</div>{hint && <div className="text-xs text-muted-foreground">{hint}</div>}</Card>
-  )
+  const tile = (label: string, value: string, to: View | string, hint?: string, tone?: string) => {
+    const here = VIEWS.some((v) => v.key === to)
+    return <Stat label={label} value={value} sub={hint} tone={tone === 'text-warning' ? 'warning' : undefined} {...(here ? { onClick: () => setView(to as View), active: view === to } : { to })} />
+  }
   return (
     <div>
       {sum.isError ? <p role="alert" className="mb-4 text-sm text-danger">Could not load the figures.</p> : (
         <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {tile('Stock held', s ? money(s.stock_value) : '-', s ? `as on ${dmy(s.as_on)}` : undefined)}
-          {s?.accounts_view && tile('Received, not billed', money(s.not_billed ?? '0'), `${s.not_billed_orders} order${s.not_billed_orders === 1 ? '' : 's'}`)}
-          {tile('Scrap to collect', s ? money(s.scrap_to_collect) : '-', s ? `${s.scrap_sales_open} sale${s.scrap_sales_open === 1 ? '' : 's'}` : undefined)}
-          {s?.accounts_view && tile('To charge across projects', money(s.cross_charges_pending ?? '0'), `${s.cross_charges_open} open`)}
-          {s?.accounts_view && tile('Gate-delivery price difference', money(s.price_variance ?? '0'), undefined, Number(s.price_variance) > 0 ? 'text-warning' : undefined)}
+          {tile('Stock held', s ? money(s.stock_value) : '-', '/store/hub/enquiry', s ? `as on ${dmy(s.as_on)}` : undefined)}
+          {s?.accounts_view && tile('Received, not billed', money(s.not_billed ?? '0'), 'not-billed', `${s.not_billed_orders} order${s.not_billed_orders === 1 ? '' : 's'}`)}
+          {tile('Scrap to collect', s ? money(s.scrap_to_collect) : '-', 'scrap', s ? `${s.scrap_sales_open} sale${s.scrap_sales_open === 1 ? '' : 's'}` : undefined)}
+          {s?.accounts_view && tile('To charge across projects', money(s.cross_charges_pending ?? '0'), 'cross', `${s.cross_charges_open} open`)}
+          {s?.accounts_view && tile('Gate-delivery price difference', money(s.price_variance ?? '0'), 'variance', undefined, Number(s.price_variance) > 0 ? 'text-warning' : undefined)}
         </div>
       )}
       {s && s.by_category.length > 0 && <p className="mb-4 text-sm text-muted-foreground">Stock by category: {s.by_category.map((c) => `${c.category.toLowerCase()} ${money(c.value)}`).join(' - ')}.{s.accounts_view && Number(s.over_billed) > 0 && <span className="text-danger"> Suppliers have billed {money(s.over_billed)} more than was received on {s.over_billed_orders} order{s.over_billed_orders === 1 ? '' : 's'}.</span>}</p>}

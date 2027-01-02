@@ -13,6 +13,7 @@ import { SiteFilter } from './SiteFilter'
 import { useSiteFilter } from './useSiteFilter'
 import { EmployeeFormModal } from './EmployeeFormModal'
 import { useSession } from '@/lib/session'
+import { useTabParam } from '@/components/data/cardViews'
 
 type Tab = '' | 'active' | 'onboarding' | 'offboarding' | 'terminated'
 export const EMPLOYEE_TONE: Record<string, 'success' | 'warning' | 'neutral' | 'danger'> = { active: 'success', onboarding: 'warning', offboarding: 'warning', terminated: 'neutral' }
@@ -21,7 +22,7 @@ export default function EmployeesPage() {
   const nav = useNavigate()
   // Somebody who only reads the People portal (the MD) sees everybody and adds nobody.
   const canManage = useSession().can('people.manage')
-  const [tab, setTab] = useState<Tab>('')
+  const [tab, setTab] = useTabParam<Tab>(['', 'active', 'onboarding', 'offboarding', 'terminated'], '')
   const qc = useQueryClient()
   // Everybody in one read; the tabs filter it here, so switching tab is instant rather than another trip.
   const q = useEmployees('')
@@ -44,6 +45,9 @@ export default function EmployeesPage() {
   const s = site ? { total_employees: staff?.length ?? 0, active: of('active'), onboarding: of('onboarding'), offboarding: of('offboarding'), departments: new Set(staff?.map((e) => e.department_id).filter(Boolean)).size } : stats.data
   const reading = site ? q.isPending : stats.isPending
 
+  // The cards and the tabs are one filter; a card also takes off what would hide part of what it counted.
+  const open = (t: Tab) => ({ active: !!t && tab === t, onClick: () => { filters.clear(); setNoManager(false); setTab(tab === t ? '' : t) } })
+
   const columns: TableColumn<Employee>[] = [
     { id: 'name', header: 'Employee', sort: (e) => e.full_name, cell: (e) => <div><span className="font-medium">{e.full_name}</span>{e.level && <Badge className="ml-2" tone="ember">{e.level}</Badge>}<div className="text-xs text-muted-foreground">{e.email}</div></div> },
     { id: 'id', header: 'ID', hideBelow: 'lg', cell: (e) => <span className="font-mono text-[13px]">{e.employee_id || '-'}</span> },
@@ -60,11 +64,11 @@ export default function EmployeesPage() {
       <PageHeader eyebrow="People" title="Employees" description="Everyone who works for the business, the department each belongs to, and what each may do. What you set here is what they see when they sign in." actions={canManage && <Button onClick={() => setCreating(true)} onMouseEnter={() => prefetchAddEmployee(qc)} onFocus={() => prefetchAddEmployee(qc)}><Plus /> Add an employee</Button>} />
       <SiteFilter value={site} onChange={setSite} none="Put on no site (they work on every site)" />
       <StatGrid>
-        <Stat label="Employees" value={s?.total_employees ?? 0} loading={reading} />
-        <Stat label="Active" value={s?.active ?? 0} loading={reading} />
-        <Stat label="Onboarding" value={s?.onboarding ?? 0} loading={reading} />
-        <Stat label="Offboarding" value={s?.offboarding ?? 0} loading={reading} />
-        <Stat label="Departments" value={s?.departments ?? 0} loading={reading} />
+        <Stat {...open('')} label="Employees" value={s?.total_employees ?? 0} loading={reading} />
+        <Stat {...open('active')} label="Active" value={s?.active ?? 0} loading={reading} />
+        <Stat {...open('onboarding')} label="Onboarding" value={s?.onboarding ?? 0} loading={reading} />
+        <Stat {...open('offboarding')} label="Offboarding" value={s?.offboarding ?? 0} loading={reading} />
+        <Stat to={site ? undefined : '/people/departments'} label="Departments" value={s?.departments ?? 0} loading={reading} />
       </StatGrid>
       <div className="mb-4"><Tabs label="Status" value={tab} onChange={setTab} items={[{ value: '', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'onboarding', label: 'Onboarding' }, { value: 'offboarding', label: 'Offboarding' }, { value: 'terminated', label: 'Terminated' }]} /></div>
       {unassigned.length > 0 && (

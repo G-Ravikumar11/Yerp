@@ -6,6 +6,7 @@ import { useErrorLog, type LoggedError } from '@/api/errorLog'
 import { ERROR_CODES } from '@/lib/errorCodes'
 import { ErrorGroups } from '@/components/data/ErrorGroups'
 import { toast } from '@/stores/toast'
+import { jump } from '@/components/data/cardViews'
 
 const tone = (code: string) =>
   code.startsWith('YE-SRV') || code === 'YE-APP' ? 'danger' : code.startsWith('YE-BUSY') || code === 'YE-NET' ? 'warning' : code.startsWith('YE-AUTH') || code.startsWith('YE-ACCESS') ? 'info' : 'neutral'
@@ -72,6 +73,7 @@ export default function ErrorLogTab() {
   ]
 
   const areas = Object.entries(d?.areas ?? {})
+  const only = (a: string) => ({ active: !!a && area === a, onClick: () => { setQ(''); setArea(a && area === a ? '' : a); jump('error-list').onClick() } })
   const faults = (by.SRV ?? 0) + (by.APP ?? 0)
   return (
     <div>
@@ -80,10 +82,10 @@ export default function ErrorLogTab() {
         for the ref, and search for it here. Everyday answers like a page not found or a signed-out session are left out.
       </p>
       <StatGrid className="lg:grid-cols-4 xl:grid-cols-4">
-        <Stat label={`Errors in ${days} days`} value={d?.summary.total ?? 0} loading={log.isPending} />
-        <Stat label="Server and screen faults" value={faults} tone={faults ? 'danger' : undefined} loading={log.isPending} />
-        <Stat label="Sign-in problems" value={by.AUTH ?? 0} loading={log.isPending} />
-        <Stat label="Server busy" value={by.BUSY ?? 0} tone={by.BUSY ? 'warning' : undefined} loading={log.isPending} />
+        <Stat {...only('')} label={`Errors in ${days} days`} value={d?.summary.total ?? 0} loading={log.isPending} />
+        <Stat {...only(by.SRV ? 'SRV' : 'APP')} label="Server and screen faults" value={faults} tone={faults ? 'danger' : undefined} loading={log.isPending} />
+        <Stat {...only('AUTH')} label="Sign-in problems" value={by.AUTH ?? 0} loading={log.isPending} />
+        <Stat {...only('BUSY')} label="Server busy" value={by.BUSY ?? 0} tone={by.BUSY ? 'warning' : undefined} loading={log.isPending} />
       </StatGrid>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="w-52">
@@ -97,6 +99,7 @@ export default function ErrorLogTab() {
         </div>
       </div>
       <ErrorGroups groups={d?.groups ?? []} />
+      <div id="error-list" className="scroll-mt-28" />
       <DataTable label="Error log" rows={d?.errors ?? []} columns={columns} rowKey={(e) => e.id} loading={log.isPending} empty={q || area ? 'No error matches.' : 'No errors in this period.'} />
     </div>
   )

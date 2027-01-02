@@ -10,6 +10,7 @@ import { ActivityPanel } from './ActivityPanel'
 import { ProgressRing } from './ProgressRing'
 import { HindranceModal, HindranceTable, type Opening } from './Hindrances'
 import { DelayReason } from './DelayReason'
+import { jump, jumpTarget } from '@/components/data/cardViews'
 
 const TONE: Record<string, string> = { done: 'bg-success', late: 'bg-danger', behind: 'bg-warning', 'on track': 'bg-primary', 'not started': 'bg-subtle' }
 const RING: Record<string, string> = { done: 'stroke-success', late: 'stroke-danger', behind: 'stroke-warning', 'on track': 'stroke-primary', 'not started': 'stroke-subtle' }
@@ -35,15 +36,16 @@ export default function ActivityPage() {
       <div className="mb-5 flex flex-wrap items-center gap-6 rounded-xl border border-border bg-card p-4 shadow-card">
         <ProgressRing size={96} percent={a.actual_percent} planned={a.planned_percent} tone={RING[a.state]} label={`${a.name} done`} />
         <StatGrid className="flex-1">
-          <Stat label="Done" value={`${a.actual_percent}%`} />
+          <Stat {...jump('activity-history')} label="Done" value={`${a.actual_percent}%`} />
           <Stat label="Planned by today" value={`${a.planned_percent}%`} />
-          <Stat label="Forecast finish" value={a.forecast_finish || '-'} sub={a.slip_days > 0 ? `${a.slip_days} days after ${a.measured_against === 'baseline' ? 'the baseline' : 'plan'}` : a.measured_against === 'baseline' ? `baseline ${a.baseline_finish}` : undefined} tone={a.slip_days > 0 ? 'danger' : undefined} />
-          <Stat label="Tasks done" value={`${a.tasks_done}/${a.tasks_total}`} />
+          <Stat {...jump('activity-delays')} label="Forecast finish" value={a.forecast_finish || '-'} sub={a.slip_days > 0 ? `${a.slip_days} days after ${a.measured_against === 'baseline' ? 'the baseline' : 'plan'}` : a.measured_against === 'baseline' ? `baseline ${a.baseline_finish}` : undefined} tone={a.slip_days > 0 ? 'danger' : undefined} />
+          <Stat {...jump('activity-work')} label="Tasks done" value={`${a.tasks_done}/${a.tasks_total}`} />
         </StatGrid>
       </div>
       <DelayReason key={`${a.id}-${a.delay_reason}`} a={a} can={can('site.record') || can('workorders.manage')} onHindrance={() => setOpening({ draft: { activity_id: a.id } })} />
+      <div {...jumpTarget('activity-work')} />
       <ActivityPanel job={Number(job)} row={a} on={params.get('on') || today()} can={can('site.record') || can('workorders.manage')} tone={tone} />
-      <section aria-label="What held it up" className="mt-6">
+      <section id="activity-delays" aria-label="What held it up" className="mt-6 scroll-mt-28">
         <div className="mb-2 flex items-center gap-2">
           <h2 className="flex-1 text-sm font-semibold">What held it up</h2>
           {(can('site.record') || can('workorders.manage')) && <Button size="sm" variant="outline" onClick={() => setOpening({ draft: { activity_id: a.id } })}><Plus /> Hindrance</Button>}
@@ -55,7 +57,7 @@ export default function ActivityPage() {
         )}
         <HindranceModal job={Number(job)} opening={opening} onClose={() => setOpening(null)} />
       </section>
-      <section aria-label="Progress history" className="mt-6">
+      <section id="activity-history" aria-label="Progress history" className="mt-6 scroll-mt-28">
         <h2 className="mb-2 text-sm font-semibold">Progress history</h2>
         {d.history.length === 0 ? (
           <p className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">No progress has been reported on it yet.</p>

@@ -15,11 +15,18 @@ import { BudgetLineModal } from './BudgetLineModal'
 import { EarnedValueView } from './EarnedValue'
 import { BudgetControlView } from './BudgetControlView'
 import { BudgetUploadModal } from './BudgetUploadModal'
+import { jump } from '@/components/data/cardViews'
 
-type Show = 'all' | 'todo' | 'loss'
 /** A table row: a priced BOQ line, or one of the BOQ's section headings standing above the lines of its section. */
 type Row = BudgetRow & { heading?: boolean }
 const headingRow = (h: Budget['headings'][number], lines: number): Row => ({ key: 'h:' + h.key, under: h.key, item_no: h.item_no, description: h.description, heading: true, quantity: lines, level: h.level ?? 0 } as unknown as Row)
+
+type Show = 'all' | 'todo' | 'loss' | 'material' | 'labour' | 'other' | 'budgeted'
+const PICK: Record<Show, (r: BudgetRow) => boolean> = {
+  all: () => true, todo: (r) => !r.budgeted, loss: (r) => (r.profit ?? 0) < 0 && r.budgeted,
+  material: (r) => r.budgeted && r.material > 0, labour: (r) => r.budgeted && r.labour > 0, other: (r) => r.budgeted && r.other > 0, budgeted: (r) => r.budgeted,
+}
+const PICKED: Partial<Record<Show, string>> = { material: 'With material', labour: 'With labour', other: 'With plant & other', budgeted: 'Budgeted' }
 
 /** Our own cost for every line of the client's BOQ - material, labour and the rest - against what the BOQ pays, and the profit between them. */
 export default function BudgetingPage() {
@@ -33,6 +40,7 @@ export default function BudgetingPage() {
   const job = Number(params.get('job')) || 0
   const setJob = (id: number) => setParams((p) => { const q = new URLSearchParams(p); if (id) q.set('job', String(id)); else q.delete('job'); return q }, { replace: true })
   const [show, setShow] = useState<Show>('all')
+  const [lit, setLit] = useState('')  // which card opened the lines: three of them open the budgeted ones
   // The budget as priced, or the budget against what has been spent and done (earned value).
   const [view, setView] = useState<'budget' | 'actual' | 'control'>('budget')
   const [editing, setEditing] = useState<BudgetRow | null>(null)
@@ -52,7 +60,9 @@ export default function BudgetingPage() {
   const settings: BudgetSettings = typed && typed.job === job && !locked ? { overhead_percent: typed.overhead_percent, contingency_percent: typed.contingency_percent, note: typed.note } : kept
   const dirty = settings.overhead_percent !== kept.overhead_percent || settings.contingency_percent !== kept.contingency_percent || settings.note !== kept.note
 
-  const lines = (b?.rows ?? []).filter((r) => (show === 'todo' ? !r.budgeted : show === 'loss' ? (r.profit ?? 0) < 0 && r.budgeted : true))
+  const lines = (b?.rows ?? []).filter(PICK[show])
+  // A card opens the lines its figure is made of; pressed again, every line.
+  const pick = (v: Show, by: string) => { const on = v !== 'all' && show === v && lit === by; return { active: on, onClick: () => { setShow(on ? 'all' : v); setLit(by); jump('budget-lines').onClick() } } }
   // All lines are shown with the BOQ's headings in bold above their sections, each section folded or open; a filtered view shows
   // only the lines asked for.
   const headings = b?.headings ?? []
@@ -112,15 +122,15 @@ export default function BudgetingPage() {
       {view === 'budget' && (job === 0 || q.isPending || b?.boq) && (<>
         {job > 0 && b?.boq && b.approval && <BudgetApproval key={job} job={job} b={b} edit={setsBudget} prices={prices} settings={settings} dirty={dirty} onSaved={() => setTyped(null)} />}
         <StatGrid>
-          {prices && <Stat label="BOQ value" value={compactINR(t?.boq_value)} sub={t ? `${plural(t.lines, 'line')}, ${t.lines_budgeted} budgeted${t.lines_over_given ? `, ${t.lines_over_given} given past budget` : ''}` : undefined} loading={q.isPending && job > 0} />}
-          <Stat label="Material" value={compactINR(t?.material)} loading={q.isPending && job > 0} />
-          <Stat label="Labour" value={compactINR(t?.labour)} loading={q.isPending && job > 0} />
-          <Stat label="Plant & other" value={compactINR(t?.other)} loading={q.isPending && job > 0} />
-          <Stat label="Overheads and contingency" value={compactINR((t?.overheads ?? 0) + (t?.contingency ?? 0))} loading={q.isPending && job > 0} />
-          <Stat label="Our cost" value={compactINR(t?.cost)} loading={q.isPending && job > 0} />
-          {prices && <><Stat label="Profit" value={t && t.lines_budgeted ? compactINR(t.profit) : '-'} tone={t && t.lines_budgeted ? (t.profit < 0 ? 'danger' : 'success') : undefined}
+          {prices && <Stat {...pick('all', 'BOQ value')} label="BOQ value" value={compactINR(t?.boq_value)} sub={t ? `${plural(t.lines, 'line')}, ${t.lines_budgeted} budgeted${t.lines_over_given ? `, ${t.lines_over_given} given past budget` : ''}` : undefined} loading={q.isPending && job > 0} />}
+          <Stat {...pick('material', 'Material')} label="Material" value={compactINR(t?.material)} loading={q.isPending && job > 0} />
+          <Stat {...pick('labour', 'Labour')} label="Labour" value={compactINR(t?.labour)} loading={q.isPending && job > 0} />
+          <Stat {...pick('other', 'Plant & other')} label="Plant & other" value={compactINR(t?.other)} loading={q.isPending && job > 0} />
+          <Stat {...pick('budgeted', 'Overheads and contingency')} label="Overheads and contingency" value={compactINR((t?.overheads ?? 0) + (t?.contingency ?? 0))} loading={q.isPending && job > 0} />
+          <Stat {...pick('budgeted', 'Our cost')} label="Our cost" value={compactINR(t?.cost)} loading={q.isPending && job > 0} />
+          {prices && <><Stat {...pick('budgeted', 'Profit')} label="Profit" value={t && t.lines_budgeted ? compactINR(t.profit) : '-'} tone={t && t.lines_budgeted ? (t.profit < 0 ? 'danger' : 'success') : undefined}
             sub={t && t.margin !== null ? `${pct(t.margin)} on the budgeted lines` : 'Budget a line to see it'} loading={q.isPending && job > 0} />
-          <Stat label="Whole BOQ at this margin" value={t?.projected_profit != null ? compactINR(t.projected_profit) : '-'}
+          <Stat {...pick('all', 'Whole BOQ at this margin')} label="Whole BOQ at this margin" value={t?.projected_profit != null ? compactINR(t.projected_profit) : '-'}
             sub={t && t.unbudgeted_value > 0 ? `${compactINR(t.unbudgeted_value)} of BOQ still unbudgeted` : undefined} loading={q.isPending && job > 0} /></>}
         </StatGrid>
         {b && (t?.wastage_mismatches ?? 0) > 0 && (
@@ -136,17 +146,18 @@ export default function BudgetingPage() {
           </div>
         )}
         {b && edit && <Settings job={job} value={settings} dirty={dirty} onChange={(v) => setTyped({ ...v, job })} onSaved={() => setTyped(null)} />}
-        <div className="my-4 flex flex-wrap items-center justify-between gap-3">
+        <div id="budget-lines" className="my-4 flex scroll-mt-28 flex-wrap items-center justify-between gap-3">
           <Tabs label="Show" value={show} onChange={setShow} items={[
             { value: 'all', label: `All lines (${b?.rows.length ?? 0})` },
             { value: 'todo', label: `Not budgeted (${t ? t.lines - t.lines_budgeted : 0})` },
             ...(prices ? [{ value: 'loss' as const, label: `Losing money (${t?.losing ?? 0})` }] : []),
+            ...(PICKED[show] ? [{ value: show, label: `${PICKED[show]} (${lines.length})` }] : []),
           ]} />
           {show === 'all' && headings.length > 0 && <Button variant="outline" size="sm" onClick={() => setAll(!allOpen)}>{allOpen ? 'Fold all sections' : 'Open all sections'}</Button>}
           {prices && b && b.sections.length > 1 && <p className="text-xs text-muted-foreground">{b.sections.map((s) => `${s.group || 'Other'}: ${s.margin === null ? '-' : pct(s.margin)}`).join('  ·  ')}</p>}
         </div>
         <DataTable label="Budget by BOQ line" rows={rows} columns={cols} rowKey={(r) => r.key} loading={q.isPending && job > 0}
-          empty={show === 'all' ? 'The BOQ has no priced lines.' : show === 'todo' ? 'Every line is budgeted.' : 'No budgeted line is losing money.'}
+          empty={show === 'all' ? 'The BOQ has no priced lines.' : show === 'todo' ? 'Every line is budgeted.' : show === 'loss' ? 'No budgeted line is losing money.' : 'No budgeted line has any.'}
           rowClassName={(r) => (r.heading ? 'font-semibold bg-surface/60 cursor-pointer' : undefined)}
           onRowClick={(r) => { if (r.heading) toggle(r.under); else if (edit) setEditing(r) }} />
       </>)}

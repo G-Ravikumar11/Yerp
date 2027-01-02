@@ -21,7 +21,8 @@ function Table({ label, head, empty, children, right = [] }: { label: string; he
   )
 }
 
-export function Overview({ onDetails }: { onDetails?: () => void }) {
+export function Overview({ onDetails, onGo }: { onDetails?: () => void; onGo?: (tab: 'orders' | 'bills' | 'payments' | 'statement') => void }) {
+  const go = (tab: 'orders' | 'bills' | 'payments' | 'statement') => (onGo ? { onClick: () => onGo(tab) } : {})
   const q = usePortal<PortalSummary>('summary', '/api/portal/summary')
   const details = usePortal<PortalDetails>('details', '/api/portal/details')
   const s = q.data
@@ -36,11 +37,11 @@ export function Overview({ onDetails }: { onDetails?: () => void }) {
       )}
       <h2 className="text-lg font-semibold">Where things stand</h2>
       <StatGrid>
-        <Stat label={(s?.balance ?? 0) >= 0 ? 'Due to you' : 'Due from you'} value={formatINR(Math.abs(s?.balance ?? 0))} sub="on your statement today" loading={q.isPending} />
-        <Stat label="Passed, not yet paid" value={formatINR(s?.passed_unpaid)} loading={q.isPending} />
-        <Stat label="Bills being checked" value={s?.bills_waiting ?? 0} loading={q.isPending} />
-        <Stat label="Paid to you so far" value={formatINR(s?.paid_total)} sub={s?.last_payment ? `last ${formatINR(s.last_payment.amount)} on ${formatDate(s.last_payment.paid_on)}` : undefined} loading={q.isPending} />
-        <Stat label="Live orders" value={s?.orders ?? 0} sub={formatINR(s?.order_value)} loading={q.isPending} />
+        <Stat {...go('statement')} label={(s?.balance ?? 0) >= 0 ? 'Due to you' : 'Due from you'} value={formatINR(Math.abs(s?.balance ?? 0))} sub="on your statement today" loading={q.isPending} />
+        <Stat {...go('bills')} label="Passed, not yet paid" value={formatINR(s?.passed_unpaid)} loading={q.isPending} />
+        <Stat {...go('bills')} label="Bills being checked" value={s?.bills_waiting ?? 0} loading={q.isPending} />
+        <Stat {...go('payments')} label="Paid to you so far" value={formatINR(s?.paid_total)} sub={s?.last_payment ? `last ${formatINR(s.last_payment.amount)} on ${formatDate(s.last_payment.paid_on)}` : undefined} loading={q.isPending} />
+        <Stat {...go('orders')} label="Live orders" value={s?.orders ?? 0} sub={formatINR(s?.order_value)} loading={q.isPending} />
         {s?.retention_held !== undefined && <Stat label="Your retention with us" value={formatINR(s.retention_held)} />}
       </StatGrid>
       {!!s?.retention?.length && (

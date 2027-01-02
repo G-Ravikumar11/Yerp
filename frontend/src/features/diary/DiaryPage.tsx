@@ -13,6 +13,7 @@ import { personKey, useSession } from '@/lib/session'
 import { isMine, useOffline } from '@/stores/offline'
 import { DiaryFormModal } from './DiaryFormModal'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
+import { useCardViews } from '@/components/data/cardViews'
 
 /** The daily site record: who turned up, what the weather did, what got built and what stopped it. */
 export default function DiaryPage() {
@@ -38,6 +39,12 @@ export default function DiaryPage() {
   // Days entered here without signal are not on the server yet, so the counts above do not include them.
   const kept = useOffline((s) => s.queue.filter((x) => x.method === 'POST' && x.url === '/api/diary' && isMine(x, personKey()) && (x.body as { job_id?: number } | undefined)?.job_id === job).length)
   const s = q.data?.summary
+  const cards = useCardViews({
+    mandays: { label: 'Days with mandays', test: (r: DiaryRow) => r.total_mandays > 0 },
+    labour: { label: 'Days with labour cost', test: (r: DiaryRow) => r.labour_cost > 0 },
+    plant: { label: 'Days with plant', test: (r: DiaryRow) => r.plant_cost > 0 },
+    rain: { label: 'Rained off', test: (r: DiaryRow) => r.lost_to_weather },
+  })
   const columns: TableColumn<DiaryRow>[] = [
     { id: 'date', header: 'Date', sort: (r) => r.diary_date, cell: (r) => <div><button type="button" className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => setOpen(r.id)}>{formatDate(r.diary_date)}</button>{r.lost_to_weather && <div className="text-xs text-warning">rained off</div>}
       {/* On a phone the column of downloads is hidden for room, so the two daily reports sit under the date. */}
@@ -76,13 +83,14 @@ export default function DiaryPage() {
       <div className="mb-6"><ProjectPicker value={job} onChange={setJob} id="diary-job" /></div>
       {kept > 0 && <p role="status" className="mb-3 rounded-lg bg-info-soft px-3 py-2 text-[13px] text-info">{kept === 1 ? '1 day is' : `${kept} days are`} kept on this phone and not counted below until {kept === 1 ? 'it has' : 'they have'} gone up.</p>}
       <StatGrid>
-        <Stat label="Days recorded" value={s?.days_recorded ?? 0} loading={q.isPending && job > 0} />
-        <Stat label="Mandays" value={s?.mandays ?? 0} loading={q.isPending && job > 0} />
-        <Stat label="Labour" value={formatINR(s?.labour_cost ?? 0)} loading={q.isPending && job > 0} />
-        <Stat label="Plant" value={formatINR(s?.plant_cost ?? 0)} loading={q.isPending && job > 0} />
-        <Stat label="Rained off" value={s?.days_lost_to_weather ?? 0} loading={q.isPending && job > 0} />
+        <Stat {...cards.all()} label="Days recorded" value={s?.days_recorded ?? 0} loading={q.isPending && job > 0} />
+        <Stat {...cards.card('mandays')} label="Mandays" value={s?.mandays ?? 0} loading={q.isPending && job > 0} />
+        <Stat {...cards.card('labour')} label="Labour" value={formatINR(s?.labour_cost ?? 0)} loading={q.isPending && job > 0} />
+        <Stat {...cards.card('plant')} label="Plant" value={formatINR(s?.plant_cost ?? 0)} loading={q.isPending && job > 0} />
+        <Stat {...cards.card('rain')} label="Rained off" value={s?.days_lost_to_weather ?? 0} loading={q.isPending && job > 0} />
       </StatGrid>
-      <DataTable label="Diary days" rows={q.data?.diaries ?? []} columns={columns} rowKey={(r) => r.id} loading={q.isPending && job > 0} empty="No days recorded on this site yet." />
+      {cards.note}
+      <DataTable label="Diary days" rows={cards.of(q.data?.diaries ?? [])} columns={columns} rowKey={(r) => r.id} loading={q.isPending && job > 0} empty="No days recorded on this site yet." />
       {(labour.data?.by_trade.length ?? 0) > 0 && (
         <section aria-label="Who has been on this site" className="mt-6 rounded-xl border border-border bg-card p-4 shadow-card">
           <h2 className="text-sm font-semibold">Who has been on this site</h2>

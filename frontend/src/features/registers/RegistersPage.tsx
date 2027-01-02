@@ -1,15 +1,15 @@
-import { useState } from 'react'
 import { Download } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button, Tabs } from '@/components/ui'
 import { GuaranteesTab } from './GuaranteesTab'
 import { TdsTab } from './TdsTab'
+import { useTabParam } from '@/components/data/cardViews'
 
 type Tab = 'tds' | 'guarantees'
 const EXCEL: Record<Tab, string> = { tds: '/api/registers/tds.xlsx', guarantees: '/api/registers/guarantees.xlsx' }
 
 export default function RegistersPage() {
-  const [tab, setTab] = useState<Tab>('tds')
+  const [tab, setTab] = useTabParam<Tab>(['tds', 'guarantees'], 'tds')
   return (
     <>
       <PageHeader

@@ -26,6 +26,7 @@ import { PlantReports } from './PlantReports'
 import { ServiceBadge, StatusBadge, usePaged } from './plantParts'
 import { ServiceDoneModal } from './ServiceDoneModal'
 import { formatDate } from '@/lib/format'
+import { useCardViews } from '@/components/data/cardViews'
 
 const SERVICE_ORDER = ['Overdue', 'Service due', 'Due soon', 'Upcoming', 'Incomplete', 'Not scheduled']
 
@@ -40,20 +41,22 @@ export default function EquipmentPage() {
   // The tab is in the address, so a link (or a reload) opens the same one.
   const [params, setParams] = useSearchParams()
   const tab = (TABS.some((t) => t.value === params.get('tab')) ? params.get('tab') : 'dashboard') as Tab
-  // A status can ride along (the dashboard's status chart opens the register filtered to it).
-  const setTab = (t: Tab, status?: string) => setParams(t === 'dashboard' ? {} : { tab: t, ...(status ? { status } : {}) }, { replace: true })
+  const setTab = (t: Tab) => setParams(t === 'dashboard' ? {} : { tab: t }, { replace: true })
+  // A card on the dashboard opens the register behind its figure, over the same dates. Back returns to the dashboard.
+  const go = (t: string, more: Record<string, string> = {}) => setParams({ tab: t, ...Object.fromEntries(Object.entries(more).filter(([, v]) => v)) })
+  const range = { from: params.get('from') ?? '', to: params.get('to') ?? '' }
   return (
     <>
       <PageHeader eyebrow="Projects" title="Equipment & Plant" description="Where each machine is, who works it, what it did, what it burned and when it is due - and what it costs." />
       <div className="mb-5 overflow-x-auto"><Tabs label="Equipment & Plant" value={tab} onChange={setTab} items={TABS} /></div>
-      {tab === 'dashboard' && <PlantDashboard onGo={(t, status) => setTab(t as Tab, status)} />}
+      {tab === 'dashboard' && <PlantDashboard onGo={go} />}
       {tab === 'register' && <Register initialStatus={params.get('status') ?? ''} />}
       {tab === 'allocation' && <Allocations />}
-      {tab === 'logbook' && <Logbook />}
-      {tab === 'fuel' && <Fuel />}
-      {tab === 'maintenance' && <Maintenance />}
+      {tab === 'logbook' && <Logbook range={range} />}
+      {tab === 'fuel' && <Fuel range={range} />}
+      {tab === 'maintenance' && <Maintenance range={range} initialStatus={params.get('status') ?? 'open'} />}
       {tab === 'rentals' && <Rentals initialOpen={Number(params.get('rental')) || null} />}
-      {tab === 'expenses' && <Expenses />}
+      {tab === 'expenses' && <Expenses range={range} />}
       {tab === 'formwork' && <FormworkHire />}
       {tab === 'alerts' && <PlantAlerts onOpenRental={(id) => setParams({ tab: 'rentals', rental: String(id) }, { replace: true })} />}
       {tab === 'reports' && <PlantReports />}
@@ -114,7 +117,15 @@ function Register({ initialStatus = '' }: { initialStatus?: string }) {
     date: (m) => m.purchase_date,
     facets: { ownership: { label: 'Ownership', get: (m) => m.ownership_label ?? m.ownership }, service: { label: 'Service', get: (m) => m.service.status } },
   })
-  const { shown, pager } = usePaged(filters.filtered)
+  // Equipment the company has: not what was sold, or went back to its owner. As the dashboard counts it.
+  const ours = (m: Machine) => !['Disposed', 'Returned'].includes(m.status)
+  const cards = useCardViews({
+    equipment: { label: 'Equipment the company has', test: ours },
+    owned: { label: 'Owned', test: (m: Machine) => ours(m) && m.ownership === 'Owned' },
+    rented: { label: 'Rented', test: (m: Machine) => ours(m) && m.ownership === 'Hired' },
+    service: { label: 'Service overdue or due', test: (m: Machine) => ours(m) && ['Overdue', 'Service due'].includes(m.service.status) },
+  }, filters.clear)
+  const { shown, pager } = usePaged(cards.of(filters.filtered))
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -123,6 +134,7 @@ function Register({ initialStatus = '' }: { initialStatus?: string }) {
         {manage && <Button className="ml-auto" onClick={() => setEditing('new')}><Plus /> Machine</Button>}
       </div>
       <FilterBar filters={filters} placeholder="Search by ID, name, brand, registration..." />
+      {cards.note}
       <Card className="overflow-hidden"><DataTable label="Machines" className="rounded-none border-0 shadow-none" rows={shown} columns={columns} rowKey={(m) => m.id} loading={q.isPending} empty={archived ? 'No archived machines.' : 'No machines on the register yet. Add what the business owns, and what it hires in.'} />{!q.isPending && pager}</Card>
       {open && <MachineDetail id={open} onClose={() => setOpen(null)} />}
       <MachineModal machine={editing && editing !== 'new' ? editing : null} categories={q.data?.categories ?? []} open={!!editing} onClose={() => setEditing(null)} />

@@ -1,5 +1,3 @@
-import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Tabs } from '@/components/ui'
 import { SiteFilter } from '@/features/people/SiteFilter'
@@ -11,6 +9,7 @@ import { JobLockTab } from './JobLockTab'
 import { OvertimeTab } from './OvertimeTab'
 import { SettingsTab } from './SettingsTab'
 import { TodayTab } from './TodayTab'
+import { useTabParam } from '@/components/data/cardViews'
 
 type Tab = 'today' | 'history' | 'analytics' | 'overtime' | 'joblock' | 'biometric' | 'settings'
 const TABS = [
@@ -28,8 +27,7 @@ const BY_SITE: Tab[] = ['today', 'history', 'analytics', 'overtime']
 
 export default function AttendancePage() {
   // ?tab=biometric (from the setup check, say) opens on that tab.
-  const [params] = useSearchParams()
-  const [tab, setTab] = useState<Tab>(() => (TABS.some((t) => t.value === params.get('tab')) ? (params.get('tab') as Tab) : 'today'))
+  const [tab, setTab] = useTabParam<Tab>(TABS.map((t) => t.value), 'today')
   const [site, setSite] = useSiteFilter()
   return (
     <>
