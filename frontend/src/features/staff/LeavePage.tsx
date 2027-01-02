@@ -6,6 +6,7 @@ import { Badge, Button, Field, Input, Modal, Select, Stat, StatGrid, Textarea } 
 import { requestLeave, staffKeys, useMyLeave, type LeaveRequest } from '@/api/staff'
 import { useAction } from '@/lib/mutate'
 import { formatDate, today } from '@/lib/format'
+import { useCardViews } from '@/components/data/cardViews'
 
 const TYPES = [
   { value: 'annual', label: 'Annual leave' },
@@ -20,6 +21,13 @@ export default function LeavePage() {
   const q = useMyLeave()
   const [asking, setAsking] = useState(false)
   const b = q.data?.balance
+  const thisYear = (l: LeaveRequest, type: string, status: string[]) => l.leave_type === type && status.includes(l.status) && l.end_date.slice(0, 4) >= today().slice(0, 4) && l.start_date.slice(0, 4) <= today().slice(0, 4)
+  const cards = useCardViews({
+    annual: { label: 'Annual leave this year', test: (l: LeaveRequest) => thisYear(l, 'annual', ['approved', 'pending']) },
+    annualtaken: { label: 'Annual leave taken this year', test: (l: LeaveRequest) => thisYear(l, 'annual', ['approved']) },
+    sick: { label: 'Sick leave this year', test: (l: LeaveRequest) => thisYear(l, 'sick', ['approved', 'pending']) },
+    sicktaken: { label: 'Sick leave taken this year', test: (l: LeaveRequest) => thisYear(l, 'sick', ['approved']) },
+  })
   const columns: TableColumn<LeaveRequest>[] = [
     { id: 'type', header: 'Type', cell: (l) => `${l.leave_type.charAt(0).toUpperCase()}${l.leave_type.slice(1)} leave` },
     { id: 'from', header: 'From', sort: (l) => l.start_date, cell: (l) => formatDate(l.start_date) },
@@ -32,12 +40,13 @@ export default function LeavePage() {
     <>
       <PageHeader eyebrow="My work" title="My Leave" description="Days are counted as working days, and checked against what you have left." actions={<Button onClick={() => setAsking(true)}><Plus /> Ask for leave</Button>} />
       <StatGrid>
-        <Stat label="Annual leave left" value={b ? b.annual_remaining : 0} sub={b ? `of ${b.annual_total} (${b.annual_pending} waiting for approval)` : undefined} loading={q.isPending} />
-        <Stat label="Annual taken" value={b?.annual_taken ?? 0} loading={q.isPending} />
-        <Stat label="Sick leave left" value={b ? b.sick_remaining : 0} sub={b ? `of ${b.sick_total}` : undefined} loading={q.isPending} />
-        <Stat label="Sick taken" value={b?.sick_taken ?? 0} loading={q.isPending} />
+        <Stat {...cards.card('annual')} label="Annual leave left" value={b ? b.annual_remaining : 0} sub={b ? `of ${b.annual_total} (${b.annual_pending} waiting for approval)` : undefined} loading={q.isPending} />
+        <Stat {...cards.card('annualtaken')} label="Annual taken" value={b?.annual_taken ?? 0} loading={q.isPending} />
+        <Stat {...cards.card('sick')} label="Sick leave left" value={b ? b.sick_remaining : 0} sub={b ? `of ${b.sick_total}` : undefined} loading={q.isPending} />
+        <Stat {...cards.card('sicktaken')} label="Sick taken" value={b?.sick_taken ?? 0} loading={q.isPending} />
       </StatGrid>
-      <DataTable label="Leave requests" rows={q.data?.requests ?? []} columns={columns} rowKey={(l) => l.id} loading={q.isPending} empty="No leave requested yet." />
+      {cards.note}
+      <DataTable label="Leave requests" rows={cards.of(q.data?.requests ?? [])} columns={columns} rowKey={(l) => l.id} loading={q.isPending} empty="No leave requested yet." />
       <Modal open={asking} onOpenChange={setAsking} title="Ask for leave" description="Your manager is asked to approve it.">
         {asking && <Form onClose={() => setAsking(false)} />}
       </Modal>

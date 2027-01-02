@@ -8,6 +8,7 @@ import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatDate } from '@/lib/format'
 import { compactINR, formatINR } from '@/lib/utils'
+import { useCardViews, useTabParam } from '@/components/data/cardViews'
 
 type Tab = 'outward' | 'inward'
 
@@ -20,7 +21,7 @@ function thisYear() {
 
 export default function GstPage() {
   const { can } = useSession()
-  const [tab, setTab] = useState<Tab>('outward')
+  const [tab, setTab] = useTabParam<Tab>(['outward', 'inward'], 'outward')
   const fy = thisYear()
   const [from, setFrom] = useState(fy.from)
   const [to, setTo] = useState(fy.to)
@@ -33,6 +34,17 @@ export default function GstPage() {
   const states = settings.data?.states ?? {}
   const os = out.data?.summary
   const is = inw.data?.summary
+
+  const sold = useCardViews({
+    cgst: { label: 'Bills with CGST', test: (r: OutwardSupply) => r.cgst > 0 },
+    sgst: { label: 'Bills with SGST', test: (r: OutwardSupply) => r.sgst > 0 },
+    igst: { label: 'Bills with IGST', test: (r: OutwardSupply) => r.igst > 0 },
+    tax: { label: 'Bills with tax', test: (r: OutwardSupply) => r.cgst + r.sgst + r.igst > 0 },
+  })
+  const bought = useCardViews({
+    credit: { label: 'Bills with input credit', test: (r: InwardSupply) => r.tax > 0 },
+    nogstin: { label: 'Missing supplier GSTIN', test: (r: InwardSupply) => !r.party_gstin },
+  })
 
   const outCols: TableColumn<OutwardSupply>[] = [
     { id: 'date', header: 'Date', cell: (r) => formatDate(r.date) },
@@ -85,11 +97,11 @@ export default function GstPage() {
       {tab === 'outward' && (
         <>
           <StatGrid>
-            <Stat label="Taxable value" value={compactINR(os?.taxable)} loading={out.isPending} />
-            <Stat label="CGST" value={compactINR(os?.cgst)} loading={out.isPending} />
-            <Stat label="SGST" value={compactINR(os?.sgst)} loading={out.isPending} />
-            <Stat label="IGST" value={compactINR(os?.igst)} loading={out.isPending} />
-            <Stat label="Total tax" value={compactINR(os?.tax)} loading={out.isPending} />
+            <Stat {...sold.all()} label="Taxable value" value={compactINR(os?.taxable)} loading={out.isPending} />
+            <Stat {...sold.card('cgst')} label="CGST" value={compactINR(os?.cgst)} loading={out.isPending} />
+            <Stat {...sold.card('sgst')} label="SGST" value={compactINR(os?.sgst)} loading={out.isPending} />
+            <Stat {...sold.card('igst')} label="IGST" value={compactINR(os?.igst)} loading={out.isPending} />
+            <Stat {...sold.card('tax')} label="Total tax" value={compactINR(os?.tax)} loading={out.isPending} />
           </StatGrid>
           {!!os?.missing_place_of_supply && (
             <div role="status" className="mb-5 rounded-lg border-l-4 border-warning bg-warning-soft px-4 py-3 text-sm">
@@ -99,19 +111,21 @@ export default function GstPage() {
           <h2 className="mb-3 text-lg font-semibold">By month</h2>
           <DataTable label="Outward supplies by month" rows={out.data?.by_month ?? []} columns={monthCols} rowKey={(m) => m.month} loading={out.isPending} empty="Nothing certified in this period." className="mb-8" />
           <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-semibold">Every bill</h2><Button variant="outline" size="sm" asChild><a href={gstExport('outward', from, to)}><Download /> Excel</a></Button></div>
-          <DataTable label="Outward supplies" rows={out.data?.supplies ?? []} columns={outCols} rowKey={(r) => `${r.number}-${r.rate}`} loading={out.isPending} empty="No certified bills in this period." />
+          {sold.note}
+          <DataTable label="Outward supplies" rows={sold.of(out.data?.supplies ?? [])} columns={outCols} rowKey={(r) => `${r.number}-${r.rate}`} loading={out.isPending} empty="No certified bills in this period." />
         </>
       )}
       {tab === 'inward' && (
         <>
           <StatGrid className="xl:grid-cols-4">
-            <Stat label="Taxable value" value={compactINR(is?.taxable)} loading={inw.isPending} />
-            <Stat label="Input credit" value={compactINR(is?.tax)} loading={inw.isPending} />
-            <Stat label="Bills" value={is?.bills ?? 0} loading={inw.isPending} />
-            <Stat label="Missing supplier GSTIN" value={is?.missing_party_gstin ?? 0} tone={is?.missing_party_gstin ? 'warning' : undefined} loading={inw.isPending} />
+            <Stat {...bought.all()} label="Taxable value" value={compactINR(is?.taxable)} loading={inw.isPending} />
+            <Stat {...bought.card('credit')} label="Input credit" value={compactINR(is?.tax)} loading={inw.isPending} />
+            <Stat {...bought.all()} label="Bills" value={is?.bills ?? 0} loading={inw.isPending} />
+            <Stat {...bought.card('nogstin')} label="Missing supplier GSTIN" value={is?.missing_party_gstin ?? 0} tone={is?.missing_party_gstin ? 'warning' : undefined} loading={inw.isPending} />
           </StatGrid>
           <div className="mb-3 flex items-center justify-end"><Button variant="outline" size="sm" asChild><a href={gstExport('inward', from, to)}><Download /> Excel</a></Button></div>
-          <DataTable label="Inward supplies" rows={inw.data?.supplies ?? []} columns={inCols} rowKey={(r) => `${r.number}-${r.rate}-${r.taxable}`} loading={inw.isPending} empty="Nothing charged to us in this period." />
+          {bought.note}
+          <DataTable label="Inward supplies" rows={bought.of(inw.data?.supplies ?? [])} columns={inCols} rowKey={(r) => `${r.number}-${r.rate}-${r.taxable}`} loading={inw.isPending} empty="Nothing charged to us in this period." />
         </>
       )}
     </>

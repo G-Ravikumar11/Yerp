@@ -3,7 +3,7 @@ from datetime import datetime
 
 import pytest
 
-from conftest import make_employee
+from conftest import make_employee, work_every_day
 from test_attendance_stats import _day
 from test_departments_and_approvals import person
 from test_approval_steps import As
@@ -17,6 +17,7 @@ PATHS = ["/api/attendance", "/api/attendance/stats", "/api/attendance/live", "/a
 @pytest.fixture
 def crew(tenant):
     """Two sites. On Tower: one in there, one in at Bridge, one not in. A visitor on no site clocks in at Tower, another at no site."""
+    work_every_day(tenant)                                  # nobody is absent on a Sunday
     tower, bridge = (tenant.post("/api/jobs", json={"name": n, "number": n[0]}).json()["id"] for n in ("Tower", "Bridge"))
     who = {}
     for name, sites in (("here", [tower]), ("away", [tower, bridge]), ("absent", [tower]), ("visitor", []), ("office", []), ("other", [bridge])):

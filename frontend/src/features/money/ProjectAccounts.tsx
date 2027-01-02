@@ -5,6 +5,7 @@ import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Skele
 import { get } from '@/lib/api'
 import { formatDate } from '@/lib/format'
 import { compactINR, formatINR } from '@/lib/utils'
+import { jump, useCardViews } from '@/components/data/cardViews'
 
 /** One row of money still to come in or go out. */
 interface OwedRow {
@@ -122,6 +123,12 @@ const monthCols: TableColumn<{ month: string; received: number; paid: number }>[
  * and the bills and payments behind each figure. */
 export function ProjectAccounts({ id }: { id: number }) {
   const q = useProjectAccounts(id)
+  const asked = useCardViews({
+    accounts: { label: 'With the accounts head', test: (r: RequestRow) => r.status === 'PENDING' && !r.expired },
+    md: { label: 'With the MD', test: (r: RequestRow) => r.status === 'AWAITING_MD' && !r.expired },
+    topay: { label: 'Approved, to pay', test: (r: RequestRow) => r.status === 'APPROVED' && !r.expired },
+    open: { label: 'Requests open', test: (r: RequestRow) => ['PENDING', 'AWAITING_MD', 'APPROVED'].includes(r.status) },
+  })
   if (q.isPending) return <div className="grid gap-4"><Skeleton className="h-28 w-full" /><Skeleton className="h-64 w-full" /></div>
   if (q.isError || !q.data) return <p role="alert" className="rounded-lg border border-border p-4 text-sm text-muted-foreground">This project's accounts could not be loaded. Accounts and Reports access are needed.</p>
   const d = q.data
@@ -154,48 +161,48 @@ export function ProjectAccounts({ id }: { id: number }) {
       <section aria-label="Money in">
         <h3 className="mb-2 text-sm font-semibold">Money in: what the client pays</h3>
         <StatGrid>
-          <Stat label="Contract value" value={compactINR(p.contract_value)} sub={`${p.percent_complete ?? 0}% of the work done`} />
+          <Stat {...jump('pa-papers')} label="Contract value" value={compactINR(p.contract_value)} sub={`${p.percent_complete ?? 0}% of the work done`} />
           <Stat label="Billed to client" value={compactINR(p.invoiced)} sub={p.over_billed > 0 ? `${compactINR(p.over_billed)} billed ahead of the work` : undefined} />
-          <Stat label="Received" value={compactINR(d.received)} sub={d.entries.some((e) => e.direction === 'IN') ? 'Receipts entered and bills settled' : undefined} />
-          <Stat label="Still to receive" value={compactINR(d.receive_total)} tone={d.overdue_receive > 0 ? 'danger' : undefined} sub={d.overdue_receive > 0 ? `${compactINR(d.overdue_receive)} overdue` : undefined} />
-          <Stat label="Retention held" value={compactINR(p.retention_held)} sub={p.retention_percent ? `${p.retention_percent}% of each bill` : undefined} />
+          <Stat to={`/money/ledgers?tab=entries&project=${p.job_id}&show=received`} label="Received" value={compactINR(d.received)} sub={d.entries.some((e) => e.direction === 'IN') ? 'Receipts entered and bills settled' : undefined} />
+          <Stat {...jump('pa-receive')} label="Still to receive" value={compactINR(d.receive_total)} tone={d.overdue_receive > 0 ? 'danger' : undefined} sub={d.overdue_receive > 0 ? `${compactINR(d.overdue_receive)} overdue` : undefined} />
+          <Stat to={`/money/owed?tab=retention&site=${encodeURIComponent(p.name)}`} label="Retention held" value={compactINR(p.retention_held)} sub={p.retention_percent ? `${p.retention_percent}% of each bill` : undefined} />
         </StatGrid>
       </section>
 
       <section aria-label="Money out">
         <h3 className="mb-2 text-sm font-semibold">Money out: what the project costs</h3>
         <StatGrid>
-          <Stat label="Cost so far" value={compactINR(p.incurred)} sub="Bills, contractors, labour, store issues" />
-          <Stat label="Promised, not billed" value={compactINR(p.commitment)} sub="Orders placed, bills not yet in" />
+          <Stat {...jump('pa-cost')} label="Cost so far" value={compactINR(p.incurred)} sub="Bills, contractors, labour, store issues" />
+          <Stat {...jump('pa-papers')} label="Promised, not billed" value={compactINR(p.commitment)} sub="Orders placed, bills not yet in" />
           <Stat label="Expected final cost" value={compactINR(p.forecast_cost)} />
-          <Stat label="Paid out" value={compactINR(d.paid)} />
-          <Stat label="Still to pay" value={compactINR(d.pay_total)} tone={d.overdue_pay > 0 ? 'danger' : undefined} sub={d.overdue_pay > 0 ? `${compactINR(d.overdue_pay)} overdue` : p.bills_awaiting_approval ? `${p.bills_awaiting_approval} bills waiting approval` : undefined} />
+          <Stat to={`/money/ledgers?tab=entries&project=${p.job_id}&show=paid`} label="Paid out" value={compactINR(d.paid)} />
+          <Stat {...jump('pa-pay')} label="Still to pay" value={compactINR(d.pay_total)} tone={d.overdue_pay > 0 ? 'danger' : undefined} sub={d.overdue_pay > 0 ? `${compactINR(d.overdue_pay)} overdue` : p.bills_awaiting_approval ? `${p.bills_awaiting_approval} bills waiting approval` : undefined} />
         </StatGrid>
       </section>
 
       <StatGrid>
         <Stat label="Expected profit" value={compactINR(p.margin)} tone={p.margin < 0 ? 'danger' : 'success'} sub={p.contract_value ? `${p.margin_percent}% of the contract` : 'No contract value entered'} />
-        <Stat label="Advances not yet adjusted" value={compactINR(advances)} sub="Mobilisation, on account, staff, site cash" />
-        <Stat label="Journals on cost" value={compactINR(d.journal_cost)} sub="Approved journals on this project" />
-        <Stat label="Debit notes" value={compactINR(d.debit_notes)} sub="Taken back from suppliers" />
+        <Stat to={`/money/advances?project=${p.job_id}`} label="Advances not yet adjusted" value={compactINR(advances)} sub="Mobilisation, on account, staff, site cash" />
+        <Stat to={`/money/adjustments?project=${p.job_id}`} label="Journals on cost" value={compactINR(d.journal_cost)} sub="Approved journals on this project" />
+        <Stat to={`/money/adjustments?tab=debit&project=${p.job_id}`} label="Debit notes" value={compactINR(d.debit_notes)} sub="Taken back from suppliers" />
       </StatGrid>
 
       <section aria-label="Payment approvals">
         <h3 className="mb-2 text-sm font-semibold">Payment approvals for this project</h3>
         <StatGrid>
-          <Stat label="With the accounts head" value={compactINR(d.request_summary.with_accounts)} to="/money/approvals" />
-          <Stat label="With the MD" value={compactINR(d.request_summary.with_md)} to="/money/approvals" />
-          <Stat label="Approved, to pay" value={compactINR(d.request_summary.to_pay)} tone={d.request_summary.to_pay > 0 ? 'success' : undefined} to="/money/approvals" />
-          <Stat label="Requests open" value={d.request_summary.open} to="/money/approvals" />
+          <Stat {...asked.card('accounts')} label="With the accounts head" value={compactINR(d.request_summary.with_accounts)} />
+          <Stat {...asked.card('md')} label="With the MD" value={compactINR(d.request_summary.with_md)} />
+          <Stat {...asked.card('topay')} label="Approved, to pay" value={compactINR(d.request_summary.to_pay)} tone={d.request_summary.to_pay > 0 ? 'success' : undefined} />
+          <Stat {...asked.card('open')} label="Requests open" value={d.request_summary.open} />
         </StatGrid>
         <Card className="mt-3"><CardHeader><CardTitle>Payment requests</CardTitle><CardDescription>Every request raised on this project. Decide them in Payment Approvals; the answer shows here and in To pay.</CardDescription></CardHeader>
-          <CardContent><DataTable label="Payment requests" rows={d.payment_requests} columns={requestCols} rowKey={(r) => r.id} empty="No payment has been asked for on this project." /></CardContent></Card>
+          <CardContent>{asked.note}<DataTable label="Payment requests" rows={asked.of(d.payment_requests)} columns={requestCols} rowKey={(r) => r.id} empty="No payment has been asked for on this project." /></CardContent></Card>
       </section>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card><CardHeader><CardTitle>To receive</CardTitle><CardDescription>Client bills of this project not fully paid.</CardDescription></CardHeader>
+        <Card id="pa-receive" className="scroll-mt-28"><CardHeader><CardTitle>To receive</CardTitle><CardDescription>Client bills of this project not fully paid.</CardDescription></CardHeader>
           <CardContent><DataTable label="Bills to receive" rows={d.to_receive} columns={receiveCols} rowKey={(r) => r.kind + r.id} empty="Nothing is waiting to be received on this project." /></CardContent></Card>
-        <Card><CardHeader><CardTitle>To pay</CardTitle><CardDescription>Bills of this project not fully paid, with where their payment approval stands.</CardDescription></CardHeader>
+        <Card id="pa-pay" className="scroll-mt-28"><CardHeader><CardTitle>To pay</CardTitle><CardDescription>Bills of this project not fully paid, with where their payment approval stands.</CardDescription></CardHeader>
           <CardContent><DataTable label="Bills to pay" rows={d.to_pay} columns={payCols} rowKey={(r) => r.kind + r.id} empty="Nothing is waiting to be paid on this project." /></CardContent></Card>
       </div>
 
@@ -206,14 +213,14 @@ export function ProjectAccounts({ id }: { id: number }) {
         <CardContent><DataTable label="Money by month" rows={d.monthly} columns={monthCols} rowKey={(m) => m.month} empty="No money has moved on this project yet." /></CardContent></Card>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card><CardHeader><CardTitle>Where the cost went</CardTitle></CardHeader>
+        <Card id="pa-cost" className="scroll-mt-28"><CardHeader><CardTitle>Where the cost went</CardTitle></CardHeader>
           <CardContent>
             <ul className="grid gap-1.5 text-sm">
               {p.categories.filter((c) => c.amount).map((c) => <li key={c.key} className="flex justify-between"><span>{c.label}</span><span className="tabular">{formatINR(c.amount)}</span></li>)}
               {!p.categories.some((c) => c.amount) && <li className="text-muted-foreground">No cost is booked yet.</li>}
             </ul>
           </CardContent></Card>
-        <Card><CardHeader><CardTitle>Papers behind the figures</CardTitle></CardHeader>
+        <Card id="pa-papers" className="scroll-mt-28"><CardHeader><CardTitle>Papers behind the figures</CardTitle></CardHeader>
           <CardContent className="grid gap-4">
             {papers('Supplier bills', p.bill_list, (r) => r.total ?? 0)}
             {papers('Purchase orders', p.purchase_order_list, (r) => r.total ?? 0)}

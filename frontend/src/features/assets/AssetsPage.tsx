@@ -10,12 +10,13 @@ import { cn, compactINR, formatINR } from '@/lib/utils'
 import { BookModal, type BookTarget } from './BookModal'
 import { BlockModal, DisposeModal, ScheduleModal } from './SmallModals'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
+import { useCardViews, useTabParam } from '@/components/data/cardViews'
 
 type Tab = 'register' | 'blocks'
 
 export default function AssetsPage() {
   const { can } = useSession()
-  const [tab, setTab] = useState<Tab>('register')
+  const [tab, setTab] = useTabParam<Tab>(['register', 'blocks'], 'register')
   const [fy, setFy] = useState('')
   const reg = useRegister(fy)
   const blocks = useTaxBlocks(reg.data?.fy ?? '', tab === 'blocks')
@@ -70,6 +71,14 @@ export default function AssetsPage() {
   ]
 
   const bt = blocks.data?.totals
+  const cards = useCardViews({
+    sold: { label: 'Sold this year', test: (a: AssetBook) => !!a.year.gain },
+    depreciation: { label: 'With depreciation this year', test: (a: AssetBook) => a.year.depreciation > 0 },
+  })
+  const taxCards = useCardViews({
+    added: { label: 'Added to this year', test: (b: TaxBlock) => b.added_full + b.added_half > 0 },
+    depreciation: { label: 'With tax depreciation', test: (b: TaxBlock) => b.depreciation > 0 },
+  })
   return (
     <>
       <PageHeader
@@ -89,13 +98,14 @@ export default function AssetsPage() {
       {tab === 'register' && (
         <>
           <StatGrid>
-            <Stat label="Cost" value={compactINR(t?.cost)} loading={reg.isPending} />
-            <Stat label={`Depreciation in ${d?.fy ?? ''}`} value={compactINR(t?.depreciation)} loading={reg.isPending} />
-            <Stat label="Book value at 31 March" value={compactINR(t?.closing)} loading={reg.isPending} />
-            <Stat label="Accumulated" value={compactINR(t?.accumulated)} loading={reg.isPending} />
-            {!!t?.gain && <Stat label={`${t.gain >= 0 ? 'Profit' : 'Loss'} on sales`} value={compactINR(Math.abs(t.gain))} />}
+            <Stat {...cards.all()} label="Cost" value={compactINR(t?.cost)} loading={reg.isPending} />
+            <Stat {...cards.card('depreciation')} label={`Depreciation in ${d?.fy ?? ''}`} value={compactINR(t?.depreciation)} loading={reg.isPending} />
+            <Stat {...cards.all()} label="Book value at 31 March" value={compactINR(t?.closing)} loading={reg.isPending} />
+            <Stat {...cards.all()} label="Accumulated" value={compactINR(t?.accumulated)} loading={reg.isPending} />
+            {!!t?.gain && <Stat {...cards.card('sold')} label={`${t.gain >= 0 ? 'Profit' : 'Loss'} on sales`} value={compactINR(Math.abs(t.gain))} />}
           </StatGrid>
-          <DataTable label="Asset register" rows={d?.assets ?? []} columns={regCols} rowKey={(a) => a.asset_id} loading={reg.isPending} empty={`Nothing on the books for ${d?.fy ?? 'this year'}. Owned machines from the equipment register appear below until their book is set up.`} />
+          {cards.note}
+          <DataTable label="Asset register" rows={cards.of(d?.assets ?? [])} columns={regCols} rowKey={(a) => a.asset_id} loading={reg.isPending} empty={`Nothing on the books for ${d?.fy ?? 'this year'}. Owned machines from the equipment register appear below until their book is set up.`} />
           {!!d?.not_set_up.length && (
             <>
               <h2 className="mb-3 mt-8 text-base font-semibold">Owned, but no book yet</h2>
@@ -107,13 +117,14 @@ export default function AssetsPage() {
       {tab === 'blocks' && (
         <>
           <StatGrid>
-            <Stat label="Opening WDV" value={compactINR(bt?.opening)} loading={blocks.isPending} />
-            <Stat label="Added" value={compactINR((bt?.added_full ?? 0) + (bt?.added_half ?? 0))} loading={blocks.isPending} />
-            <Stat label="Tax depreciation" value={compactINR(bt?.depreciation)} loading={blocks.isPending} />
-            <Stat label="Closing WDV" value={compactINR(bt?.closing)} loading={blocks.isPending} />
+            <Stat {...taxCards.all()} label="Opening WDV" value={compactINR(bt?.opening)} loading={blocks.isPending} />
+            <Stat {...taxCards.card('added')} label="Added" value={compactINR((bt?.added_full ?? 0) + (bt?.added_half ?? 0))} loading={blocks.isPending} />
+            <Stat {...taxCards.card('depreciation')} label="Tax depreciation" value={compactINR(bt?.depreciation)} loading={blocks.isPending} />
+            <Stat {...taxCards.all()} label="Closing WDV" value={compactINR(bt?.closing)} loading={blocks.isPending} />
           </StatGrid>
           <p className="mb-3 text-[13px] text-muted-foreground">As the income-tax return wants it: each block at its rate, half the rate on anything used for less than 180 days in the year it was bought.</p>
-          <DataTable label="Income-tax blocks" rows={blocks.data?.blocks ?? []} columns={blockCols} rowKey={(b) => b.block_id} loading={blocks.isPending} />
+          {taxCards.note}
+          <DataTable label="Income-tax blocks" rows={taxCards.of(blocks.data?.blocks ?? [])} columns={blockCols} rowKey={(b) => b.block_id} loading={blocks.isPending} />
         </>
       )}
 

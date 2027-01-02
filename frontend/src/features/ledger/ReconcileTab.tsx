@@ -8,6 +8,7 @@ import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatDate, today } from '@/lib/format'
 import { compactINR, formatINR } from '@/lib/utils'
+import { jump } from '@/components/data/cardViews'
 
 /**
  * One bank account against the bank's own statement. Read the statement in (Excel or CSV, as the bank's site gives
@@ -43,15 +44,15 @@ export function ReconcileTab() {
         {account > 0 && <Button size="sm" variant="ghost" asChild><a href={brsUrl(account, asOf)} target="_blank" rel="noreferrer"><FileText /> BRS (PDF)</a></Button>}
       </div>
       <StatGrid className="xl:grid-cols-5">
-        <Stat label="As per the books" value={compactINR(b?.books)} loading={q.isPending} />
-        <Stat label="Cheques not presented" value={compactINR(b?.not_presented_total)} sub="added back" loading={q.isPending} />
-        <Stat label="Deposits not credited" value={compactINR(b?.not_credited_total)} sub="taken off" loading={q.isPending} />
+        <Stat to={`/money/ledgers?tab=bank&account=${account}`} label="As per the books" value={compactINR(b?.books)} loading={q.isPending} />
+        <Stat {...jump('reco-not-presented')} label="Cheques not presented" value={compactINR(b?.not_presented_total)} sub="added back" loading={q.isPending} />
+        <Stat {...jump('reco-not-credited')} label="Deposits not credited" value={compactINR(b?.not_credited_total)} sub="taken off" loading={q.isPending} />
         <Stat label="Bank should show" value={compactINR(b?.bank_should_show)} sub={b?.statement_balance != null ? `statement: ${formatINR(b.statement_balance)}` : 'no statement read in yet'} loading={q.isPending} />
-        <Stat label="Difference" value={b?.difference == null ? '-' : formatINR(b.difference)} tone={b?.difference ? 'danger' : b?.difference === 0 ? 'success' : undefined} sub={q.data ? `${q.data.counts.unmatched} line${q.data.counts.unmatched === 1 ? '' : 's'} to match` : undefined} loading={q.isPending} />
+        <Stat {...jump('reco-lines')} label="Difference" value={b?.difference == null ? '-' : formatINR(b.difference)} tone={b?.difference ? 'danger' : b?.difference === 0 ? 'success' : undefined} sub={q.data ? `${q.data.counts.unmatched} line${q.data.counts.unmatched === 1 ? '' : 's'} to match` : undefined} loading={q.isPending} />
       </StatGrid>
       {q.data && <Lines lines={q.data.lines} suggestions={q.data.suggestions} canAct={pay} />}
-      {b && <Open title="Cheques issued, not yet presented" rows={b.not_presented} canAct={pay} />}
-      {b && <Open title="Deposits made, not yet credited" rows={b.not_credited} canAct={pay} />}
+      {b && <Open id="reco-not-presented" title="Cheques issued, not yet presented" rows={b.not_presented} canAct={pay} />}
+      {b && <Open id="reco-not-credited" title="Deposits made, not yet credited" rows={b.not_credited} canAct={pay} />}
     </>
   )
 }
@@ -88,7 +89,7 @@ function Lines({ lines, suggestions, canAct }: { lines: StatementLine[]; suggest
     },
   ]
   return (
-    <section className="mt-6">
+    <section id="reco-lines" className="mt-6 scroll-mt-28">
       <h3 className="mb-2 text-sm font-semibold">On the bank&apos;s statement, not matched yet</h3>
       <DataTable label="Statement lines to match" rows={lines} columns={columns} rowKey={(l) => l.id}
         empty="Every line read in is matched. Read in the next statement when it comes." />
@@ -97,7 +98,7 @@ function Lines({ lines, suggestions, canAct }: { lines: StatementLine[]; suggest
 }
 
 /** Entries the bank has not moved yet: cleared by hand when the passbook shows them, without a statement. */
-function Open({ title, rows, canAct }: { title: string; rows: OpenEntry[]; canAct: boolean }) {
+function Open({ id, title, rows, canAct }: { id: string; title: string; rows: OpenEntry[]; canAct: boolean }) {
   const [on, setOn] = useState<Record<number, string>>({})
   const clear = useAction((a: { id: number; on: string }) => clearEntry(a.id, a.on), { invalidate: [recoKeys.all, ledgerKeys.all] })
   const columns: TableColumn<OpenEntry>[] = [
@@ -116,7 +117,7 @@ function Open({ title, rows, canAct }: { title: string; rows: OpenEntry[]; canAc
     },
   ]
   return (
-    <section className="mt-6">
+    <section id={id} className="mt-6 scroll-mt-28">
       <h3 className="mb-2 text-sm font-semibold">{title}</h3>
       <DataTable label={title} rows={rows} columns={columns} rowKey={(r) => r.id} empty="None." />
     </section>

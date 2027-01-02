@@ -7,6 +7,7 @@ import { useSession } from '@/lib/session'
 import { compactINR, formatINR } from '@/lib/utils'
 import { FilterBar, useListFilters } from '@/components/data/filters'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
+import { useCardViews } from '@/components/data/cardViews'
 
 const TONE: Record<string, 'neutral' | 'warning' | 'success' | 'danger'> = { DRAFT: 'neutral', SUBMITTED: 'warning', APPROVED: 'success', REJECTED: 'danger', CANCELLED: 'danger' }
 
@@ -78,6 +79,11 @@ export function VariationsPanel({ workOrderId }: { workOrderId: number }) {
     search: (v) => [v.number, v.origin, v.reason, v.status, v.value].join(' '),
     status: (v) => v.status,
   })
+  const cards = useCardViews({
+    awaiting: { label: 'Awaiting approval', test: (v: Variation) => v.status === 'SUBMITTED' },
+    agreed: { label: 'Agreed', test: (v: Variation) => v.status === 'APPROVED' },
+    pending: { label: 'Asked for, not agreed', test: (v: Variation) => !['CANCELLED', 'REJECTED', 'APPROVED'].includes(v.status) },
+  }, filters.clear, 'variations')
   return (
     <section aria-label="Variations" className="mt-10">
       <h2 className="mb-3 text-lg font-semibold">Variations</h2>
@@ -93,13 +99,14 @@ export function VariationsPanel({ workOrderId }: { workOrderId: number }) {
         </div>
       )}
       <StatGrid className="xl:grid-cols-4">
-        <Stat label="Variations raised" value={s?.raised ?? 0} loading={vars.isPending} />
-        <Stat label="Awaiting approval" value={s?.awaiting_approval ?? 0} tone={s?.awaiting_approval ? 'warning' : undefined} loading={vars.isPending} />
-        <Stat label="Agreed" value={compactINR(s?.approved_value)} loading={vars.isPending} />
-        <Stat label="Asked for, not agreed" value={compactINR(s?.pending_value)} loading={vars.isPending} />
+        <Stat {...cards.all()} label="Variations raised" value={s?.raised ?? 0} loading={vars.isPending} />
+        <Stat {...cards.card('awaiting')} label="Awaiting approval" value={s?.awaiting_approval ?? 0} tone={s?.awaiting_approval ? 'warning' : undefined} loading={vars.isPending} />
+        <Stat {...cards.card('agreed')} label="Agreed" value={compactINR(s?.approved_value)} loading={vars.isPending} />
+        <Stat {...cards.card('pending')} label="Asked for, not agreed" value={compactINR(s?.pending_value)} loading={vars.isPending} />
       </StatGrid>
       <FilterBar filters={filters} placeholder="Search variations..." />
-      <DataTable label="Variations" rows={filters.filtered} columns={columns} rowKey={(v) => v.id} loading={vars.isPending} empty="No variations on this order." />
+      {cards.note}
+      <DataTable label="Variations" rows={cards.of(filters.filtered)} columns={columns} rowKey={(v) => v.id} loading={vars.isPending} empty="No variations on this order." />
 
       <ConfirmDialog open={raising} onOpenChange={setRaising} title="Raise a variation from the book" description="The lines built past the order become a priced variation." confirmLabel="Raise it" reason={{ label: 'Why did the work run over? (goes on the variation)' }} loading={raise.isPending} onConfirm={(reason) => raise.mutate(reason)} />
       <ConfirmDialog

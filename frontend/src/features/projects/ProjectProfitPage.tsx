@@ -8,6 +8,7 @@ import { JOB_STATUS } from '@/api/projects'
 import { ProjectPlantCosts } from '@/features/equipment/PlantChecks'
 import { cn, compactINR } from '@/lib/utils'
 import { alphabetical, percent, rupees } from './figures'
+import { useCardViews } from '@/components/data/cardViews'
 
 type Filter = 'all' | 'losing' | 'nobudget' | 'unbilled' | 'ontrack'
 
@@ -31,6 +32,15 @@ export default function ProjectProfitPage() {
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
   const all = useMemo(() => (q.data?.projects ?? []).slice().sort(alphabetical), [q.data])
+  const cards = useCardViews({
+    ordered: { label: 'With an order value', test: (r: PnlRow) => r.order_value > 0 },
+    billed: { label: 'With work billed', test: (r: PnlRow) => r.revenue > 0 },
+    cost: { label: 'With cost incurred', test: (r: PnlRow) => r.incurred > 0 },
+    margin: { label: 'Billed, so with a margin', test: (r: PnlRow) => !r.not_billed },
+    owed: { label: 'Owing to us', test: (r: PnlRow) => (r.outstanding ?? 0) !== 0 },
+    loss: { label: 'Over budget (loss)', test: (r: PnlRow) => (r.loss ?? 0) > 0 },
+    wastage: { label: 'With a wastage loss', test: (r: PnlRow) => (waste.data?.[String(r.job_id)]?.loss ?? 0) > 0 },
+  }, () => { setFilter('all'); setSearch('') })
   const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.value, all.filter(f.test).length])) as Record<Filter, number>, [all])
   const rows = useMemo(() => {
     const test = FILTERS.find((f) => f.value === filter)!.test
@@ -134,13 +144,13 @@ export default function ProjectProfitPage() {
       />
 
       <StatGrid>
-        <Stat label="Order book" value={compactINR(s?.order_value)} loading={q.isPending} />
-        <Stat label="Revenue" value={compactINR(s?.revenue)} loading={q.isPending} />
-        <Stat label="Cost incurred" value={compactINR(s?.incurred)} loading={q.isPending} />
-        <Stat label="Margin" value={compactINR(s?.margin)} tone={(s?.margin ?? 0) < 0 ? 'danger' : 'success'} sub={s?.cost_not_billed ? `${compactINR(s.cost_not_billed)} spent on work not billed yet` : 'On what has been billed'} loading={q.isPending} />
-        <Stat label="Owed to us" value={compactINR(s?.owed_to_us)} loading={q.isPending} />
-        <Stat label="Loss (over budget)" value={compactINR(s?.loss ?? 0)} tone={(s?.loss ?? 0) > 0 ? 'danger' : undefined} sub={`Only spend past the allocated budget${s?.no_budget ? ` · ${s.no_budget} without a budget` : ''}`} loading={q.isPending} />
-        <Stat label="Wastage loss" value={compactINR(totalLost)} tone={totalLost > 0 ? 'danger' : undefined} sub={totalUnchecked > 0 ? `Past its limit (BBS + 2%, store norms) · ${compactINR(totalUnchecked)} more wasted with no norm set` : 'Only material past its limit (BBS + 2%, store norms)'} loading={waste.isPending} />
+        <Stat {...cards.card('ordered')} label="Order book" value={compactINR(s?.order_value)} loading={q.isPending} />
+        <Stat {...cards.card('billed')} label="Revenue" value={compactINR(s?.revenue)} loading={q.isPending} />
+        <Stat {...cards.card('cost')} label="Cost incurred" value={compactINR(s?.incurred)} loading={q.isPending} />
+        <Stat {...cards.card('margin')} label="Margin" value={compactINR(s?.margin)} tone={(s?.margin ?? 0) < 0 ? 'danger' : 'success'} sub={s?.cost_not_billed ? `${compactINR(s.cost_not_billed)} spent on work not billed yet` : 'On what has been billed'} loading={q.isPending} />
+        <Stat {...cards.card('owed')} label="Owed to us" value={compactINR(s?.owed_to_us)} loading={q.isPending} />
+        <Stat {...cards.card('loss')} label="Loss (over budget)" value={compactINR(s?.loss ?? 0)} tone={(s?.loss ?? 0) > 0 ? 'danger' : undefined} sub={`Only spend past the allocated budget${s?.no_budget ? ` · ${s.no_budget} without a budget` : ''}`} loading={q.isPending} />
+        <Stat {...cards.card('wastage')} label="Wastage loss" value={compactINR(totalLost)} tone={totalLost > 0 ? 'danger' : undefined} sub={totalUnchecked > 0 ? `Past its limit (BBS + 2%, store norms) · ${compactINR(totalUnchecked)} more wasted with no norm set` : 'Only material past its limit (BBS + 2%, store norms)'} loading={waste.isPending} />
       </StatGrid>
       {lost && <WastageModal row={lost} onClose={() => setLost(null)} />}
 
@@ -167,7 +177,8 @@ export default function ProjectProfitPage() {
         </div>
       </div>
 
-      <DataTable label="Project profit" rows={rows} columns={columns} rowKey={(r) => r.job_id} loading={q.isPending} empty={all.length ? 'No project matches that.' : 'No projects yet.'} />
+      {cards.note}
+      <DataTable label="Project profit" rows={cards.of(rows)} columns={columns} rowKey={(r) => r.job_id} loading={q.isPending} empty={all.length ? 'No project matches that.' : 'No projects yet.'} />
       <ProjectPlantCosts />
     </>
   )

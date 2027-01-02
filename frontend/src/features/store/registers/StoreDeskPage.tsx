@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { useSession } from '@/lib/session'
 import { storePerm } from '@/api/store'
 import { StorePicker } from '../shared'
-import { inLakhs, isLow, useIssues, useReceipts, useStock } from './api'
+import { inLakhs, useIssues, useLowStock, useReceipts, useStock } from './api'
 import { StockRegister } from './StockRegister'
 import { StoreItems } from '../items/StoreItems'
 import { useMyStore } from './myStore'
@@ -42,15 +42,18 @@ function StoreDesk() {
   const { can } = useSession()
   const [params, setParams] = useSearchParams()
   const tab = (TABS.includes(params.get('tab') as Tab) ? params.get('tab') : 'stock') as Tab
-  const setTab = (t: Tab) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', t); return n }, { replace: true })
+  const setTab = (t: Tab, day = '') => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', t); if (day) n.set('day', day); else n.delete('day'); return n }, { replace: !day })
+  // From the cards "Received today" and "Issued today": the list of today alone.
+  const day = params.get('day') === 'today' ? today() : ''
   const [storeId, setStoreId] = useMyStore()
 
   const stock = useStock({ store_id: storeId, category: '' })
-  const lowAll = useStock({ store_id: storeId, category: '', include_zero: true })
+  // The same read the Low stock list shows, so its card and its tab count exactly the rows in it.
+  const lowAll = useLowStock(storeId)
   const received = useReceipts(storeId)
   const issued = useIssues(storeId)
   const items = new Set((stock.data?.items ?? []).map((r) => r.item_id)).size
-  const low = (lowAll.data?.items ?? []).filter(isLow).length
+  const low = lowAll.data?.items.length ?? 0
   const inToday = (received.data?.items ?? []).filter((r) => r.date === today()).length
   const outToday = (issued.data?.items ?? []).filter((r) => r.date === today()).length
   const withStore = storeId ? `?store=${storeId}` : ''
@@ -80,13 +83,13 @@ function StoreDesk() {
       </div>
       <StatGrid className="lg:grid-cols-5 xl:grid-cols-5">
         <Stat label="Materials in stock" value={items.toLocaleString('en-IN')} loading={stock.isPending} onClick={() => setTab('stock')} active={tab === 'stock'} />
-        <Stat label="Stock value" value={inLakhs(Number(stock.data?.total_value ?? 0))} tone="success" loading={stock.isPending} />
-        <Stat label="Received today" value={inToday} loading={received.isPending} onClick={() => setTab('received')} active={tab === 'received'} />
-        <Stat label="Issued today" value={outToday} loading={issued.isPending} onClick={() => setTab('issued')} active={tab === 'issued'} />
+        <Stat onClick={() => setTab('stock')} label="Stock value" value={inLakhs(Number(stock.data?.total_value ?? 0))} tone="success" loading={stock.isPending} />
+        <Stat label="Received today" value={inToday} loading={received.isPending} onClick={() => setTab('received', 'today')} active={tab === 'received' && !!day} />
+        <Stat label="Issued today" value={outToday} loading={issued.isPending} onClick={() => setTab('issued', 'today')} active={tab === 'issued' && !!day} />
         <Stat label="Low stock" value={low} tone={low ? 'danger' : undefined} loading={lowAll.isPending} onClick={() => setTab('low')} active={tab === 'low'} sub={low ? 'Order these soon' : 'Nothing is low'} />
       </StatGrid>
       <div className="mb-4">
-        <Tabs size="lg" label="Store lists" value={tab} onChange={setTab} items={[
+        <Tabs size="lg" label="Store lists" value={tab} onChange={(t) => setTab(t)} items={[
           { value: 'stock', label: 'Items & stock', count: items },
           { value: 'received', label: 'Received', count: received.data?.items.length },
           { value: 'issued', label: 'Issued', count: issued.data?.items.length },
@@ -94,8 +97,8 @@ function StoreDesk() {
         ]} />
       </div>
       {tab === 'stock' && (storeId ? <StoreItems key={storeId} storeId={storeId} stats={false} /> : <StockRegister />)}
-      {tab === 'received' && <ReceiveList storeId={storeId} />}
-      {tab === 'issued' && <IssueList storeId={storeId} />}
+      {tab === 'received' && <ReceiveList storeId={storeId} day={day} onAllDays={() => setTab('received')} />}
+      {tab === 'issued' && <IssueList storeId={storeId} day={day} onAllDays={() => setTab('issued')} />}
       {tab === 'low' && <LowStockList storeId={storeId} />}
       <p className="mt-6 flex items-center gap-2 text-xs text-muted-foreground">
         <Boxes className="size-4" /> These lists update by themselves every minute.

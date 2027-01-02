@@ -14,6 +14,8 @@ import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatDate, today } from '@/lib/format'
 import { formatINR } from '@/lib/utils'
+import { useTabParam } from '@/components/data/cardViews'
+import { useSearchParams } from 'react-router-dom'
 
 type Tab = 'journals' | 'debit'
 const TONE = { PENDING: 'warning', APPROVED: 'success', REJECTED: 'danger', CANCELLED: 'neutral', ISSUED: 'success' } as const
@@ -26,8 +28,9 @@ const INVALIDATE = JOURNAL_INVALIDATE
  * a rate above the order, short supply. Both go to Tally with the rest of the books.
  */
 export default function AdjustmentsPage() {
-  const [tab, setTab] = useState<Tab>('journals')
-  const [job, setJob] = useState('')
+  const [tab, setTab] = useTabParam<Tab>(['journals', 'debit'], 'journals')
+  const [params] = useSearchParams()
+  const [job, setJob] = useState(() => (Number(params.get('project')) ? String(Number(params.get('project'))) : ''))
   const projects = useProjects()
   const sites = useMemo(() => (projects.data ?? []).map((p) => ({ value: p.id, label: projectLabel(p) })), [projects.data])
   return (

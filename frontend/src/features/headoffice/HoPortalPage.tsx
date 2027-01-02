@@ -140,11 +140,11 @@ function HoPortal() {
       )}
 
       <StatGrid>
-        <Stat label="Sub contractors registered" value={d?.vendors.registered ?? 0} sub={d && d.vendors.pending ? `${d.vendors.pending} awaiting approval` : undefined} loading={q.isPending} />
-        <Stat label="Sub contractor work orders" value={d?.subcontract_orders.total ?? 0} sub={d ? `${d.subcontract_orders.draft} in draft · ${d.subcontract_orders.awaiting} awaiting` : undefined} loading={q.isPending} />
-        <Stat label="Client work orders" value={d?.client_orders.total ?? 0} sub={d ? `${d.client_orders.draft} in draft · ${d.client_orders.awaiting} awaiting` : undefined} loading={q.isPending} />
-        <Stat label="BOQs" value={d?.boqs.count ?? 0} sub={d && d.boqs.projects_without ? `${plural(d.boqs.projects_without, 'project')} without one` : undefined} tone={d && d.boqs.projects_without ? 'warning' : undefined} loading={q.isPending} />
-        <Stat label="RA bills awaiting" value={d?.sub_bills.awaiting ?? 0} sub={d ? `${compactINR(d.sub_bills.claimed)} claimed` : undefined} tone={d && d.sub_bills.awaiting ? 'warning' : undefined} loading={q.isPending} />
+        <Stat to="/subcontractors/vendors?show=approved" label="Sub contractors registered" value={d?.vendors.registered ?? 0} sub={d && d.vendors.pending ? `${d.vendors.pending} awaiting approval` : undefined} loading={q.isPending} />
+        <Stat to="/subcontractors/work-orders?show=live" label="Sub contractor work orders" value={d?.subcontract_orders.total ?? 0} sub={d ? `${d.subcontract_orders.draft} in draft · ${d.subcontract_orders.awaiting} awaiting` : undefined} loading={q.isPending} />
+        <Stat to="/clients/work-orders" label="Client work orders" value={d?.client_orders.total ?? 0} sub={d ? `${d.client_orders.draft} in draft · ${d.client_orders.awaiting} awaiting` : undefined} loading={q.isPending} />
+        <Stat to="/projects/boq" label="BOQs" value={d?.boqs.count ?? 0} sub={d && d.boqs.projects_without ? `${plural(d.boqs.projects_without, 'project')} without one` : undefined} tone={d && d.boqs.projects_without ? 'warning' : undefined} loading={q.isPending} />
+        <Stat to="/subcontractors/ra-bills?show=awaiting" label="RA bills awaiting" value={d?.sub_bills.awaiting ?? 0} sub={d ? `${compactINR(d.sub_bills.claimed)} claimed` : undefined} tone={d && d.sub_bills.awaiting ? 'warning' : undefined} loading={q.isPending} />
       </StatGrid>
 
       <section aria-label="Waiting on somebody" className="mb-8">

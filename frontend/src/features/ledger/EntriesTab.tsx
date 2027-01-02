@@ -11,6 +11,7 @@ import { formatDate } from '@/lib/format'
 import { cn, compactINR, formatINR } from '@/lib/utils'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
 import { ExpenseModal, TransferModal } from './VoucherModals'
+import { useCardViews } from '@/components/data/cardViews'
 /** Every receipt, payment, expense and transfer, newest first, each with its voucher. A wrong one is voided - kept, struck
     through, and the bill goes back to owing. */
 export function EntriesTab({ job = 0 }: { job?: number }) {
@@ -35,6 +36,14 @@ export function EntriesTab({ job = 0 }: { job?: number }) {
     ? { received: live.filter((e) => e.direction === 'IN').reduce((n, e) => n + e.amount, 0), paid: live.filter((e) => e.direction === 'OUT').reduce((n, e) => n + e.amount, 0),
         expenses: live.filter((e) => e.doc_type === 'expense').reduce((n, e) => n + e.amount, 0), transferred: 0, entries: live.length }
     : q.data?.summary
+  // Voided entries are in no figure, so they are in no card's list either.
+  const cards = useCardViews({
+    received: { label: 'Received', test: (e: Entry) => !e.voided && e.doc_type !== 'contra' && e.direction === 'IN' },
+    paid: { label: 'Paid out', test: (e: Entry) => !e.voided && e.doc_type !== 'contra' && e.direction === 'OUT' },
+    net: { label: 'Received and paid', test: (e: Entry) => !e.voided && e.doc_type !== 'contra' },
+    moved: { label: 'Moved between accounts', test: (e: Entry) => !e.voided && e.doc_type === 'contra' },
+    entries: { label: 'Entries not voided', test: (e: Entry) => !e.voided && (!job || e.doc_type !== 'contra') },
+  }, filters.clear)
   const strike = (e: Entry) => cn(e.voided && 'line-through opacity-55')
 
   const columns: TableColumn<Entry>[] = [
@@ -63,14 +72,15 @@ export function EntriesTab({ job = 0 }: { job?: number }) {
         <Button size="sm" variant="outline" className="sm:ml-auto" asChild><a href={`/api/money/entries.xlsx${job ? `?job_id=${job}` : ''}`} target="_blank" rel="noreferrer"><Download /> Download (Excel)</a></Button>
       </div>
       <StatGrid className="xl:grid-cols-5">
-        <Stat label="Received" value={compactINR(s?.received)} loading={q.isPending} />
-        <Stat label="Paid out" value={compactINR(s?.paid)} sub={s?.expenses ? `${compactINR(s.expenses)} of it expenses` : undefined} loading={q.isPending} />
-        <Stat label="Net" value={compactINR((s?.received ?? 0) - (s?.paid ?? 0))} loading={q.isPending} />
-        <Stat label="Moved between accounts" value={compactINR(s?.transferred)} loading={q.isPending} />
-        <Stat label="Entries" value={s?.entries ?? 0} loading={q.isPending} />
+        <Stat {...cards.card('received')} label="Received" value={compactINR(s?.received)} loading={q.isPending} />
+        <Stat {...cards.card('paid')} label="Paid out" value={compactINR(s?.paid)} sub={s?.expenses ? `${compactINR(s.expenses)} of it expenses` : undefined} loading={q.isPending} />
+        <Stat {...cards.card('net')} label="Net" value={compactINR((s?.received ?? 0) - (s?.paid ?? 0))} loading={q.isPending} />
+        <Stat {...cards.card('moved')} label="Moved between accounts" value={compactINR(s?.transferred)} loading={q.isPending} />
+        <Stat {...cards.card('entries')} label="Entries" value={s?.entries ?? 0} loading={q.isPending} />
       </StatGrid>
       <FilterBar filters={filters} placeholder="Search by number, party, bill or reference..." />
-      <DataTable label="Receipts and payments" rows={filters.filtered} columns={columns} rowKey={(e) => e.id} loading={q.isPending} empty={filters.active ? 'Nothing matches those filters.' : 'Nothing received or paid yet. Record it from a bill, or on account from the Parties tab.'} />
+      {cards.note}
+      <DataTable label="Receipts and payments" rows={cards.of(filters.filtered)} columns={columns} rowKey={(e) => e.id} loading={q.isPending} empty={filters.active ? 'Nothing matches those filters.' : 'Nothing received or paid yet. Record it from a bill, or on account from the Parties tab.'} />
       <ExpenseModal kind={voucher} onClose={() => setVoucher(null)} />
       <TransferModal open={transferring} onClose={() => setTransferring(false)} />
       <ConfirmDialog open={!!voiding} onOpenChange={(o) => !o && setVoiding(null)} title={`Void ${voiding?.number ?? ''}?`} description={voiding?.doc_type === 'contra' ? 'It is kept, struck through, and taken out of both accounts.' : voiding?.doc_type === 'payroll_month' ? 'It is kept, struck through, and the payroll month goes back to Approved, to be marked paid again.' : 'It is kept, struck through, and the bill goes back to owing.'} confirmLabel="Void it" tone="danger" reason={{ label: 'Why is this being voided?', required: true }} loading={act.isPending} onConfirm={(reason) => { if (voiding) act.mutate({ e: voiding, reason }) }} />

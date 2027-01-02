@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ArrowUpRight, Plus, Sparkles, TrendingUp } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -6,6 +6,7 @@ import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitl
 import { attentionHref, useAttention, useBalanceSheet, useCashFlow, usePayables, useProfitLoss, useProjectPnl, useReceivables, type AttentionItem } from '@/api/dashboard'
 import { Figure } from '@/features/dashboard/Figure'
 import { ProjectAccounts } from './ProjectAccounts'
+import { CashPosition, ExpensesByMonth } from './DashboardLists'
 import { monthLabel } from '@/lib/cashflow'
 import { useSession } from '@/lib/session'
 import { canPassVouchers } from '@/lib/voucher'
@@ -55,6 +56,7 @@ export default function FinanceDashboardPage() {
   // The accountant picks a project and the whole page becomes that project's accounts.
   const projects = useProjectPnl(reports)
   const [params, setParams] = useSearchParams()
+  const [list, setList] = useState<'expenses' | 'cash' | null>(null)
   const projectId = Number(params.get('project')) || 0
   const pick = (id: string) => setParams(id ? { project: id } : {}, { replace: true })
   const picker = reports && (
@@ -106,14 +108,14 @@ export default function FinanceDashboardPage() {
           <>
             <Stat
               label="Total Expenses"
-              to="/money/ledgers"
+              onClick={() => setList('expenses')}
               value={fig(profitLoss.data?.total_expenses, profitLoss.isPending)}
               loading={profitLoss.isPending}
               sub="Approved bills, subcontractor bills, vouchers and salaries, all time"
             />
             <Stat
               label="Cash Position"
-              to="/money/ledgers"
+              onClick={() => setList('cash')}
               value={fig(balance.data?.assets.bank_and_cash, balance.isPending)}
               loading={balance.isPending}
               sub="Every bank account and cash box, today"
@@ -123,11 +125,11 @@ export default function FinanceDashboardPage() {
         {money && (
           <Stat
             label="Overdue Amount"
-            to="/money/owed"
+            to="/money/owed?tab=owed&show=overdue"
             value={fig(overdueAmount, receivables.isPending || payables.isPending)}
             loading={receivables.isPending || payables.isPending}
             tone={overdueAmount > 0 ? 'danger' : undefined}
-            sub={receivables.data && payables.data ? `${overdueEntries} ${overdueEntries === 1 ? 'entry' : 'entries'}` : undefined}
+            sub={receivables.data && payables.data ? `${overdueEntries} ${overdueEntries === 1 ? 'entry' : 'entries'}: ${compactINR(receivables.data.summary.overdue)} to receive, ${compactINR(payables.data.summary.overdue)} to pay` : undefined}
           />
         )}
       </StatGrid>
@@ -228,6 +230,8 @@ export default function FinanceDashboardPage() {
       </div>
       </>
       )}
+      {list === 'expenses' && <ExpensesByMonth data={profitLoss.data} onClose={() => setList(null)} />}
+      {list === 'cash' && <CashPosition balance={balance.data} onClose={() => setList(null)} />}
     </>
   )
 }

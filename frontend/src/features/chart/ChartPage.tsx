@@ -15,6 +15,7 @@ import { Curve } from '@/features/schedule/Bars'
 import { Gantt } from './Gantt'
 import { LogoPrintModal, PrintReport, printChart } from './PrintReport'
 import { useIdentity } from '@/api/identity'
+import { useTabParam } from '@/components/data/cardViews'
 
 type Tab = 'gantt' | 'list' | 'milestones'
 const BAR = { done: 'bg-success', late: 'bg-danger', behind: 'bg-warning', 'on track': 'bg-primary', 'not started': 'bg-subtle' } as const
@@ -25,13 +26,15 @@ const STATUS = [
 const STATUS_TONE = { 'Not Started': 'neutral', 'In Progress': 'info', Completed: 'success', Delayed: 'danger' } as const
 const statusOf = (a: Activity) => (a.status || 'Not Started') as keyof typeof STATUS_TONE
 
+const NO_FILTER = { q: '', status: '', who: '', from: '', to: '', milestones: false }
+
 /** The project chart: the programme on a timeline, who is to do what by when, how far along it is, and what is running late. */
 export default function ChartPage() {
   const { can, user } = useSession()
   const manage = can('workorders.manage')
   const [job, setJob] = useState(0)
-  const [tab, setTab] = useState<Tab>('gantt')
-  const [f, setF] = useState({ q: '', status: '', who: '', from: '', to: '', milestones: false })
+  const [tab, setTab] = useTabParam<Tab>(['gantt', 'list', 'milestones'], 'gantt')
+  const [f, setF] = useState(NO_FILTER)
   const q = useSchedule(job)
   const d = q.data
   const s = d?.summary
@@ -72,17 +75,17 @@ export default function ChartPage() {
           <Button variant="outline" disabled={!job || !d?.activities.length} onClick={() => (identity.data?.logo_url ? void printChart(identity.data.logo_url) : setAskLogo(true))}><Printer /> Print</Button>
         </>}
       />
-      <div className="mb-4"><ProjectPicker value={job} onChange={(j) => { setJob(j); setF({ q: '', status: '', who: '', from: '', to: '', milestones: false }) }} id="chart-job" /></div>
+      <div className="mb-4"><ProjectPicker value={job} onChange={(j) => { setJob(j); setF(NO_FILTER) }} id="chart-job" /></div>
       {!job ? <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm">Choose a project to see its chart.</p> : q.isError ? (
         <div role="alert" className="flex items-center gap-3 rounded-xl border border-danger/30 bg-danger-soft p-4 text-sm text-danger"><AlertTriangle className="size-4" /><span className="flex-1">{q.error.message}</span><Button size="sm" variant="outline" onClick={() => q.refetch()}>Try again</Button></div>
       ) : (
         <>
           <StatGrid className="xl:grid-cols-6">
-            <Stat label="Starts" value={s?.start ? formatDate(s.start) : '-'} loading={q.isPending} />
-            <Stat label="Planned finish" value={s?.end ? formatDate(s.end) : '-'} sub={s?.forecast_finish && s.slip_days > 0 ? `forecast ${formatDate(s.forecast_finish)}` : undefined} tone={s && s.slip_days > 0 ? 'danger' : undefined} loading={q.isPending} />
-            <Stat label="Duration" value={s?.duration_days ? `${s.duration_days} days` : '-'} sub={s?.duration_days ? `${Math.round(s.duration_days / 7)} weeks` : undefined} loading={q.isPending} />
-            <Stat label="Planned / actual" value={`${s?.planned_percent ?? 0}% / ${s?.actual_percent ?? 0}%`} sub={`${v > 0 ? '+' : ''}${v} pts`} tone={v < -5 ? 'danger' : v < 0 ? 'warning' : 'success'} loading={q.isPending} />
-            <Stat label="Overdue" value={s?.overdue ?? 0} tone={s?.overdue ? 'danger' : undefined} sub={s?.behind ? `+${s.behind} behind plan` : undefined} loading={q.isPending} onClick={() => { setTab('list'); set({ status: 'overdue' }) }} active={f.status === 'overdue'} />
+            <Stat onClick={() => setTab('gantt')} label="Starts" value={s?.start ? formatDate(s.start) : '-'} loading={q.isPending} />
+            <Stat onClick={() => setTab('gantt')} label="Planned finish" value={s?.end ? formatDate(s.end) : '-'} sub={s?.forecast_finish && s.slip_days > 0 ? `forecast ${formatDate(s.forecast_finish)}` : undefined} tone={s && s.slip_days > 0 ? 'danger' : undefined} loading={q.isPending} />
+            <Stat onClick={() => setTab('gantt')} label="Duration" value={s?.duration_days ? `${s.duration_days} days` : '-'} sub={s?.duration_days ? `${Math.round(s.duration_days / 7)} weeks` : undefined} loading={q.isPending} />
+            <Stat onClick={() => { setTab('list'); setF(NO_FILTER) }} label="Planned / actual" value={`${s?.planned_percent ?? 0}% / ${s?.actual_percent ?? 0}%`} sub={`${v > 0 ? '+' : ''}${v} pts`} tone={v < -5 ? 'danger' : v < 0 ? 'warning' : 'success'} loading={q.isPending} />
+            <Stat label="Overdue" value={s?.overdue ?? 0} tone={s?.overdue ? 'danger' : undefined} sub={s?.behind ? `+${s.behind} behind plan` : undefined} loading={q.isPending} onClick={() => { setTab('list'); setF({ ...NO_FILTER, status: 'overdue' }) }} active={tab === 'list' && f.status === 'overdue'} />
             <Stat label="Milestones" value={`${s?.milestones_done ?? 0} of ${s?.milestones ?? 0}`} loading={q.isPending} onClick={() => setTab('milestones')} />
           </StatGrid>
 
@@ -105,7 +108,7 @@ export default function ChartPage() {
               <div className="w-48"><Select aria-label="Employee" value={f.who} placeholder="Any employee" onChange={(e) => set({ who: e.target.value })} options={[{ value: 'none', label: 'Nobody assigned' }, ...(d?.employees ?? []).map((e) => ({ value: e.id, label: e.name }))]} /></div>
               <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground">From<Input type="date" aria-label="From date" className="w-36" value={f.from} max={f.to || undefined} onChange={(e) => set({ from: e.target.value })} /></label>
               <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground">To<Input type="date" aria-label="To date" className="w-36" value={f.to} min={f.from || undefined} onChange={(e) => set({ to: e.target.value })} /></label>
-              {active && <Button variant="ghost" size="sm" onClick={() => setF({ q: '', status: '', who: '', from: '', to: '', milestones: false })}><X /> Clear</Button>}
+              {active && <Button variant="ghost" size="sm" onClick={() => setF(NO_FILTER)}><X /> Clear</Button>}
             </div>
           )}
 

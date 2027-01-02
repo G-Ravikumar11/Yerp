@@ -8,6 +8,7 @@ import { returnGuarantee } from '@/api/orders'
 import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { compactINR, formatINR } from '@/lib/utils'
+import { useCardViews } from '@/components/data/cardViews'
 
 const STATE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = { 'in force': 'success', 'lapses within 30 days': 'warning', 'expires before defects period ends': 'warning', lapsed: 'danger', 'no expiry recorded': 'neutral' }
 const order = (id: number, no: string) => <Link className="font-mono text-[13px] text-primary underline-offset-2 hover:underline" to={`/subcontractors/work-orders/${id}`}>{no}</Link>
@@ -17,6 +18,12 @@ export function GuaranteesTab() {
   const q = useGuarantees()
   const s = q.data?.summary
   const { can } = useSession()
+  const cards = useCardViews({
+    held: { label: 'Guarantees held', test: (g: Guarantee) => g.state !== 'lapsed' },
+    soon: { label: 'Lapsing within 30 days', test: (g: Guarantee) => g.state === 'lapses within 30 days' },
+    lapsed: { label: 'Lapsed', test: (g: Guarantee) => g.state === 'lapsed' },
+    noexpiry: { label: 'No expiry recorded', test: (g: Guarantee) => g.days_left === null },
+  })
   const [returning, setReturning] = useState<Guarantee | null>(null)
   const back = useAction((a: { g: Guarantee; comments: string }) => returnGuarantee(a.g.order_id, a.comments), { invalidate: [['registers'], ['orders']], onSuccess: () => setReturning(null) })
   const columns: TableColumn<Guarantee>[] = [
@@ -34,12 +41,13 @@ export function GuaranteesTab() {
   return (
     <>
       <StatGrid className="xl:grid-cols-4">
-        <Stat label="Guarantees held" value={compactINR(s?.held)} loading={q.isPending} />
-        <Stat label="Lapsing within 30 days" value={s?.lapsing_soon ?? 0} tone={s?.lapsing_soon ? 'warning' : undefined} loading={q.isPending} />
-        <Stat label="Lapsed" value={s?.lapsed ?? 0} tone={s?.lapsed ? 'danger' : undefined} loading={q.isPending} />
-        <Stat label="No expiry recorded" value={s?.no_expiry ?? 0} loading={q.isPending} />
+        <Stat {...cards.card('held')} label="Guarantees held" value={compactINR(s?.held)} loading={q.isPending} />
+        <Stat {...cards.card('soon')} label="Lapsing within 30 days" value={s?.lapsing_soon ?? 0} tone={s?.lapsing_soon ? 'warning' : undefined} loading={q.isPending} />
+        <Stat {...cards.card('lapsed')} label="Lapsed" value={s?.lapsed ?? 0} tone={s?.lapsed ? 'danger' : undefined} loading={q.isPending} />
+        <Stat {...cards.card('noexpiry')} label="No expiry recorded" value={s?.no_expiry ?? 0} loading={q.isPending} />
       </StatGrid>
-      <DataTable label="Bank guarantees" rows={q.data?.guarantees ?? []} columns={columns} rowKey={(r) => r.order_id} loading={q.isPending} empty="No bank guarantees on any live order." />
+      {cards.note}
+      <DataTable label="Bank guarantees" rows={cards.of(q.data?.guarantees ?? [])} columns={columns} rowKey={(r) => r.order_id} loading={q.isPending} empty="No bank guarantees on any live order." />
       <ConfirmDialog
         open={!!returning}
         onOpenChange={(o) => !o && setReturning(null)}

@@ -11,6 +11,7 @@ import { cn, compactINR, formatINR } from '@/lib/utils'
 import { LeadDetailModal } from './LeadDetailModal'
 import { LeadFormModal } from './LeadFormModal'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
+import { useCardViews, useTabParam } from '@/components/data/cardViews'
 
 type Tab = 'board' | 'emd' | 'closed'
 const STAGES: [LeadStatus, string][] = [['NEW', 'New'], ['QUALIFIED', 'Qualified'], ['ESTIMATING', 'Estimating'], ['SUBMITTED', 'Bid in']]
@@ -42,7 +43,7 @@ function Card({ l, onOpen }: { l: Lead; onOpen: () => void }) {
 export default function LeadsPage() {
   const { can } = useSession()
   const leads = useLeads()
-  const [tab, setTab] = useState<Tab>('board')
+  const [tab, setTab] = useTabParam<Tab>(['board', 'emd', 'closed'], 'board')
   const emds = useEmds(tab === 'emd')
   const [openId, setOpenId] = useState<number | null>(null)
   const [editing, setEditing] = useState<Lead | null>(null)
@@ -53,6 +54,10 @@ export default function LeadsPage() {
   const s = d?.summary
   const rows = d?.leads ?? []
   const manage = can('billing.manage')
+  const cards = useCardViews({
+    due: { label: 'Bids due this week', test: (l: Lead) => !CLOSED.includes(l.status) && l.days_to_bid != null && l.days_to_bid >= 0 && l.days_to_bid <= 7 },
+    decided: { label: 'Won and lost', test: (l: Lead) => l.status === 'WON' || l.status === 'LOST' },
+  })
 
   const closedCols: TableColumn<Lead>[] = [
     { id: 'no', header: 'No.', cell: (l) => <span className="font-mono text-[13px]">{l.number}</span> },
@@ -85,21 +90,22 @@ export default function LeadsPage() {
         actions={manage && <Button onClick={() => setCreating(true)}><Plus /> New tender</Button>}
       />
       <StatGrid>
-        <Stat label="Live tenders" value={s?.live ?? 0} loading={leads.isPending} />
-        <Stat label="Pipeline value" value={compactINR(s?.pipeline_value)} loading={leads.isPending} />
-        <Stat label="Bids due this week" value={s?.due_this_week ?? 0} tone={s?.due_this_week ? 'warning' : undefined} loading={leads.isPending} />
-        <Stat label="Hit rate" value={`${s?.hit_rate ?? 0}%`} loading={leads.isPending} />
-        <Stat label="EMD with clients" value={compactINR(s?.emd_out)} sub={s?.emd_out_count ? `${s.emd_out_count} deposits` : undefined} loading={leads.isPending} />
+        <Stat {...cards.all({ tab: '' })} label="Live tenders" value={s?.live ?? 0} loading={leads.isPending} />
+        <Stat {...cards.all({ tab: '' })} label="Pipeline value" value={compactINR(s?.pipeline_value)} loading={leads.isPending} />
+        <Stat {...cards.card('due', { tab: '' })} label="Bids due this week" value={s?.due_this_week ?? 0} tone={s?.due_this_week ? 'warning' : undefined} loading={leads.isPending} />
+        <Stat {...cards.card('decided', { tab: 'closed' })} label="Hit rate" value={`${s?.hit_rate ?? 0}%`} loading={leads.isPending} />
+        <Stat {...cards.all({ tab: 'emd' })} label="EMD with clients" value={compactINR(s?.emd_out)} sub={s?.emd_out_count ? `${s.emd_out_count} deposits` : undefined} loading={leads.isPending} />
       </StatGrid>
 
       <div className="mb-4">
         <Tabs label="View" value={tab} onChange={setTab} items={[{ value: 'board', label: 'Board' }, { value: 'emd', label: 'EMD register' }, { value: 'closed', label: 'Decided' }]} />
       </div>
 
+      {cards.note}
       {tab === 'board' && (
         <div className="grid gap-3 overflow-x-auto pb-2 md:grid-cols-4">
           {STAGES.map(([st, label]) => {
-            const here = rows.filter((l) => l.status === st)
+            const here = cards.of(rows).filter((l) => l.status === st)
             return (
               <section key={st} aria-label={label} className="min-h-32 min-w-56 rounded-xl bg-muted/50 p-2.5">
                 <h2 className="mb-2 flex justify-between text-[13px] font-bold">
@@ -112,7 +118,7 @@ export default function LeadsPage() {
           })}
         </div>
       )}
-      {tab === 'closed' && <DataTable label="Decided tenders" rows={rows.filter((l) => CLOSED.includes(l.status))} columns={closedCols} rowKey={(l) => l.id} loading={leads.isPending} onRowClick={(l) => setOpenId(l.id)} empty="Nothing decided yet." />}
+      {tab === 'closed' && <DataTable label="Decided tenders" rows={cards.of(rows).filter((l) => CLOSED.includes(l.status))} columns={closedCols} rowKey={(l) => l.id} loading={leads.isPending} onRowClick={(l) => setOpenId(l.id)} empty="Nothing decided yet." />}
       {tab === 'emd' && <DataTable label="Earnest money out" rows={emds.data?.emds ?? []} columns={emdCols} rowKey={(l) => l.id} loading={emds.isPending} empty="No earnest money out." />}
 
       <LeadDetailModal id={openId} onClose={() => setOpenId(null)} onEdit={(l) => setEditing(l)} />

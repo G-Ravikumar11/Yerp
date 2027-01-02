@@ -13,6 +13,7 @@ import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatDate, today } from '@/lib/format'
 import { formatINR } from '@/lib/utils'
+import { useCardViews, useTabParam } from '@/components/data/cardViews'
 
 type Tab = 'files' | 'pdc' | 'books'
 const INVALIDATE = [payoutKeys.all, owedKeys.all, ['ledger'], ['money'], ['supplier-bills']]
@@ -23,7 +24,7 @@ const INVALIDATE = [payoutKeys.all, owedKeys.all, ['ledger'], ['money'], ['suppl
  * with every leaf accounted for.
  */
 export default function BankPaymentsPage() {
-  const [tab, setTab] = useState<Tab>('files')
+  const [tab, setTab] = useTabParam<Tab>(['files', 'pdc', 'books'], 'files')
   return (
     <>
       <PageHeader eyebrow="Accounts" title="Bank Payments & Cheques"
@@ -190,6 +191,12 @@ function Pdcs() {
   const bank = useAction((p: Pdc) => bankPdc(p.id, bankOn, p.account_id), { invalidate: INVALIDATE, onSuccess: () => setBanking(null) })
   const close = useAction((v: { id: number; reason: string }) => closePdc(v.id, 'RETURNED', v.reason), { invalidate: INVALIDATE, onSuccess: () => setClosing(null) })
   const s = q.data?.summary
+  const cards = useCardViews({
+    given: { label: 'Given, not yet presented', test: (p: Pdc) => p.status === 'HELD' && p.direction === 'OUT' },
+    held: { label: 'Held, not yet deposited', test: (p: Pdc) => p.status === 'HELD' && p.direction === 'IN' },
+    due: { label: 'Due now', test: (p: Pdc) => p.status === 'HELD' && p.due },
+    week: { label: 'Within a week', test: (p: Pdc) => p.status === 'HELD' && p.days_to_go !== null && p.days_to_go <= 7 },
+  })
   const cols: TableColumn<Pdc>[] = [
     { id: 'd', header: 'Dated', cell: (r) => <div><div>{formatDate(r.cheque_date)}</div>{r.status === 'HELD' && r.days_to_go !== null && <div className={`text-xs ${r.due ? 'font-semibold text-danger' : 'text-muted-foreground'}`}>{r.due ? 'due now' : `in ${r.days_to_go} days`}</div>}</div> },
     { id: 'w', header: 'Cheque', cell: (r) => <div><div className="font-mono text-xs">{r.cheque_no}</div><div className="text-xs text-muted-foreground">{r.direction === 'OUT' ? `Given, on ${r.account}` : `Held${r.drawn_on ? `, ${r.drawn_on}` : ''}`}</div></div> },
@@ -210,13 +217,14 @@ function Pdcs() {
   return (
     <>
       <StatGrid className="xl:grid-cols-4">
-        <Stat label="Given, not yet presented" value={formatINR(s?.given ?? 0)} loading={q.isPending} />
-        <Stat label="Held, not yet deposited" value={formatINR(s?.held ?? 0)} loading={q.isPending} />
-        <Stat label="Due now" value={String(s?.due ?? 0)} tone={s?.due ? 'warning' : undefined} loading={q.isPending} />
-        <Stat label="Within a week" value={String(s?.this_week ?? 0)} loading={q.isPending} />
+        <Stat {...cards.card('given')} label="Given, not yet presented" value={formatINR(s?.given ?? 0)} loading={q.isPending} />
+        <Stat {...cards.card('held')} label="Held, not yet deposited" value={formatINR(s?.held ?? 0)} loading={q.isPending} />
+        <Stat {...cards.card('due')} label="Due now" value={String(s?.due ?? 0)} tone={s?.due ? 'warning' : undefined} loading={q.isPending} />
+        <Stat {...cards.card('week')} label="Within a week" value={String(s?.this_week ?? 0)} loading={q.isPending} />
       </StatGrid>
       <div className="mb-3 flex justify-end">{can('bills.pay') && <Button onClick={() => setAdding(true)}><Plus /> Post-dated cheque</Button>}</div>
-      <DataTable label="Post-dated cheques" rows={q.data?.cheques ?? []} columns={cols} rowKey={(r) => r.id} loading={q.isPending}
+      {cards.note}
+      <DataTable label="Post-dated cheques" rows={cards.of(q.data?.cheques ?? [])} columns={cols} rowKey={(r) => r.id} loading={q.isPending}
         empty="No post-dated cheques. Add one given to a supplier or contractor, or held from a client." />
       {adding && <PdcModal accounts={(accounts.data ?? []).filter((a) => a.kind !== 'Cash')} onClose={() => setAdding(false)} />}
       <Modal open={!!banking} onOpenChange={(o) => !o && setBanking(null)} size="sm" title={`Cheque ${banking?.cheque_no ?? ''} ${banking?.direction === 'OUT' ? 'presented' : 'deposited'}`}

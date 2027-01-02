@@ -155,6 +155,7 @@ def test_the_clock_says_today_is_a_holiday(tenant, portal):
 
 
 def test_nobody_is_counted_absent_on_a_marked_day(tenant):
+    work_every_day(tenant)
     make_employee(tenant, password="EmpPass123")
     today = datetime.now().strftime("%Y-%m-%d")
     assert tenant.get("/api/attendance/stats").json()["absent"] == 1

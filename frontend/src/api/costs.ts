@@ -19,6 +19,8 @@ export interface CostRow {
   over_billed: number
   unpaid: number
   bills_awaiting_approval: number
+  outstanding?: number
+  retention_held?: number
 }
 export interface CostSummary { sold: number; incurred: number; commitment: number; forecast_cost: number; margin: number; retention_held: number; outstanding: number; over_budget: number; categories: CostMix[] }
 export interface ProjectCosts extends CostRow {

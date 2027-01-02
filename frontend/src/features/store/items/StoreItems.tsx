@@ -39,9 +39,11 @@ export function StoreItems({ storeId, stats = true }: { storeId: number; stats?:
   const [uploading, setUploading] = useState(false)
   const [shown, setShown] = useState(PAGE)
   const d = list.data
+  const [valued, setValued] = useState(false)
+  const reset = () => { setQ(''); setCategory(''); setLowOnly(false); setValued(false); setShown(PAGE) }
   // What has moved in this store first: a long list is mostly material it does not hold yet.
   const all = useMemo(() => [...(d?.items ?? [])].sort((a, b) => Number(b.moved) - Number(a.moved)), [d])
-  const rows = matching(all, q, (r) => [r.name, r.code, r.category, r.make]).filter((r) => (!lowOnly || r.low) && (!category || r.category === category))
+  const rows = matching(all, q, (r) => [r.name, r.code, r.category, r.make]).filter((r) => (!lowOnly || r.low) && (!valued || Number(r.value) !== 0) && (!category || r.category === category))
   // ?item=12 opens that material, so another screen can send somebody straight to it.
   const openId = Number(params.get('item') || 0)
   const open = (id: number) => setParams((p) => { const n = new URLSearchParams(p); if (id) n.set('item', String(id)); else n.delete('item'); return n }, { replace: true })
@@ -66,9 +68,9 @@ export function StoreItems({ storeId, stats = true }: { storeId: number; stats?:
     <div>
       {stats && (
         <StatGrid className="lg:grid-cols-3 xl:grid-cols-3">
-          <Stat label="Materials on the list" value={all.length.toLocaleString('en-IN')} loading={list.isPending} />
-          <Stat label="Stock value" value={inLakhs(Number(d?.total_value ?? 0))} tone="success" loading={list.isPending} />
-          <Stat label="Low stock" value={d?.low ?? 0} tone={d?.low ? 'danger' : undefined} loading={list.isPending} onClick={() => setLowOnly(!lowOnly)} active={lowOnly} sub={lowOnly ? 'Showing only these' : 'Show only these'} />
+          <Stat onClick={reset} label="Materials on the list" value={all.length.toLocaleString('en-IN')} loading={list.isPending} />
+          <Stat onClick={() => { reset(); setValued(!valued) }} active={valued} sub={valued ? 'Showing only what has value' : undefined} label="Stock value" value={inLakhs(Number(d?.total_value ?? 0))} tone="success" loading={list.isPending} />
+          <Stat label="Low stock" value={d?.low ?? 0} tone={d?.low ? 'danger' : undefined} loading={list.isPending} onClick={() => { reset(); setLowOnly(!lowOnly) }} active={lowOnly} sub={lowOnly ? 'Showing only these' : 'Show only these'} />
         </StatGrid>
       )}
       <Card className="p-4">

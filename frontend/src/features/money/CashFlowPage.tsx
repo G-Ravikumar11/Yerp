@@ -6,6 +6,7 @@ import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Skel
 import { useCashFlow, usePayables, useReceivables } from '@/api/dashboard'
 import type { MonthFlow } from '@/lib/cashflow'
 import { compactINR, downloadCsv, formatINR } from '@/lib/utils'
+import { useCardViews } from '@/components/data/cardViews'
 
 const CashFlowChart = lazy(() => import('@/features/dashboard/Charts').then((m) => ({ default: m.CashFlowChart })))
 const AgeingChart = lazy(() => import('@/features/dashboard/Charts').then((m) => ({ default: m.AgeingChart })))
@@ -22,6 +23,10 @@ export default function CashFlowPage() {
   const totalIn = months.reduce((n, m) => n + m.received, 0)
   const totalOut = months.reduce((n, m) => n + m.paid, 0)
 
+  const cards = useCardViews({
+    in: { label: 'Months with money in', test: (m: MonthFlow) => m.received > 0 },
+    out: { label: 'Months with money out', test: (m: MonthFlow) => m.paid > 0 },
+  })
   const columns: TableColumn<MonthFlow>[] = [
     { id: 'm', header: 'Month', cell: (m) => m.label },
     { id: 'in', header: 'Money in', align: 'right', cell: (m) => <span className="tabular">{formatINR(m.received)}</span> },
@@ -38,10 +43,10 @@ export default function CashFlowPage() {
       />
 
       <StatGrid>
-        <Stat label="Money in (12 months)" value={compactINR(totalIn)} loading={cash.isPending} />
-        <Stat label="Money out (12 months)" value={compactINR(totalOut)} loading={cash.isPending} />
-        <Stat label="Net (12 months)" value={compactINR(totalIn - totalOut)} tone={totalIn - totalOut < 0 ? 'danger' : 'success'} loading={cash.isPending} />
-        <Stat label="Balance today" value={compactINR(last?.running)} loading={cash.isPending} />
+        <Stat {...cards.card('in')} label="Money in (12 months)" value={compactINR(totalIn)} loading={cash.isPending} />
+        <Stat {...cards.card('out')} label="Money out (12 months)" value={compactINR(totalOut)} loading={cash.isPending} />
+        <Stat {...cards.all()} label="Net (12 months)" value={compactINR(totalIn - totalOut)} tone={totalIn - totalOut < 0 ? 'danger' : 'success'} loading={cash.isPending} />
+        <Stat {...cards.all()} label="Balance today" value={compactINR(last?.running)} loading={cash.isPending} />
       </StatGrid>
 
       <Card className="mb-5">
@@ -80,7 +85,8 @@ export default function CashFlowPage() {
         </CardContent>
       </Card>
 
-      <DataTable label="Cash flow by month" rows={months.slice().reverse()} columns={columns} rowKey={(m) => m.month} loading={cash.isPending} empty="Nothing received or paid in the last twelve months." />
+      {cards.note}
+      <DataTable label="Cash flow by month" rows={cards.of(months.slice().reverse())} columns={columns} rowKey={(m) => m.month} loading={cash.isPending} empty="Nothing received or paid in the last twelve months." />
     </>
   )
 }

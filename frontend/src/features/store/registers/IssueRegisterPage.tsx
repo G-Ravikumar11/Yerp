@@ -14,7 +14,8 @@ const STATUS: Record<string, string> = { DRAFT: 'Draft', SUBMITTED: 'Waiting for
 
 /** Store > Issue: every posted issue, line by line. A new one is made on the issue form, which picks the batch and charges the project. */
 /** `storeId` given: it sits in the Store Desk, which chooses the store and has the heading. */
-export function IssueList({ storeId: fixed }: { storeId?: number } = {}) {
+/** `day`: only that day's, with a way back to all of them (the Store page's card counts today). */
+export function IssueList({ storeId: fixed, day = '', onAllDays }: { storeId?: number; day?: string; onAllDays?: () => void } = {}) {
   const embedded = fixed !== undefined
   const nav = useNavigate()
   const { can } = useSession()
@@ -22,7 +23,7 @@ export function IssueList({ storeId: fixed }: { storeId?: number } = {}) {
   const [own, setStoreId] = useState(0)
   const storeId = fixed ?? own
   const list = useIssues(storeId)
-  const rows = matching(list.data?.items ?? [], q, (r) => [r.item_name, r.item_code, r.number, r.used_for, r.project, r.subcontractor, r.issued_by])
+  const rows = matching((list.data?.items ?? []).filter((r) => !day || r.date === day), q, (r) => [r.item_name, r.item_code, r.number, r.used_for, r.project, r.subcontractor, r.issued_by])
   const columns: TableColumn<IssueLine>[] = [
     { id: 'no', header: 'Issue #', width: '11.5rem', sort: (r) => r.number, cell: (r) => <div><span className="whitespace-nowrap font-mono text-[12.5px] font-medium text-primary">{r.number}</span>{r.status !== 'POSTED' && <div><Badge tone={r.status === 'APPROVED' ? 'info' : 'warning'}>{STATUS[r.status] ?? r.status}</Badge></div>}</div> },
     { id: 'item', header: 'Material', sort: (r) => r.item_name, cell: (r) => <span className="font-medium">{r.item_name}</span> },
@@ -39,8 +40,9 @@ export function IssueList({ storeId: fixed }: { storeId?: number } = {}) {
       <Card className="p-4">
         <RegisterFilters q={q} onQ={setQ} storeId={storeId} onStore={embedded ? undefined : setStoreId} />
         {list.isError ? <p role="alert" className="text-sm text-danger">Could not load the issues.</p> : (
+          <>{day && <p role="status" className="mb-3 text-[13px] text-muted-foreground">Only today&rsquo;s. <button type="button" className="font-medium text-primary underline underline-offset-4" onClick={onAllDays}>Show every day</button></p>}
           <DataTable label="Material issued" rows={rows} loading={list.isPending} columns={columns} rowKey={(r) => r.id}
-            onRowClick={(r) => nav(`/store/issue/${r.issue_id}`)} empty="No material issued yet." />
+            onRowClick={(r) => nav(`/store/issue/${r.issue_id}`)} empty={day ? 'Nothing issued today.' : 'No material issued yet.'} /></>
         )}
       </Card>
     </div>

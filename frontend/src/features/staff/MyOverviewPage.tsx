@@ -8,6 +8,7 @@ import { formatDate, plural } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import { ClockCard } from './ClockCard'
 import { PresenceCard, RecentCard, WeekCard } from './WeekCard'
+import { jump } from '@/components/data/cardViews'
 
 const QUICK = [
   { to: '/me/costs', label: 'Raise a cost', hint: 'A bill or receipt for approval', icon: Receipt, perm: 'bills.submit' },
@@ -36,10 +37,10 @@ export default function MyOverviewPage() {
       {/* The MD keeps no attendance: no clock, no hours, no days present, nobody's presence. */}
       {!noClock && <ClockCard />}
       <StatGrid className="mt-6">
-        {!noClock && <Stat label="Days present (30 days)" value={s?.days_present ?? 0} loading={dash.isPending} />}
-        {!noClock && <Stat label="Hours worked" value={s?.total_hours ?? 0} loading={dash.isPending} />}
-        {!noClock && <Stat label="Average a day" value={s?.avg_hours ?? 0} sub="hours" loading={dash.isPending} />}
-        <Stat label="Sites you work on" value={today.data?.sites.length ?? 0} loading={today.isPending} />
+        {!noClock && <Stat to="/me/timesheet" label="Days present (30 days)" value={s?.days_present ?? 0} loading={dash.isPending} />}
+        {!noClock && <Stat to="/me/timesheet" label="Hours worked" value={s?.total_hours ?? 0} loading={dash.isPending} />}
+        {!noClock && <Stat to="/me/timesheet" label="Average a day" value={s?.avg_hours ?? 0} sub="hours" loading={dash.isPending} />}
+        <Stat {...jump('my-sites')} label="Sites you work on" value={today.data?.sites.length ?? 0} loading={today.isPending} />
       </StatGrid>
 
       {(today.data?.waiting?.length ?? 0) > 0 && (
@@ -61,7 +62,7 @@ export default function MyOverviewPage() {
         ))}
       </div>
 
-      <h2 className="mb-3 text-sm font-semibold">Your sites</h2>
+      <h2 id="my-sites" className="mb-3 scroll-mt-28 text-sm font-semibold">Your sites</h2>
       {today.isPending ? <Skeleton className="h-24 w-full" /> : today.data?.sites.length ? (
         <div className="grid gap-3 sm:grid-cols-2">
           {today.data.sites.map((j) => (

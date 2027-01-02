@@ -12,6 +12,7 @@ import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatDate, today } from '@/lib/format'
 import { compactINR, formatINR } from '@/lib/utils'
+import { useCardViews } from '@/components/data/cardViews'
 
 const TONE: Record<RequestStatus, 'warning' | 'info' | 'success' | 'neutral' | 'danger' | 'ember'> = {
   PENDING: 'warning', AWAITING_MD: 'ember', APPROVED: 'info', PAID: 'success', REJECTED: 'danger', CANCELLED: 'neutral',
@@ -26,7 +27,16 @@ const against = (r: PaymentRequest) => r.doc_number || r.head || (r.doc_type ===
 export function RequestsTab() {
   const { can } = useSession()
   const rules = usePaymentRules()
-  const [filter, setFilter] = useState('open')
+  const [picked, setPicked] = useState('open')
+  const cards = useCardViews({
+    accounts: { label: 'With the accounts head', test: (x: PaymentRequest) => x.status === 'PENDING' && !x.expired },
+    md: { label: 'With the MD', test: (x: PaymentRequest) => x.status === 'AWAITING_MD' && !x.expired },
+    topay: { label: 'Approved, to pay', test: (x: PaymentRequest) => x.status === 'APPROVED' && !x.expired },
+  }, () => setPicked('open'))
+  // The cards count the open requests, whichever tab is showing; a card chosen shows its own among them.
+  const filter = cards.show ? 'open' : picked
+  const setFilter = (f: string) => { setPicked(f); if (cards.show) cards.go('') }
+  const open = usePaymentRequests('open')
   const q = usePaymentRequests(filter)
   const r = rules.data
   const [paying, setPaying] = useState<PaymentRequest | null>(null)
@@ -37,7 +47,7 @@ export function RequestsTab() {
   const withdraw = useAction((x: PaymentRequest) => cancelPaymentRequest(x.id), done)
   const mayDecide = (x: PaymentRequest) => x.requested_by !== r?.me || !!r?.master
     ? (x.status === 'PENDING' && !!r?.can_check) || (x.status === 'AWAITING_MD' && !!r?.can_release) : false
-  const s = q.data?.summary
+  const s = open.data?.summary
 
   const columns: TableColumn<PaymentRequest>[] = [
     { id: 'no', header: 'No.', cell: (x) => <div><span className="font-mono text-[13px]">{x.number}</span><div className="text-xs text-muted-foreground">{formatDate(x.requested_at.slice(0, 10))}</div></div> },
@@ -81,13 +91,14 @@ export function RequestsTab() {
       )}
       {r?.on && <p className="mb-4 text-sm text-muted-foreground">{r.free_below > 0 ? `Payments over ${formatINR(r.free_below)} are approved` : 'Every payment is approved'} before it is made; over {formatINR(r.md_above)} the MD releases it as well.</p>}
       <StatGrid className="xl:grid-cols-4">
-        <Stat label="With the accounts head" value={compactINR(s?.with_accounts)} loading={q.isPending} />
-        <Stat label="With the MD" value={compactINR(s?.with_md)} loading={q.isPending} />
-        <Stat label="Approved, to pay" value={compactINR(s?.to_pay)} tone={s?.to_pay ? 'warning' : undefined} loading={q.isPending} />
-        <Stat label="Open requests" value={s?.open ?? 0} loading={q.isPending} />
+        <Stat {...cards.card('accounts')} label="With the accounts head" value={compactINR(s?.with_accounts)} loading={open.isPending} />
+        <Stat {...cards.card('md')} label="With the MD" value={compactINR(s?.with_md)} loading={open.isPending} />
+        <Stat {...cards.card('topay')} label="Approved, to pay" value={compactINR(s?.to_pay)} tone={s?.to_pay ? 'warning' : undefined} loading={open.isPending} />
+        <Stat {...cards.all()} label="Open requests" value={s?.open ?? 0} loading={open.isPending} />
       </StatGrid>
       <div className="mb-3 max-w-xs"><Tabs label="Requests" value={filter} onChange={setFilter} items={FILTERS} /></div>
-      <DataTable label="Payment requests" rows={q.data?.requests ?? []} columns={columns} rowKey={(x) => x.id} loading={q.isPending}
+      {cards.note}
+      <DataTable label="Payment requests" rows={cards.of(q.data?.requests ?? [])} columns={columns} rowKey={(x) => x.id} loading={q.isPending}
         empty={filter === 'open' ? 'Nothing waiting. A payment sent for approval from a bill, an advance or an expense voucher shows here.' : 'No payment requests yet.'} />
       {paying && <PayRequestModal request={paying} onClose={() => setPaying(null)} />}
       <ConfirmDialog open={!!rejecting} onOpenChange={(o) => !o && setRejecting(null)} title={`Reject ${rejecting?.number ?? ''}?`}

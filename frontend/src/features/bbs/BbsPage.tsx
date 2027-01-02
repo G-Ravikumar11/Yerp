@@ -9,6 +9,7 @@ import { Badge, Button, Card, Field, Input, Modal, NumField, Select, Stat, StatG
 import { apiUrl, get, post, put } from '@/lib/api'
 import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
+import { jump } from '@/components/data/cardViews'
 
 interface Entry {
   id: number; job_id: number; project: string; block: string; floor: string; element: string; member_ref: string; bar_mark: string; diameter_mm: number; grade: string; shape: string; dims: Record<string, number>
@@ -93,13 +94,13 @@ export default function BbsPage() {
         {drafts.length > 1 && can('site.signoff') && <Button className="ml-auto" variant="outline" disabled={blocked} loading={approve.isPending} onClick={() => approve.mutate(drafts)}>Approve all {drafts.length}</Button>}
       </div>
       <StatGrid className="lg:grid-cols-3 xl:grid-cols-3">
-        <Stat label="Bar marks" value={d?.summary.entries ?? 0} loading={q.isPending} />
-        <Stat label="Total length" value={`${fix(d?.summary.total_length_m ?? 0)} m`} loading={q.isPending} />
-        <Stat label="Total steel" value={`${fix(d?.summary.total_weight_kg ?? 0)} kg`} loading={q.isPending} />
+        <Stat {...jump('bbs-marks')} label="Bar marks" value={d?.summary.entries ?? 0} loading={q.isPending} />
+        <Stat {...jump('bbs-groups')} label="Total length" value={`${fix(d?.summary.total_length_m ?? 0)} m`} loading={q.isPending} />
+        <Stat {...jump('bbs-groups')} label="Total steel" value={`${fix(d?.summary.total_weight_kg ?? 0)} kg`} loading={q.isPending} />
       </StatGrid>
-      {q.isError ? <p role="alert" className="text-sm text-danger">{q.error.message}</p> : <Card className="overflow-hidden"><DataTable label="Bar marks" className="rounded-none border-0 shadow-none" rows={d?.entries ?? []} columns={cols} rowKey={(e) => e.id} loading={q.isPending} empty="No bar marks for these filters." /></Card>}
+      {q.isError ? <p role="alert" className="text-sm text-danger">{q.error.message}</p> : <Card id="bbs-marks" className="scroll-mt-28 overflow-hidden"><DataTable label="Bar marks" className="rounded-none border-0 shadow-none" rows={d?.entries ?? []} columns={cols} rowKey={(e) => e.id} loading={q.isPending} empty="No bar marks for these filters." /></Card>}
       {(d?.summary.by_group.length ?? 0) > 0 && (
-        <div className="mt-5 grid gap-4 lg:grid-cols-2">
+        <div id="bbs-groups" className="mt-5 grid scroll-mt-28 gap-4 lg:grid-cols-2">
           <Summary title="By floor and element" head={['Block', 'Floor', 'Element', 'Bars', 'Length (m)', 'Weight (kg)']} rows={d!.summary.by_group.map((g) => [g.block, g.floor, g.element, String(g.bars), fix(g.total_length_m), fix(g.total_weight_kg)])} />
           <Summary title="By diameter" head={['Dia (mm)', 'Bars', 'Length (m)', 'Weight (kg)']} rows={d!.summary.by_diameter.map((g) => [String(g.diameter_mm), String(g.bars), fix(g.total_length_m), fix(g.total_weight_kg)])} />
         </div>

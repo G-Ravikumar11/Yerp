@@ -9,6 +9,7 @@ import {
 import { useCelebrations } from '@/api/celebrations'
 import { Card, Upcoming } from '@/features/celebrations/CelebrationsPage'
 import { useAction } from '@/lib/mutate'
+import { jump, useCardViews, useTabParam } from '@/components/data/cardViews'
 
 const KINDS: { value: AnnouncementKind; label: string; tone: 'neutral' | 'info' | 'success' | 'danger' }[] = [
   { value: 'general', label: 'General', tone: 'neutral' },
@@ -31,13 +32,19 @@ type Tab = 'announcements' | 'celebrations'
 export default function FeedPage() {
   const feed = useAnnouncements()
   const celebrations = useCelebrations()
-  const [tab, setTab] = useState<Tab>('announcements')
+  const [tab, setTab] = useTabParam<Tab>(['announcements', 'celebrations'], 'announcements')
   const [editing, setEditing] = useState<Announcement | 'new' | null>(null)
   // Shown once: from now on the front page is the front page again until the next session.
   useEffect(() => { try { sessionStorage.setItem(FEED_SEEN, '1') } catch { /* private mode: it just shows again */ } }, [])
   const can = feed.data?.can_post ?? false
   const posts = feed.data?.announcements ?? []
   const live = posts.filter((a) => !a.expired)
+  const cards = useCardViews({
+    live: { label: 'Showing now', test: (a: Announcement) => !a.expired },
+    pinned: { label: 'Pinned', test: (a: Announcement) => a.pinned && !a.expired },
+  })
+  // The list to go to is on the other tab, so it is there only once that tab is open.
+  const celebrate = (id: string) => ({ onClick: () => { setTab('celebrations'); setTimeout(jump(id).onClick, 60) } })
   const todays = celebrations.data?.today ?? []
   const coming = celebrations.data?.upcoming ?? []
   return (
@@ -45,10 +52,10 @@ export default function FeedPage() {
       <PageHeader eyebrow="Home" title="Feed" description={today()}
         actions={can && tab === 'announcements' && <Button onClick={() => setEditing('new')}><Plus /> Post an announcement</Button>} />
       <StatGrid className="lg:grid-cols-4 xl:grid-cols-4">
-        <Stat label="Announcements" value={live.length} loading={feed.isPending} />
-        <Stat label="Pinned" value={live.filter((a) => a.pinned).length} loading={feed.isPending} />
-        <Stat label="Celebrating today" value={todays.length} loading={celebrations.isPending} />
-        <Stat label="Coming up in 30 days" value={coming.length} loading={celebrations.isPending} />
+        <Stat {...cards.card('live', { tab: '' })} label="Announcements" value={live.length} loading={feed.isPending} />
+        <Stat {...cards.card('pinned', { tab: '' })} label="Pinned" value={live.filter((a) => a.pinned).length} loading={feed.isPending} />
+        <Stat {...celebrate('feed-today')} label="Celebrating today" value={todays.length} loading={celebrations.isPending} />
+        <Stat {...celebrate('feed-coming')} label="Coming up in 30 days" value={coming.length} loading={celebrations.isPending} />
       </StatGrid>
       <div className="mb-5">
         <Tabs label="Feed sections" size="lg" value={tab} onChange={setTab}
@@ -64,18 +71,19 @@ export default function FeedPage() {
               <p className="mt-1 text-[13px] text-muted-foreground">{can ? 'Post one and everybody in the company will see it here.' : 'When HR posts one, it will appear here.'}</p>
             </div>
           )}
-          {posts.map((a) => <AnnouncementCard key={a.id} a={a} onEdit={() => setEditing(a)} />)}
+          {cards.note}
+          {cards.of(posts).map((a) => <AnnouncementCard key={a.id} a={a} onEdit={() => setEditing(a)} />)}
         </section>
       )}
       {tab === 'celebrations' && (
         <div className="grid gap-5 lg:grid-cols-[1fr_20rem]">
-          <section aria-label="Celebrating today" className="space-y-4">
+          <section id="feed-today" aria-label="Celebrating today" className="scroll-mt-28 space-y-4">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Today</h2>
             {celebrations.isPending && <Skeleton className="h-24 w-full" />}
             {celebrations.data && todays.length === 0 && <p className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">No birthdays or special days today. Look ahead on the right.</p>}
             {todays.map((c) => <Card key={c.key} c={c} emojis={celebrations.data?.emojis ?? []} />)}
           </section>
-          <aside aria-label="Coming up" className="space-y-3">
+          <aside id="feed-coming" aria-label="Coming up" className="scroll-mt-28 space-y-3">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Next 30 days</h2>
             {celebrations.data && coming.length === 0 && <p className="text-sm text-muted-foreground">Nothing coming up.</p>}
             <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Download, FileText, Pencil, Plus } from 'lucide-react'
 import { DataTable, type TableColumn } from '@/components/data/DataTable'
 import { Button, Field, Input, Modal, NumField, Select, Stat, StatGrid } from '@/components/ui'
@@ -7,6 +8,7 @@ import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatDate, today } from '@/lib/format'
 import { compactINR, downloadCsv, formatINR } from '@/lib/utils'
+import { useCardViews } from '@/components/data/cardViews'
 
 type Row = Book['rows'][number]
 
@@ -44,12 +46,18 @@ export function BankTab() {
   const { can } = useSession()
   const pay = can('bills.pay')
   const accounts = useAccounts()
-  const [picked, setPicked] = useState(0)
+  // ?account=3 (the Finance Dashboard's list of accounts) opens that account's book.
+  const [params] = useSearchParams()
+  const [picked, setPicked] = useState(() => Number(params.get('account')) || 0)
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<Account | null>(null)
   const chosen = picked || accounts.data?.[0]?.id || 0
   const book = useBook(chosen)
   const b = book.data
+  const cards = useCardViews({
+    received: { label: 'Received', test: (r: Row) => r.received > 0 },
+    paid: { label: 'Paid out', test: (r: Row) => r.paid > 0 },
+  })
   // The book of the account chosen, as a spreadsheet: the opening balance, every movement with its running balance, and the closing.
   const downloadBook = () => {
     if (!b) return
@@ -84,12 +92,13 @@ export function BankTab() {
       ) : (
         <>
           <StatGrid className="xl:grid-cols-4">
-            <Stat label="Opening" value={compactINR(b?.opening)} loading={book.isPending} />
-            <Stat label="Received" value={compactINR(b?.received)} loading={book.isPending} />
-            <Stat label="Paid out" value={compactINR(b?.paid)} loading={book.isPending} />
-            <Stat label="Balance" value={compactINR(b?.closing)} loading={book.isPending} />
+            <Stat {...cards.all()} label="Opening" value={compactINR(b?.opening)} loading={book.isPending} />
+            <Stat {...cards.card('received')} label="Received" value={compactINR(b?.received)} loading={book.isPending} />
+            <Stat {...cards.card('paid')} label="Paid out" value={compactINR(b?.paid)} loading={book.isPending} />
+            <Stat {...cards.all()} label="Balance" value={compactINR(b?.closing)} loading={book.isPending} />
           </StatGrid>
-          <DataTable label="Bank book" rows={b?.rows ?? []} columns={columns} rowKey={(r) => r.id} loading={book.isPending} empty="Nothing through this account yet." />
+          {cards.note}
+          <DataTable label="Bank book" rows={cards.of(b?.rows ?? [])} columns={columns} rowKey={(r) => r.id} loading={book.isPending} empty="Nothing through this account yet." />
         </>
       )}
       <AccountModal open={adding} onClose={() => setAdding(false)} onAdded={setPicked} />

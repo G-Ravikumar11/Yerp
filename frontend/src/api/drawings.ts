@@ -3,7 +3,7 @@ import { get, post, api } from '@/lib/api'
 
 export const drwKeys = { all: ['drawings'] as const }
 
-export interface Drawing { id: number; number: string; title: string; discipline: string; current_revision: string; revisions: number; status: string; received_on: string; current_file_id: number | null }
+export interface Drawing { id: number; number: string; title: string; discipline: string; current_revision: string; revisions: number; status: string; received_on: string; current_file_id: number | null; good_for_construction?: boolean }
 export interface DrawingRegister { drawings: Drawing[]; disciplines: string[]; statuses: string[]; summary: { drawings: number; gfc: number; awaiting: number } }
 interface Revision { revision: string; status: string; received_on: string; received_from: string; remarks: string; file_id: number | null; current: boolean }
 export interface DrawingHistory { id: number; number: string; title: string; current_revision: string; history: Revision[]

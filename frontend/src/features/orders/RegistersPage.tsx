@@ -9,6 +9,7 @@ import { get } from '@/lib/api'
 import { useAction } from '@/lib/mutate'
 import { formatDate } from '@/lib/format'
 import { formatINR, formatRate } from '@/lib/utils'
+import { useCardViews, useTabParam } from '@/components/data/cardViews'
 
 type Tab = 'recoveries' | 'types'
 
@@ -17,7 +18,7 @@ type Tab = 'recoveries' | 'types'
  * the kinds of work an order can be raised for. (Bank guarantees are in Money, TDS, Guarantees & Advances.)
  */
 export default function RegistersPage() {
-  const [tab, setTab] = useState<Tab>('recoveries')
+  const [tab, setTab] = useTabParam<Tab>(['recoveries', 'types'], 'recoveries')
   return (
     <>
       <PageHeader
@@ -63,6 +64,10 @@ interface Recovery {
 function Recoveries() {
   const q = useQuery({ queryKey: ['subbills', 'recoveries'], queryFn: () => get<{ recoveries: Recovery[]; summary: { waiting: number; recovered: number } }>('/api/material-recoveries') })
   const rows = q.data?.recoveries ?? []
+  const cards = useCardViews({
+    waiting: { label: 'Waiting to be taken off a bill', test: (r: Recovery) => r.state === 'waiting' },
+    recovered: { label: 'Taken back so far', test: (r: Recovery) => r.state === 'recovered' },
+  })
   const columns: TableColumn<Recovery>[] = [
     { id: 'i', header: 'Issue', cell: (r) => <div><span className="font-mono text-[13px]">{r.issue_number}</span><div className="text-xs text-muted-foreground">{formatDate(r.issued_on)}</div></div> },
     { id: 'o', header: 'Order', cell: (r) => <div><Link to={`/subcontractors/work-orders/${r.order_id}`} className="font-mono text-[13px] hover:underline">{r.order}</Link><div className="text-xs text-muted-foreground">{r.contractor}</div></div> },
@@ -84,10 +89,11 @@ function Recoveries() {
   return (
     <>
       <StatGrid className="xl:grid-cols-2">
-        <Stat label="Waiting to be taken off a bill" value={formatINR(q.data?.summary.waiting ?? 0)} loading={q.isPending} />
-        <Stat label="Taken back so far" value={formatINR(q.data?.summary.recovered ?? 0)} loading={q.isPending} />
+        <Stat {...cards.card('waiting')} label="Waiting to be taken off a bill" value={formatINR(q.data?.summary.waiting ?? 0)} loading={q.isPending} />
+        <Stat {...cards.card('recovered')} label="Taken back so far" value={formatINR(q.data?.summary.recovered ?? 0)} loading={q.isPending} />
       </StatGrid>
-      <DataTable label="Material recovered from contractors" rows={rows} columns={columns} rowKey={(r) => r.id} loading={q.isPending} empty="No material has been issued to a contractor to be recovered." />
+      {cards.note}
+      <DataTable label="Material recovered from contractors" rows={cards.of(rows)} columns={columns} rowKey={(r) => r.id} loading={q.isPending} empty="No material has been issued to a contractor to be recovered." />
     </>
   )
 }

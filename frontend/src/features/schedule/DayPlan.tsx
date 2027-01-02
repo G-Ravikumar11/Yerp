@@ -3,6 +3,7 @@ import { Badge, Skeleton, Stat, StatGrid } from '@/components/ui'
 import { useDayPlan, type DayRow } from '@/api/schedule'
 import { DayTasks } from './DayTasks'
 import { ProgressBar } from './ProgressBar'
+import { jump, jumpTarget } from '@/components/data/cardViews'
 
 const word = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
@@ -59,19 +60,21 @@ export function DayPlan({ job, on, canReport }: { job: number; on: string; canRe
   return (
     <>
       <StatGrid>
-        <Stat label="Work done overall" value={`${s?.done_percent ?? 0}%`} />
-        <Stat label="Planned by this day" value={`${s?.planned_percent ?? 0}%`} />
-        <Stat label="Ahead / behind" value={`${v > 0 ? '+' : ''}${v} pts`} tone={v < -5 ? 'danger' : v < 0 ? 'warning' : 'success'} />
-        <Stat label="Work due this day" value={s?.working ?? 0} />
-        <Stat label="Overdue" value={s?.overdue ?? 0} tone={s?.overdue ? 'danger' : undefined} />
+        <Stat {...jump('day-work')} label="Work done overall" value={`${s?.done_percent ?? 0}%`} />
+        <Stat {...jump('day-work')} label="Planned by this day" value={`${s?.planned_percent ?? 0}%`} />
+        <Stat {...jump('day-overdue')} label="Ahead / behind" value={`${v > 0 ? '+' : ''}${v} pts`} tone={v < -5 ? 'danger' : v < 0 ? 'warning' : 'success'} />
+        <Stat {...jump('day-work')} label="Work due this day" value={s?.working ?? 0} />
+        <Stat {...jump('day-overdue')} label="Overdue" value={s?.overdue ?? 0} tone={s?.overdue ? 'danger' : undefined} />
       </StatGrid>
       <div className="mb-5 rounded-lg border border-border bg-card px-3 py-2.5 shadow-card">
         <div className="mb-1 flex items-center justify-between text-sm"><span className="font-semibold">Whole project</span><span className="text-xs text-muted-foreground">tick marks where the plan has it</span></div>
         <ProgressBar percent={s?.done_percent ?? 0} planned={s?.planned_percent} label="Whole project done" tone={v < -5 ? 'bg-danger' : v < 0 ? 'bg-warning' : 'bg-success'} />
       </div>
 
+      <div {...jumpTarget('day-work')} />
       <Group title="Work to be done" hint="running on this day - press one to open it" rows={d.today} empty="Nothing in the programme is running on this day." {...common}
         note={(r) => (r.to_catch_up > 0 ? `${r.to_catch_up} pts behind plan` : 'On plan') + (r.days_left !== null ? (r.days_left <= 0 ? ' - due today' : ` - ${word(r.days_left, 'day')} left`) : '')} />
+      <div {...jumpTarget('day-overdue')} />
       <Group title="Overdue" hint="past the planned finish and not done" rows={d.overdue} empty="Nothing is past its finish date." {...common}
         note={(r) => `${word(r.days_late ?? 0, 'day')} late - ${r.remaining}% to do`} />
       <Group title="Coming up" hint="starting in the next 7 days" rows={d.soon} empty="Nothing starts in the next week." {...common}

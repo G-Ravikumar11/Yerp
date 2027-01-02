@@ -7,6 +7,7 @@ import { schKeys, useSchedule } from '@/api/schedule'
 import { diaryKeys } from '@/api/diary'
 import { useAction } from '@/lib/mutate'
 import { formatDate, today } from '@/lib/format'
+import { useCardViews } from '@/components/data/cardViews'
 
 const TONE: Record<string, 'success' | 'danger' | 'warning' | 'neutral'> = { Open: 'warning', Notified: 'neutral', Agreed: 'success', Rejected: 'danger', Closed: 'neutral' }
 
@@ -104,6 +105,12 @@ export function HindranceRegister({ job, canEdit }: { job: number; canEdit: bool
   const q = useRegister(job)
   const s = q.data?.summary
   const [opening, setOpening] = useState<Opening | null>(null)
+  const cards = useCardViews({
+    open: { label: 'Open', test: (h: Hindrance) => h.open },
+    days: { label: 'With days lost', test: (h: Hindrance) => h.status !== 'Rejected' && h.impact_days > 0 },
+    client: { label: 'On the client', test: (h: Hindrance) => h.status !== 'Rejected' && h.responsibility === 'Client' },
+    notice: { label: 'Client not yet told', test: (h: Hindrance) => h.notice_due },
+  })
   return (
     <section aria-label="Hindrance register">
       <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
@@ -111,12 +118,13 @@ export function HindranceRegister({ job, canEdit }: { job: number; canEdit: bool
         {canEdit && <Button onClick={() => setOpening({ draft: {} })}><Plus /> Hindrance</Button>}
       </div>
       <StatGrid>
-        <Stat label="Open" value={s?.open ?? 0} sub={s?.ongoing ? `${s.ongoing} still going on` : undefined} loading={q.isPending} />
-        <Stat label="Days lost" value={s?.impact_days ?? 0} loading={q.isPending} />
-        <Stat label="On the client" value={`${s?.client_days ?? 0} days`} tone={(s?.client_days ?? 0) > 0 ? 'warning' : undefined} loading={q.isPending} />
-        <Stat label="Client not yet told" value={s?.notice_due ?? 0} tone={(s?.notice_due ?? 0) > 0 ? 'danger' : undefined} loading={q.isPending} />
+        <Stat {...cards.card('open')} label="Open" value={s?.open ?? 0} sub={s?.ongoing ? `${s.ongoing} still going on` : undefined} loading={q.isPending} />
+        <Stat {...cards.card('days')} label="Days lost" value={s?.impact_days ?? 0} loading={q.isPending} />
+        <Stat {...cards.card('client')} label="On the client" value={`${s?.client_days ?? 0} days`} tone={(s?.client_days ?? 0) > 0 ? 'warning' : undefined} loading={q.isPending} />
+        <Stat {...cards.card('notice')} label="Client not yet told" value={s?.notice_due ?? 0} tone={(s?.notice_due ?? 0) > 0 ? 'danger' : undefined} loading={q.isPending} />
       </StatGrid>
-      <HindranceTable rows={q.data?.hindrances ?? []} loading={q.isPending} canEdit={canEdit} onOpen={setOpening} />
+      {cards.note}
+      <HindranceTable rows={cards.of(q.data?.hindrances ?? [])} loading={q.isPending} canEdit={canEdit} onOpen={setOpening} />
       <HindranceModal job={job} opening={opening} onClose={() => setOpening(null)} />
     </section>
   )

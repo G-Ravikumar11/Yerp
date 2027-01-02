@@ -584,7 +584,8 @@ def employee_dashboard(request: Request, db: Session = Depends(get_read_db)):
         "date": l.date, "hours": l.hours, "reason": l.reason,
         "announced_by": l.announced_by, "status": l.status,
     } for l in ot_logs]
-    days_present = sum(1 for r in records if r.status in ("present", "completed"))
+    # A late day is a day present: left out, the count was short of the days listed under it.
+    days_present = sum(1 for r in records if (r.status or "") not in ("absent", "leave", "on_leave"))
     total_hours = sum(max(r.total_hours, 0) for r in records if r.total_hours)
     total_breaks = sum(r.break_minutes or 0 for r in records)
     avg_hours = round(total_hours / max(len(records), 1), 2)

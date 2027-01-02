@@ -16,6 +16,8 @@ import { AiDayTasks, AiDraftModal, AiPlanPanel } from './AiPlanning'
 import { BoqPickerModal } from './programme/BoqPickerModal'
 import { ProgrammeView } from './programme/ProgrammeView'
 import { HindranceRegister } from './Hindrances'
+import { jump, useTabParam } from '@/components/data/cardViews'
+import { ActivityListModal } from './ActivityListModal'
 
 /** The day's plan, the whole programme, and how far along the work is - and what slips if the thing before it slips. */
 export default function SchedulePage() {
@@ -32,7 +34,8 @@ export default function SchedulePage() {
   }, { replace: true })
   const setJob = (id: number) => remember({ job: id })
   const setOn = (day: string) => remember({ on: day })
-  const [tab, setTab] = useState<'day' | 'programme' | 'hindrances'>('day')
+  const [tab, setTab] = useTabParam<'day' | 'programme' | 'hindrances'>(['day', 'programme', 'hindrances'], 'day')
+  const [list, setList] = useState<'late' | 'unexplained' | null>(null)
   const q = useSchedule(job)
   const d = q.data
   const s = d?.summary
@@ -64,13 +67,15 @@ export default function SchedulePage() {
       {job > 0 && tab === 'day' && <AiPlanPanel job={job} />}
       {job > 0 && tab === 'hindrances' && <HindranceRegister job={job} canEdit={can('site.record') || can('workorders.manage')} />}
       {(tab === 'programme' || !job) && <StatGrid>
-        <Stat label="Planned by today" value={`${s?.planned_percent ?? 0}%`} loading={q.isPending && job > 0} />
-        <Stat label="Done" value={`${s?.actual_percent ?? 0}%`} loading={q.isPending && job > 0} />
-        <Stat label="Ahead / behind" value={`${v > 0 ? '+' : ''}${v} pts`} tone={v < -5 ? 'danger' : v < 0 ? 'warning' : 'success'} loading={q.isPending && job > 0} />
-        <Stat label="Late activities" value={s?.late ?? 0} sub={s?.behind ? `+${s.behind} behind` : undefined} loading={q.isPending && job > 0} />
-        <Stat label="Finishes" value={s?.forecast_finish || '-'} sub={s && s.slip_days > 0 ? `${s.slip_days} days after ${s.measured_against === 'baseline' ? 'the baseline' : 'plan'}` : s?.measured_against === 'baseline' ? `baseline ${s.baseline_finish}` : undefined} tone={s && s.slip_days > 0 ? 'danger' : undefined} loading={q.isPending && job > 0} />
-        <Stat label="Delays with no reason" value={s?.unexplained ?? 0} sub={s?.delayed ? `of ${s.delayed} late` : undefined} tone={(s?.unexplained ?? 0) > 0 ? 'danger' : undefined} loading={q.isPending && job > 0} />
+        <Stat {...(job > 0 ? jump('programme-rows') : {})} label="Planned by today" value={`${s?.planned_percent ?? 0}%`} loading={q.isPending && job > 0} />
+        <Stat {...(job > 0 ? jump('programme-rows') : {})} label="Done" value={`${s?.actual_percent ?? 0}%`} loading={q.isPending && job > 0} />
+        <Stat {...(job > 0 ? jump('programme-rows') : {})} label="Ahead / behind" value={`${v > 0 ? '+' : ''}${v} pts`} tone={v < -5 ? 'danger' : v < 0 ? 'warning' : 'success'} loading={q.isPending && job > 0} />
+        <Stat onClick={job > 0 ? () => setList('late') : undefined} label="Late activities" value={s?.late ?? 0} sub={s?.behind ? `+${s.behind} behind` : undefined} loading={q.isPending && job > 0} />
+        <Stat {...(job > 0 ? jump('programme-rows') : {})} label="Finishes" value={s?.forecast_finish || '-'} sub={s && s.slip_days > 0 ? `${s.slip_days} days after ${s.measured_against === 'baseline' ? 'the baseline' : 'plan'}` : s?.measured_against === 'baseline' ? `baseline ${s.baseline_finish}` : undefined} tone={s && s.slip_days > 0 ? 'danger' : undefined} loading={q.isPending && job > 0} />
+        <Stat onClick={job > 0 ? () => setList('unexplained') : undefined} label="Delays with no reason" value={s?.unexplained ?? 0} sub={s?.delayed ? `of ${s.delayed} late` : undefined} tone={(s?.unexplained ?? 0) > 0 ? 'danger' : undefined} loading={q.isPending && job > 0} />
       </StatGrid>}
+      {list && d && <ActivityListModal title={list === 'late' ? 'Late activities' : 'Delays with no reason'} job={job} rows={d.activities.filter((a) => (list === 'late' ? a.state === 'late' : !!a.needs_reason))} onClose={() => setList(null)} />}
+      <div id="programme-rows" className="scroll-mt-28" />
       {tab === 'programme' && job > 0 && <ProgrammeView key={job} job={job} />}
       {tab === 'programme' && d && d.curve.length > 0 && <Curve curve={d.curve} />}
       {job > 0 && tab === 'programme' && <AiPlanPanel job={job} />}

@@ -8,6 +8,7 @@ import { useCosts, type CostRow } from '@/api/costs'
 import { cn, compactINR } from '@/lib/utils'
 import { CostMixBar } from './CostMix'
 import { alphabetical, rupees } from './figures'
+import { useCardViews } from '@/components/data/cardViews'
 
 type Filter = 'all' | 'over' | 'negative' | 'unpaid'
 
@@ -38,6 +39,14 @@ export default function CostByProjectPage() {
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
   const all = useMemo(() => (q.data?.projects ?? []).slice().sort(alphabetical), [q.data])
+  const cards = useCardViews({
+    sold: { label: 'With a contract value', test: (r: CostRow) => r.contract_value > 0 },
+    incurred: { label: 'With cost incurred', test: (r: CostRow) => r.incurred > 0 },
+    committed: { label: 'With cost committed', test: (r: CostRow) => r.commitment > 0 },
+    retention: { label: 'With retention held', test: (r: CostRow) => (r.retention_held ?? 0) !== 0 },
+    owed: { label: 'Owing to us', test: (r: CostRow) => (r.outstanding ?? 0) !== 0 },
+    over: { label: 'Over budget', test: (r: CostRow) => r.over_budget > 0 },
+  }, () => { setFilter('all'); setSearch('') })
   const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.value, all.filter(f.test).length])) as Record<Filter, number>, [all])
   const rows = useMemo(() => {
     const test = FILTERS.find((f) => f.value === filter)!.test
@@ -117,14 +126,14 @@ export default function CostByProjectPage() {
         actions={<><Button variant="outline" asChild><a href="/api/costs/by-project.xlsx"><FileSpreadsheet /> Download</a></Button><Button variant="outline" className="print:hidden" onClick={() => window.print()}><Printer /> Print</Button></>}
       />
       <StatGrid className="xl:grid-cols-4">
-        <Stat label="Sold" value={compactINR(s?.sold)} loading={q.isPending} />
-        <Stat label="Incurred" value={compactINR(s?.incurred)} loading={q.isPending} />
-        <Stat label="Committed" value={compactINR(s?.commitment)} loading={q.isPending} />
-        <Stat label="Forecast cost" value={compactINR(s?.forecast_cost)} loading={q.isPending} />
-        <Stat label="Forecast margin" value={compactINR(s?.margin)} tone={(s?.margin ?? 0) < 0 ? 'danger' : undefined} loading={q.isPending} />
-        <Stat label="Retention held" value={compactINR(s?.retention_held)} loading={q.isPending} />
-        <Stat label="Owed to us" value={compactINR(s?.outstanding)} loading={q.isPending} />
-        <Stat label="Over budget" value={`${s?.over_budget ?? 0} project${s?.over_budget === 1 ? '' : 's'}`} tone={s?.over_budget ? 'danger' : undefined} loading={q.isPending} />
+        <Stat {...cards.card('sold')} label="Sold" value={compactINR(s?.sold)} loading={q.isPending} />
+        <Stat {...cards.card('incurred')} label="Incurred" value={compactINR(s?.incurred)} loading={q.isPending} />
+        <Stat {...cards.card('committed')} label="Committed" value={compactINR(s?.commitment)} loading={q.isPending} />
+        <Stat {...cards.all()} label="Forecast cost" value={compactINR(s?.forecast_cost)} loading={q.isPending} />
+        <Stat {...cards.all()} label="Forecast margin" value={compactINR(s?.margin)} tone={(s?.margin ?? 0) < 0 ? 'danger' : undefined} loading={q.isPending} />
+        <Stat {...cards.card('retention')} label="Retention held" value={compactINR(s?.retention_held)} loading={q.isPending} />
+        <Stat {...cards.card('owed')} label="Owed to us" value={compactINR(s?.outstanding)} loading={q.isPending} />
+        <Stat {...cards.card('over')} label="Over budget" value={`${s?.over_budget ?? 0} project${s?.over_budget === 1 ? '' : 's'}`} tone={s?.over_budget ? 'danger' : undefined} loading={q.isPending} />
       </StatGrid>
       <section aria-label="Where the money went" className="mb-6 rounded-xl border border-border bg-card p-4 shadow-card">
         <h2 className="mb-3 text-sm font-semibold">Where the money went</h2>
@@ -154,7 +163,8 @@ export default function CostByProjectPage() {
         </div>
       </div>
 
-      <DataTable label="Cost by project" rows={rows} columns={columns} rowKey={(r) => r.job_id} onRowClick={(r) => nav(`/projects/costs/${r.job_id}`)} loading={q.isPending}
+      {cards.note}
+      <DataTable label="Cost by project" rows={cards.of(rows)} columns={columns} rowKey={(r) => r.job_id} onRowClick={(r) => nav(`/projects/costs/${r.job_id}`)} loading={q.isPending}
         empty={all.length ? 'No project matches that.' : 'No projects yet. Raise a job, then the orders and bills against it, and the money appears here on its own.'} />
     </>
   )

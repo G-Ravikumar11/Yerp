@@ -9,6 +9,7 @@ import { formatDate, today } from '@/lib/format'
 import { MasterDelete } from '@/features/deleteorder/MasterDelete'
 import { payKeys, setLeaveAccrual, useLeaveAccrual } from '@/api/payroll'
 import { useSession } from '@/lib/session'
+import { useCardViews } from '@/components/data/cardViews'
 
 type Filter = 'all' | 'pending' | 'approved' | 'rejected'
 const tone = (s: string) => (s === 'approved' ? 'success' : s === 'rejected' ? 'danger' : 'warning') as 'success' | 'danger' | 'warning'
@@ -51,14 +52,23 @@ function LeaveAccrual() {
 export default function LeavePage() {
   const q = useLeaveRequests()
   const canDecide = useSession().can('leave.approve')
-  const [filter, setFilter] = useState<Filter>('all')
   const [deciding, setDeciding] = useState<{ row: LeaveRow; action: 'approve' | 'reject' } | null>(null)
   const decide = useAction((v: { row: LeaveRow; action: 'approve' | 'reject' }) => decideLeave(v.row.id, v.action), { invalidate: [leaveKeys.all, ['approvals']], success: (r) => r.message || 'Done', onSuccess: () => setDeciding(null) })
   const all = q.data ?? []
   const t = today()
   const count = (s: string) => all.filter((l) => l.status === s).length
-  const away = all.filter((l) => l.status === 'approved' && l.start_date <= t && t <= l.end_date).length
-  const rows = filter === 'all' ? all : all.filter((l) => l.status === filter)
+  // People, not requests: two requests side by side are still one person away.
+  const away = new Set(all.filter((l) => l.status === 'approved' && l.start_date <= t && t <= l.end_date).map((l) => l.employee_id)).size
+  const cards = useCardViews({
+    pending: { label: 'Waiting for a decision', test: (l: LeaveRow) => l.status === 'pending' },
+    approved: { label: 'Approved', test: (l: LeaveRow) => l.status === 'approved' },
+    away: { label: 'Away today', test: (l: LeaveRow) => l.status === 'approved' && l.start_date <= t && t <= l.end_date },
+    rejected: { label: 'Rejected', test: (l: LeaveRow) => l.status === 'rejected' },
+  })
+  // The tabs and the cards are one filter: the card Away today is a part of the approved ones.
+  const filter: Filter = cards.show === 'away' ? 'approved' : cards.show || 'all'
+  const setFilter = (f: Filter) => cards.go(f === 'all' ? '' : f)
+  const rows = cards.of(all)
   const columns: TableColumn<LeaveRow>[] = [
     { id: 'who', header: 'Employee', sort: (l) => l.employee_name, cell: (l) => <Link className="font-medium text-primary underline-offset-2 hover:underline" to={`/people/employees/${l.employee_id}`}>{l.employee_name || '-'}</Link> },
     { id: 'type', header: 'Type', cell: (l) => `${l.leave_type.charAt(0).toUpperCase()}${l.leave_type.slice(1)}` },
@@ -82,12 +92,13 @@ export default function LeavePage() {
       <PageHeader eyebrow="People" title="Leave" description="Review and decide leave requests. Approving is checked against what the person has left." />
       <LeaveAccrual />
       <StatGrid className="lg:grid-cols-4 xl:grid-cols-4">
-        <Stat label="Waiting for a decision" value={count('pending')} tone={count('pending') ? 'warning' : undefined} loading={q.isPending} />
-        <Stat label="Approved" value={count('approved')} loading={q.isPending} />
-        <Stat label="Away today" value={away} loading={q.isPending} />
-        <Stat label="Rejected" value={count('rejected')} loading={q.isPending} />
+        <Stat {...cards.card('pending')} label="Waiting for a decision" value={count('pending')} tone={count('pending') ? 'warning' : undefined} loading={q.isPending} />
+        <Stat {...cards.card('approved')} label="Approved" value={count('approved')} loading={q.isPending} />
+        <Stat {...cards.card('away')} label="Away today" value={away} loading={q.isPending} />
+        <Stat {...cards.card('rejected')} label="Rejected" value={count('rejected')} loading={q.isPending} />
       </StatGrid>
       <div className="mb-4"><Tabs label="Leave status" value={filter} onChange={setFilter} items={[{ value: 'all', label: 'All', count: all.length }, { value: 'pending', label: 'Pending', count: count('pending') }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }]} /></div>
+      {cards.note}
       <DataTable label="Leave requests" rows={rows} columns={columns} rowKey={(l) => l.id} loading={q.isPending} empty="No leave requests found." />
       <ConfirmDialog
         open={!!deciding}

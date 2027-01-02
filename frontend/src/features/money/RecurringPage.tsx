@@ -15,6 +15,7 @@ import { useAction } from '@/lib/mutate'
 import { useSession } from '@/lib/session'
 import { formatDate, today } from '@/lib/format'
 import { compactINR, formatINR } from '@/lib/utils'
+import { useCardViews } from '@/components/data/cardViews'
 
 const TONE: Record<RecurringStatus, 'success' | 'warning' | 'neutral'> = { Active: 'success', Paused: 'warning', Ended: 'neutral' }
 /** Everything a recurring payment changes: its own list, and the requests it raises. */
@@ -41,6 +42,12 @@ export default function RecurringPage() {
   const remove = useAction((r: Recurring) => deleteRecurring(r.id), { invalidate: REFRESH, onSuccess: () => setRemoving(null) })
   const nextOf = rows.filter((r) => r.status === 'Active' && r.next_due === s?.next_due)[0]
 
+  const cards = useCardViews({
+    active: { label: 'Active', test: (r: Recurring) => r.status === 'Active' },
+    monthly: { label: 'Paid every month', test: (r: Recurring) => r.status === 'Active' },
+    next: { label: 'Next one', test: (r: Recurring) => r.status === 'Active' && !!r.next_due && r.next_due === s?.next_due },
+    failing: { label: 'Could not be raised', test: (r: Recurring) => !!r.last_error },
+  })
   const columns: TableColumn<Recurring>[] = [
     { id: 'payee', header: 'Payee', sort: (r) => r.payee.toLowerCase(), cell: (r) => <div className="min-w-40"><div className="font-medium">{r.payee}</div><div className="text-xs text-muted-foreground">{r.head}{r.project ? ` - ${r.project}` : ''}</div>{r.last_error && <div role="alert" className="mt-0.5 text-xs text-danger">Could not be raised: {r.last_error}</div>}</div> },
     { id: 'amount', header: 'Amount', align: 'right', sort: (r) => r.amount, cell: (r) => <span className="tabular font-semibold">{formatINR(r.amount)}</span> },
@@ -64,14 +71,15 @@ export default function RecurringPage() {
       <PageHeader eyebrow="Accounts" title="Recurring Payments" description="Rent, internet, hire and insurance: set once, and a payment request is raised for approval on its day each month."
         actions={edit ? <Button onClick={() => setForm('new')}><Plus /> Recurring payment</Button> : undefined} />
       <StatGrid>
-        <Stat label="Active" value={s?.active ?? 0} sub={s?.paused ? `${s.paused} paused` : undefined} loading={q.isPending} />
-        <Stat label="Every month" value={compactINR(s?.monthly)} loading={q.isPending} />
-        <Stat label="Next one" value={s?.next_due ? formatDate(s.next_due) : '-'} sub={nextOf ? `${nextOf.payee}, ${formatINR(nextOf.amount)}` : undefined} loading={q.isPending} />
-        <Stat label="Could not be raised" value={s?.failing ?? 0} tone={s?.failing ? 'danger' : undefined} loading={q.isPending} />
+        <Stat {...cards.card('active')} label="Active" value={s?.active ?? 0} sub={s?.paused ? `${s.paused} paused` : undefined} loading={q.isPending} />
+        <Stat {...cards.card('monthly')} label="Every month" value={compactINR(s?.monthly)} loading={q.isPending} />
+        <Stat {...cards.card('next')} label="Next one" value={s?.next_due ? formatDate(s.next_due) : '-'} sub={nextOf ? `${nextOf.payee}, ${formatINR(nextOf.amount)}` : undefined} loading={q.isPending} />
+        <Stat {...cards.card('failing')} label="Could not be raised" value={s?.failing ?? 0} tone={s?.failing ? 'danger' : undefined} loading={q.isPending} />
       </StatGrid>
       {pause.error && <p role="alert" className="mb-3 text-[13px] text-danger">{pause.error.message}</p>}
       {resume.error && <p role="alert" className="mb-3 text-[13px] text-danger">{resume.error.message}</p>}
-      <DataTable label="Recurring payments" rows={rows} columns={columns} rowKey={(r) => r.id} loading={q.isPending}
+      {cards.note}
+      <DataTable label="Recurring payments" rows={cards.of(rows)} columns={columns} rowKey={(r) => r.id} loading={q.isPending}
         empty={edit ? 'Nothing recurring is set up. Add the rent, the internet, the hire - whatever is paid every month - and it is raised for approval on its day.' : 'Nothing recurring is set up.'} />
       <p className="mt-3 text-xs text-muted-foreground">Each month's request waits in <Link to="/money/approvals" className="text-primary underline underline-offset-4">Payment Approvals</Link> and is paid from there. A change here applies from the next request; requests already raised are not rewritten.</p>
       {form && <RecurringModal key={form === 'new' ? 'new' : form.id} target={form} onClose={() => setForm(null)} />}

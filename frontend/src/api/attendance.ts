@@ -6,7 +6,10 @@ const k = (...p: unknown[]) => ['attendance', ...p] as const
 
 export interface AttStats { total_employees: number; present: number; absent: number; avg_hours: number; date: string
   /** With a site chosen: put on it, but clocked in somewhere else today. */
-  elsewhere?: number }
+  elsewhere?: number
+  /** The name of today's holiday, and whether today is the weekly day off: nobody is absent on either. */
+  holiday?: string
+  weekly_off?: boolean }
 export interface LivePerson {
   id: number
   employee_id: string
@@ -22,6 +25,12 @@ export interface LivePerson {
   /** The site they clocked in at, and whether it is another than the one asked for. */
   site?: string
   elsewhere?: boolean
+  /** The card they are counted under; off is a holiday or day off, exempt a role that keeps no attendance. */
+  counted?: 'present' | 'absent' | 'elsewhere' | 'off' | 'exempt'
+  /** The approved leave somebody absent is on. */
+  leave?: string
+  /** Hours today: a finished day's, or since they clocked in. */
+  hours_so_far?: number
 }
 export interface AttRecord {
   id: number
@@ -108,6 +117,9 @@ export const useAttRecords = (date: string, site = '') => useQuery({ queryKey: k
 /** One person's days over a pay month; the one being worked on when none is named. */
 export const usePersonDays = (id: number, month = '') => useQuery({ queryKey: k('person', id, month), queryFn: () => get<PersonDays>(at(`/api/attendance/person/${id}`, { month })), placeholderData: (was) => was })
 export const useAnalytics = (days = 30, site = '') => useQuery({ queryKey: k('analytics', days, site), queryFn: () => get<Analytics>(at('/api/attendance/analytics', { days, site })) })
+export interface AnalyticsRecord { id: number; employee_id: number; employee_name: string; site: string; date: string; clock_in: string; clock_out: string; total_hours: number; late_minutes: number; overtime_hours: number }
+/** The clock-ins behind Late arrivals or Overtime sessions. */
+export const useAnalyticsRecords = (kind: 'late' | 'overtime', days = 30, site = '') => useQuery({ queryKey: k('analytics-records', kind, days, site), queryFn: async () => (await get<{ records: AnalyticsRecord[] }>(at('/api/attendance/analytics/records', { kind, days, site }))).records })
 export const useAttSettings = () => useQuery({ queryKey: k('settings'), queryFn: () => get<AttSettings>('/api/attendance/settings') })
 export const useOvertime = (site = '') => useQuery({ queryKey: k('overtime', site), queryFn: () => get<OvertimeLog[]>(at('/api/attendance/overtime/logs', { site })) })
 
