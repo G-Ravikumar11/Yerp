@@ -67,7 +67,7 @@ def test_an_aadhaar_is_twelve_digits(tenant):
 
 def test_a_contractor_registered_by_ho_qs_waits_for_approval(tenant, portal):
     qs = staff(tenant, "ho_qs")
-    pm = staff(tenant, "project_manager")
+    co = staff(tenant, "ho_coordinator")
     sign_in(portal, qs)
     con = portal.post("/api/wo/contractors", json={"company_name": "Najir Hossain", "nature_of_work": "Concrete",
                                                    "pan": "BNAPH8617N", "bank_account": "50100012345678",
@@ -76,13 +76,13 @@ def test_a_contractor_registered_by_ho_qs_waits_for_approval(tenant, portal):
     # Not by the person who filled it in.
     assert portal.post("/api/wo/contractors/%d/approve" % con["id"], json={}).status_code == 403
 
-    sign_in(portal, pm)
+    sign_in(portal, co)
     inbox = portal.get("/api/approvals/inbox").json()["items"]
     item = next(i for i in inbox if i["kind"] == "contractor" and i["id"] == con["id"])
     assert item["pdf"].endswith("/registration.pdf")
     res = portal.post("/api/approvals/decide", json={"kind": "contractor", "id": con["id"], "decision": "approve"})
     assert res.status_code == 200, res.text
-    # The project manager's signature passes it on; the Master's, last, takes the contractor on.
+    # The coordinator's signature passes it on; the Master's, last, takes the contractor on.
     assert contractor(tenant, con["id"])["registration_status"] == "PENDING"
     assert tenant.post("/api/approvals/decide", json={"kind": "contractor", "id": con["id"], "decision": "approve"}).status_code == 200
     assert contractor(tenant, con["id"])["registration_status"] == "APPROVED"

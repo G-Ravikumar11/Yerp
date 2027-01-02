@@ -1,6 +1,6 @@
-"""A work order and a bill walked through their whole route, person by person, with the HO Coordinator in the
-reporting line: site -> project manager -> HO Coordinator, and HO QS -> HO Coordinator. The coordinator signs where
-somebody reports to them - and being there does not push the project manager or HO QS off the route."""
+"""A work order and a bill walked through their whole route, person by person: what HO QS raises goes to the HO Coordinator
+only, then the Master; what a site raises goes project manager, HO QS, HO Coordinator - in that order even where the
+project manager reports to the coordinator."""
 from app import db as database
 from app import models
 from conftest import budget_all
@@ -28,7 +28,7 @@ def as_(portal, emp):
     return portal
 
 
-def test_a_work_order_from_ho_qs_goes_coordinator_project_manager_head_projects_master(tenant, portal):
+def test_a_work_order_from_ho_qs_goes_coordinator_master(tenant, portal):
     p = line_up(tenant)
     jid, boq = make_boq(tenant)
     lines = {l["group_code"]: l for l in saved(tenant, boq)["lines"] if l["kind"] == "item"}
@@ -54,11 +54,11 @@ def test_a_work_order_from_ho_qs_goes_coordinator_project_manager_head_projects_
             who = next(v for v in p.values() if name(v) == step["name"])
             r = as_(portal, who).post("/api/wo/orders/%d/approve" % order["id"], json={})
         assert r.status_code == 200, (step, r.text)
-    assert signed == [name(p["co"]), name(p["pm"]), name(p["head"]), "Master"]
+    assert signed == [name(p["co"]), "Master"]
     assert o["status"] == "APPROVED"
 
 
-def test_a_bill_from_site_goes_project_manager_coordinator_ho_qs_head_projects_master(tenant, portal):
+def test_a_bill_from_site_goes_project_manager_ho_qs_coordinator(tenant, portal):
     p = line_up(tenant)
     job = tenant.post("/api/jobs", json={"name": "Walk Towers"}).json()
     b = tenant.post("/api/bills", json={"number": "WALK-1", "vendor_name": "ACC Ltd", "amount": 40000, "tax_amount": 0,
@@ -75,7 +75,7 @@ def test_a_bill_from_site_goes_project_manager_coordinator_ho_qs_head_projects_m
             .order_by(models.DBApprovalChain.step).all()
         route = [(s.id, s.approver_id) for s in steps]
     by_id = {v["id"]: v for v in p.values()}
-    assert [a for _, a in route if a] == [p["pm"]["id"], p["co"]["id"], p["qs"]["id"], p["head"]["id"]]
+    assert [a for _, a in route if a] == [p["pm"]["id"], p["qs"]["id"], p["co"]["id"]]
 
     for step_id, approver in route:
         if approver is None:
